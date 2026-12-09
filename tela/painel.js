@@ -358,7 +358,7 @@ function desenharCard(p) {
     if (estaNasAtivas(p)) {
         const botaoEditar = el('button', 'btn-status sec', 'Editar');
         botaoEditar.type = 'button';
-        botaoEditar.addEventListener('click', () => editarPendencia(p));
+        botaoEditar.addEventListener('click', () => editarPendencia(card, p));
         cab.append(botaoEditar);
         const botao = el('button', 'btn-status sec', 'Alterar status');
         botao.type = 'button';
@@ -454,6 +454,23 @@ function campoRotulado(id, rotulo, valorInicial, tipo) {
     return caixa;
 }
 
+function campoSelectRotulado(id, rotulo, opcoes, valorSelecionado) {
+    const rotuloEl = el('label', null, rotulo);
+    rotuloEl.htmlFor = id;
+    const campo = document.createElement('select');
+    campo.id = id;
+    for (const [valor, texto] of opcoes) {
+        const opcao = document.createElement('option');
+        opcao.value = valor;
+        opcao.textContent = texto;
+        if (valor === valorSelecionado) opcao.selected = true;
+        campo.append(opcao);
+    }
+    const caixa = el('div', 'campo');
+    caixa.append(rotuloEl, campo);
+    return caixa;
+}
+
 function desenharFormNovaPendencia() {
     const caixa = el('section', 'secao');
     caixa.append(el('h2', null, 'Nova pendência'));
@@ -495,43 +512,66 @@ function desenharFormNovaPendencia() {
     return caixa;
 }
 
-async function editarPendencia(p) {
-    const titulo = window.prompt('Título:', p.titulo || '');
-    if (titulo === null) return;
-    const motivo = window.prompt('Motivo:', p.motivo || '');
-    if (motivo === null) return;
-    const pri = window.prompt('Pri (0–5):', String(p.pri));
-    if (pri === null) return;
-    const status = window.prompt('Status (pendente, parcial, analise, concluido, descartado):', p.status);
-    if (status === null) return;
-    const novoStatus = (status || '').trim().toLowerCase();
-    if (novoStatus && novoStatus !== p.status
-        && (novoStatus === 'concluido' || novoStatus === 'descartado')
-        && !window.confirm('Marcar ' + p.id + ' como ' + (ROTULO_STATUS[novoStatus] || novoStatus) + '?')) {
+/* Edição em formulário dentro do cartão (window.prompt não existe no
+   Electron: retorna null e o botão não fazia nada). */
+function editarPendencia(card, p) {
+    const aberto = card.querySelector('.edicao-painel');
+    if (aberto) {
+        aberto.remove();
         return;
     }
-    const campos = {};
-    if (titulo.trim() !== '') campos.titulo = titulo;
-    if (motivo.trim() !== '') campos.motivo = motivo;
-    if (pri.trim() !== '') campos.pri = pri;
-    if (novoStatus !== '' && novoStatus !== p.status) {
-        campos.status = novoStatus;
-        if (novoStatus === 'concluido' || novoStatus === 'descartado') {
-            campos.confirmacaoHumana = true;
+    const painel = el('div', 'edicao-painel');
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(
+        campoRotulado('campo-editar-titulo', 'Título', p.titulo || ''),
+        campoRotulado('campo-editar-motivo', 'Motivo', p.motivo || ''),
+        campoRotulado('campo-editar-pri', 'Pri (0–5)', String(p.pri), 'number'),
+        campoSelectRotulado('campo-editar-status', 'Status', OPCOES_STATUS, p.status),
+    );
+    const botaoSalvar = el('button', null, 'Salvar edição');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => painel.remove());
+    form.append(botaoSalvar, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const titulo = form.querySelector('#campo-editar-titulo').value;
+        const motivo = form.querySelector('#campo-editar-motivo').value;
+        const pri = form.querySelector('#campo-editar-pri').value;
+        const novoStatus = form.querySelector('#campo-editar-status').value;
+        if (novoStatus && novoStatus !== p.status
+            && (novoStatus === 'concluido' || novoStatus === 'descartado')
+            && !window.confirm('Marcar ' + p.id + ' como ' + (ROTULO_STATUS[novoStatus] || novoStatus) + '?')) {
+            return;
         }
-    }
-    try {
-        const resposta = await window.painel.editarPendencia(
-            pastaAtual(), p.id, campos, revisaoDe('pendencias'),
-        );
-        if (!resposta || !resposta.ok) {
-            throw new Error((resposta && resposta.erro) || 'Falha ao editar a pendência.');
+        const campos = {};
+        if (titulo.trim() !== '') campos.titulo = titulo;
+        if (motivo.trim() !== '') campos.motivo = motivo;
+        if (pri.trim() !== '') campos.pri = pri;
+        if (novoStatus !== '' && novoStatus !== p.status) {
+            campos.status = novoStatus;
+            if (novoStatus === 'concluido' || novoStatus === 'descartado') {
+                campos.confirmacaoHumana = true;
+            }
         }
-        await aposGravar('Pendência ' + p.id + ' atualizada.');
-    } catch (erro) {
-        estado.aviso = erro.message;
-        desenhar();
-    }
+        try {
+            const resposta = await window.painel.editarPendencia(
+                pastaAtual(), p.id, campos, revisaoDe('pendencias'),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao editar a pendência.');
+            }
+            await aposGravar('Pendência ' + p.id + ' atualizada.');
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    painel.append(form);
+    card.append(painel);
 }
 
 /* ---------- Aba Estado e Log ---------- */
@@ -860,7 +900,7 @@ function desenharTelas() {
         }
         const botao = el('button', 'btn-status sec', 'Trocar status');
         botao.type = 'button';
-        botao.addEventListener('click', () => trocarStatusTela(tela));
+        botao.addEventListener('click', () => trocarStatusTela(card, tela));
         card.append(botao);
         lista.append(card);
     }
@@ -868,24 +908,47 @@ function desenharTelas() {
     return partes;
 }
 
-async function trocarStatusTela(tela) {
-    const atual = (tela.yaml && tela.yaml.status) || '';
-    const novo = window.prompt('Novo status para a tela ' + (tela.nome || tela.arquivo) + ':', atual);
-    if (novo === null || novo.trim() === '' || novo.trim() === atual) {
+/* Troca de status em painel dentro do cartão (window.prompt não existe
+   no Electron: retorna null e o botão não fazia nada). */
+function trocarStatusTela(card, tela) {
+    const aberto = card.querySelector('.edicao-painel');
+    if (aberto) {
+        aberto.remove();
         return;
     }
-    try {
-        const resposta = await window.painel.editarStatusTela(
-            pastaAtual(), tela.arquivo, novo.trim(), null,
-        );
-        if (!resposta || !resposta.ok) {
-            throw new Error((resposta && resposta.erro) || 'Falha ao trocar o status da tela.');
+    const atual = (tela.yaml && tela.yaml.status) || '';
+    const painel = el('div', 'edicao-painel');
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-novo-status-tela', 'Novo status', atual));
+    const botaoSalvar = el('button', null, 'Salvar status');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => painel.remove());
+    form.append(botaoSalvar, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const novo = form.querySelector('#campo-novo-status-tela').value;
+        if (novo.trim() === '' || novo.trim() === atual) {
+            return;
         }
-        await aposGravar('Status da tela ' + (tela.nome || tela.arquivo) + ' alterado para ' + novo.trim() + '.');
-    } catch (erro) {
-        estado.aviso = erro.message;
-        desenhar();
-    }
+        try {
+            const resposta = await window.painel.editarStatusTela(
+                pastaAtual(), tela.arquivo, novo.trim(), null,
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao trocar o status da tela.');
+            }
+            await aposGravar('Status da tela ' + (tela.nome || tela.arquivo) + ' alterado para ' + novo.trim() + '.');
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    painel.append(form);
+    card.append(painel);
 }
 
 /* ---------- Aba Padrões e Mapa ---------- */
@@ -999,11 +1062,22 @@ function desenharProjetos() {
 
     const caixaSalvar = el('section', 'secao');
     caixaSalvar.append(el('h2', null, 'Salvar projeto atual'));
+    const padrao = estado.dados
+        ? (estado.dados.raiz.split(/[\\/]/).filter(Boolean).pop() || '')
+        : '';
+    const formSalvar = document.createElement('form');
+    formSalvar.className = 'formulario';
+    formSalvar.autocomplete = 'off';
+    formSalvar.append(campoRotulado('campo-nome-projeto', 'Nome do projeto', padrao));
     const botaoSalvar = el('button', null, 'Salvar projeto atual');
-    botaoSalvar.type = 'button';
+    botaoSalvar.type = 'submit';
     botaoSalvar.disabled = !estado.dados;
-    botaoSalvar.addEventListener('click', salvarProjetoAtual);
-    caixaSalvar.append(botaoSalvar);
+    formSalvar.append(botaoSalvar);
+    formSalvar.addEventListener('submit', (e) => {
+        e.preventDefault();
+        salvarProjetoAtual();
+    });
+    caixaSalvar.append(formSalvar);
     if (!estado.dados) {
         caixaSalvar.append(el('span', 'discreto', ' Carregue um projeto primeiro.'));
     }
@@ -1015,9 +1089,10 @@ async function salvarProjetoAtual() {
     if (!estado.dados) {
         return;
     }
-    const padrao = estado.dados.raiz.split(/[\\/]/).filter(Boolean).pop() || '';
-    const nome = window.prompt('Nome do projeto:', padrao);
-    if (nome === null || nome.trim() === '') {
+    const nome = document.querySelector('#campo-nome-projeto').value;
+    if (nome.trim() === '') {
+        estado.aviso = 'Informe o nome do projeto.';
+        desenhar();
         return;
     }
     try {

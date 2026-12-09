@@ -193,6 +193,14 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px; }
 .status-opcao.atual { background: var(--azul); color: #fff; border-color: var(--azul); }
 .status-opcao:disabled { cursor: default; opacity: .75; }
 
+.edicao-painel {
+    margin-top: 8px;
+    padding: 8px;
+    border-top: 1px dashed var(--borda);
+    background: var(--fundo);
+    border-radius: 6px;
+}
+
 .versao {
     position: fixed;
     right: 10px;
@@ -259,7 +267,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px; }
 .formulario { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .campo { display: flex; flex-direction: column; gap: 3px; min-width: 160px; flex: 1; }
 .campo label { color: var(--suave); font-size: .85rem; }
-.campo input[type="text"], .campo input[type="number"] {
+.campo input[type="text"], .campo input[type="number"], .campo select {
     padding: 8px 10px;
     border: 1px solid var(--borda);
     border-radius: 6px;

@@ -478,6 +478,29 @@ function campoRotulado(id, rotulo, valorInicial, tipo) {
     return caixa;
 }
 
+function campoTextareaRotulado(id, rotulo, valorInicial, linhas) {
+    const rotuloEl = el('label', null, rotulo);
+    rotuloEl.htmlFor = id;
+    const campo = document.createElement('textarea');
+    campo.id = id;
+    campo.rows = linhas || 3;
+    campo.value = valorInicial || '';
+    const caixa = el('div', 'campo');
+    caixa.append(rotuloEl, campo);
+    return caixa;
+}
+
+/** Rótulo visível de uma seção `##`: "Seção 0 — Título" quando o título
+ * começa com número, senão "Seção — Título". "Seção" é o nome do bloco `##`;
+ * "sessão" fica reservado para a sessão de trabalho (dia de trabalho). */
+function rotuloSecao(titulo) {
+    const comNumero = String(titulo || '').match(/^(\d+)\.\s*(.+)$/u);
+    if (comNumero) {
+        return 'Seção ' + comNumero[1] + ' — ' + comNumero[2];
+    }
+    return 'Seção — ' + (titulo || '');
+}
+
 function campoSelectRotulado(id, rotulo, opcoes, valorSelecionado) {
     const rotuloEl = el('label', null, rotulo);
     rotuloEl.htmlFor = id;
@@ -1251,21 +1274,25 @@ function desenharPadraoAberto() {
         caixa.append(el('p', 'discreto', 'Sem seções. Adicione a primeira abaixo.'));
     }
     for (const secao of padrao.secoes || []) {
-        caixa.append(el('h3', null, secao.titulo || ''));
+        caixa.append(el('h3', null, rotuloSecao(secao.titulo || '')));
+        const botaoEditarSecao = el('button', 'btn-status sec', 'Editar seção');
+        botaoEditarSecao.type = 'button';
+        botaoEditarSecao.addEventListener('click', () => editarSecaoPadraoInline(caixa, secao));
+        caixa.append(botaoEditarSecao);
         if (!secao.linhas || !secao.linhas.length) {
             caixa.append(el('p', 'discreto', 'Sem itens.'));
         } else {
             const ul = el('ul', 'lista-simples');
-            secao.linhas.forEach((linha, indice) => {
+            secao.linhas.forEach((entrada, indice) => {
                 const li = el('li');
-                li.append(document.createTextNode(linha));
+                li.append(document.createTextNode(entrada.texto));
                 const botoes = el('span', 'acoes-linha');
                 const botaoEditar = el('button', 'btn-status sec', 'Editar');
                 botaoEditar.type = 'button';
-                botaoEditar.addEventListener('click', () => editarItemPadraoInline(li, secao.titulo, indice, linha));
+                botaoEditar.addEventListener('click', () => editarItemPadraoInline(li, secao.titulo, indice, entrada.texto));
                 const botaoExcluir = el('button', 'btn-status sec', 'Excluir');
                 botaoExcluir.type = 'button';
-                botaoExcluir.addEventListener('click', () => excluirItemPadrao(secao.titulo, indice, linha));
+                botaoExcluir.addEventListener('click', () => excluirItemPadrao(secao.titulo, indice, entrada.texto));
                 botoes.append(botaoEditar, botaoExcluir);
                 li.append(botoes);
                 ul.append(li);
@@ -1343,7 +1370,9 @@ function desenharPadraoAberto() {
     return partes;
 }
 
-/* Edição de item em formulário dentro da linha (sem window.prompt). */
+/* Edição de item em formulário dentro da linha (sem window.prompt).
+   O item é a entrada inteira: a área de texto aceita várias linhas e a
+   edição regrava a entrada com as continuações, sem perdê-las. */
 function editarItemPadraoInline(li, secao, indice, textoAtual) {
     const aberto = li.querySelector('.edicao-painel');
     if (aberto) {
@@ -1354,7 +1383,7 @@ function editarItemPadraoInline(li, secao, indice, textoAtual) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
-    form.append(campoRotulado('campo-editar-item-padrao', 'Item', textoAtual));
+    form.append(campoTextareaRotulado('campo-editar-item-padrao', 'Item', textoAtual, 4));
     const botaoSalvar = el('button', null, 'Salvar item');
     botaoSalvar.type = 'submit';
     const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
@@ -1382,6 +1411,78 @@ function editarItemPadraoInline(li, secao, indice, textoAtual) {
     });
     painel.append(form);
     li.append(painel);
+}
+
+/* Edição da seção inteira em formulário dentro da tela (sem window.prompt):
+   título + uma área de texto por item; salvar grava a seção de uma vez, com
+   as linhas agrupadas dentro de cada item. */
+function editarSecaoPadraoInline(caixa, secao) {
+    const aberto = caixa.querySelector('.edicao-painel[data-secao]');
+    if (aberto) {
+        aberto.remove();
+        return;
+    }
+    const painel = el('div', 'edicao-painel');
+    painel.dataset.secao = secao.titulo;
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-editar-secao-titulo', 'Título da seção', secao.titulo || ''));
+    const listaItens = el('div', 'campo');
+    listaItens.append(el('label', null, 'Itens da seção (um por área de texto; cada item pode ter várias linhas)'));
+    const areas = [];
+    const adicionarArea = (valor) => {
+        const linhaArea = el('div', 'campo');
+        const area = document.createElement('textarea');
+        area.rows = 3;
+        area.value = valor || '';
+        const botaoRemover = el('button', 'btn-status sec', 'Remover item');
+        botaoRemover.type = 'button';
+        botaoRemover.addEventListener('click', () => {
+            const i = areas.indexOf(area);
+            if (i >= 0) {
+                areas.splice(i, 1);
+            }
+            linhaArea.remove();
+        });
+        linhaArea.append(area, botaoRemover);
+        listaItens.append(linhaArea);
+        areas.push(area);
+    };
+    (secao.linhas || []).forEach((entrada) => adicionarArea(entrada.texto));
+    const botaoAdicionar = el('button', 'btn-status sec', 'Adicionar item');
+    botaoAdicionar.type = 'button';
+    botaoAdicionar.addEventListener('click', () => adicionarArea(''));
+    form.append(listaItens, botaoAdicionar);
+    const botaoSalvar = el('button', null, 'Salvar seção');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => painel.remove());
+    form.append(botaoSalvar, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const tituloNovo = form.querySelector('#campo-editar-secao-titulo').value;
+        const entradas = areas.map((area) => area.value).filter((valor) => valor.trim() !== '');
+        if (tituloNovo.trim() === '' || entradas.length === 0) {
+            return;
+        }
+        try {
+            const resposta = await window.painel.editarSecaoPadrao(
+                estado.padraoAberto.nome, secao.titulo,
+                { tituloNovo: tituloNovo.trim(), entradas },
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao editar a seção.');
+            }
+            await recarregarBiblioteca(estado.padraoAberto.nome);
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    painel.append(form);
+    caixa.append(painel);
 }
 
 async function excluirItemPadrao(secao, indice, texto) {

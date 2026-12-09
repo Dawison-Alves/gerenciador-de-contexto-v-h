@@ -1,0 +1,51 @@
+# Gerenciador de Contexto v-h — publicar Release com o instalador.
+# Disparo: push de tag v* (ex.: v1.4.0). O workflow gera o instalador
+# Windows (NSIS) e anexa na Release da tag: setup.exe + latest.yml +
+# .blockmap. O botão Atualizar do app precisa do latest.yml; o download
+# diferencial precisa do .blockmap. Repositório público: Actions gratuito.
+name: Release
+
+"on":
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-instalador:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Gerar o instalador
+        # --publish never: o electron-builder NÃO cria a Release sozinho
+        # (ele a criaria como rascunho); quem publica é o passo abaixo.
+        run: npx electron-builder --win nsis --publish never
+      - name: Conferir artefatos gerados
+        shell: pwsh
+        run: |
+          Get-ChildItem dist
+          if (!(Test-Path dist/latest.yml)) { throw 'latest.yml não foi gerado em dist/.' }
+          if (@(Get-ChildItem dist/GerenciadorDeContextoVH-setup-*.exe).Count -eq 0) { throw 'setup.exe não foi gerado em dist/.' }
+      - name: Anexar na Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          draft: false
+          fail_on_unmatched_files: true
+          body: |
+            Instalador Windows do Gerenciador de Contexto v-h ${{ github.ref_name }}.
+            Ver o log de alterações em CHANGELOG.md no repositório.
+          files: |
+            dist/GerenciadorDeContextoVH-setup-*.exe
+            dist/latest.yml
+            dist/*.blockmap

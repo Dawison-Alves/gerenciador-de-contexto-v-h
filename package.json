@@ -12,13 +12,25 @@
       "tela/**/*",
       "modelo-contexto/**/*",
       "guia-projeto-vazio/Instalacaoambiente.md",
+      "CHANGELOG.md",
       "favicon.ico",
       "package.json"
     ],
-    "portable": {
-      "artifactName": "GerenciadorDeContextoVH-portatil-${version}.exe"
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "GerenciadorDeContextoVH-setup-${version}.exe",
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true,
+      "oneClick": false,
+      "perMachine": false,
+      "shortcutName": "Gerenciador de Contexto v-h"
     },
     "productName": "Gerenciador de Contexto v-h",
+    "publish": {
+      "owner": "Dawison-Alves",
+      "provider": "github",
+      "repo": "gerenciador-de-contexto-v-h"
+    },
     "win": {
       "icon": "favicon.ico",
       "target": [
@@ -27,9 +39,18 @@
             "x64"
           ],
           "target": "dir"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "nsis"
         }
       ]
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   },
   "description": "Gerenciador de Contexto v-h — app desktop portátil para ler e gerenciar o contexto de projetos (pendencias, estado, log, decisoes, armadilhas, telas, padroes e mapa), instalar um contexto limpo em projetos novos e guardar projetos salvos",
   "devDependencies": {
@@ -45,10 +66,10 @@
   "private": true,
   "scripts": {
     "dist": "electron-builder --win dir",
-    "dist:portable": "electron-builder --win portable",
+    "dist:instalador": "electron-builder --win nsis",
     "smoke": "node testes/smoke-electron.js",
     "start": "electron .",
-    "test": "node --test testes/leitor.test.js testes/gravador.test.js testes/nucleo-vh.test.js"
+    "test": "node --test testes/leitor.test.js testes/gravador.test.js testes/nucleo-vh.test.js testes/padroes.test.js testes/atualizacao.test.js"
   },
-  "version": "1.2.0"
+  "version": "1.4.0"
 }

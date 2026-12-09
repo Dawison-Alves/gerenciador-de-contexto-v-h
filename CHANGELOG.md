@@ -1,0 +1,62 @@
+# Gerenciador de Contexto v-h — log de alterações
+
+## 1.4.0 — 2026-12-09
+
+- Instalador Windows (NSIS): `GerenciadorDeContextoVH-setup-1.4.0.exe`, com
+  escolha da pasta de instalação, atalho no menu Iniciar e desinstalador.
+  A versão portátil foi removida (só instalador).
+- Nova aba **Sobre**: versão atual, este log de alterações e botão
+  "Verificar atualizações", que busca a versão nova no GitHub e atualiza
+  direto do app, sem `git pull`, sem `npm install` e sem gerar `.exe` na mão.
+- Publicação automática por GitHub Actions: subir o código no `main` e criar
+  a tag `vX.Y.Z` — o workflow gera o instalador e anexa na Release sozinho
+  (`setup.exe` + `latest.yml` + `.blockmap`); o `build.bat` passa a gerar o
+  instalador em um clique no Windows.
+- Sem assinatura de código: o Windows mostra o aviso do SmartScreen na
+  primeira instalação (uso pessoal: "executar assim mesmo").
+
+## 1.3.0 — 2026-12-09
+
+- Biblioteca de padrões de projeto em `dados/padroes/` (um `.md` por padrão):
+  criar, renomear, copiar, excluir e editar itens por seção; identificação do
+  padrão em uso pela tag `<!-- padrão: ... -->`; aplicação a um projeto com
+  confirmação, registro no log e aviso de referências a
+  `padroes-projeto.md §N`.
+
+## 1.2.0 — 2026-12-09
+
+- `build.bat`: gerar o executável portátil em um clique no Windows
+  (`npm install` + testes + `npm run dist:portable`, em etapas numeradas).
+
+## 1.1.1 — 2026-12-09
+
+- Correção: `window.prompt` não existe no Electron — os botões "Salvar projeto
+  atual", "Editar" (pendência) e "Trocar status" (tela) não faziam nada.
+  Substituído por formulários embutidos na tela.
+
+## 1.1.0 — 2026-12-09
+
+- Pastas `old/` (versão 0.1 web/PHP) e `Insrucoes/` removidas; a v-h é só
+  desktop. `Instalacaoambiente.md` realocado para `guia-projeto-vazio/`.
+
+## 1.0.0 — 2026-12-09
+
+- **v-h**: leitura do contexto completo, escrita em todos os arquivos do
+  contexto, projetos salvos, instalação de contexto limpo vh-2 e guia de
+  projeto vazio, 8 abas no painel, licença MIT.
+
+## 0.13.0 — 2026-12-07
+
+- Gerenciador de Contexto: alteração manual de status de pendência, com
+  gravação atômica e detecção de alteração externa; confirmação para
+  concluído/descartado; rodapé com a versão.
+
+## 0.12.0 — 2026-12-05
+
+- App desktop Electron portátil; porte do leitor para Node; janela, seletor
+  nativo de pasta, IPC seguro, CSP, pasta `dados/`; build em pasta e `.exe`
+  único.
+
+## 0.1
+
+- Painel web em PHP, somente leitura (removido na 1.1.0).

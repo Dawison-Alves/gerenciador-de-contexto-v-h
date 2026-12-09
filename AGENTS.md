@@ -95,13 +95,13 @@ Ao concluir uma etapa:
    - Se a etapa mudou arquitetura, contrato, segurança ou build, atualizar a
      seção correspondente.
 2. Subir a versão em `package.json` e no título de versão do `documentacao.md`:
-   - regra da v-h: **um minor por etapa** (`1.0.0` → `1.1.0` → `1.2.0`).
+   - regra da v-h: **um minor por etapa** (`1.0.0` → `1.1.0` → `1.2.0` → `1.3.0` → `1.4.0`).
 3. Rodar os testes mínimos da seção 8.
 4. **Não commitar** até o usuário escrever `PODE COMMITAR`.
 5. Quando autorizado, o commit e a tag usam a versão documentada
    (ex.: `v1.0`). O `git push` sobe branch e tags.
 
-A versão atual do app é **1.2.0**. A versão 0.1 era o painel web em PHP,
+A versão atual do app é **1.4.0**. A versão 0.1 era o painel web em PHP,
 removido na 1.1.0 por ordem do Dawison; as versões 0.12/0.13 foram o desktop
 antes da v-h.
 
@@ -130,16 +130,19 @@ Regras:
 ## 5. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.2.0 (desktop/Electron, v-h)
+raiz/                        versão 1.4.0 (desktop/Electron, v-h)
 ├── AGENTS.md                instruções (este arquivo)
 ├── CONTRATO-VH.md           contrato de interfaces da v-h
 ├── documentacao.md          documentação vigente + histórico
 ├── README.md                entrada curta
+├── CHANGELOG.md             log de alterações (empacotado, exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.2.0, scripts e build
-├── build.bat                gerar o .exe em um clique (Windows)
-├── electron/                processo principal e preload
-├── nucleo/                  leitor puro + gravador atômico + projetos + modelo
+├── package.json             versão 1.4.0, scripts e build
+├── build.bat                gerar o instalador em um clique (Windows)
+├── .github/workflows/
+│   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release
+├── electron/                processo principal, atualizador e preload
+├── nucleo/                  leitor puro + gravador atômico + projetos + padroes + atualizacao + modelo
 ├── tela/                    HTML, CSS e JS da janela
 ├── testes/                  testes do leitor/gravador/nucleo-vh e smoke do Electron
 ├── modelo-contexto/         template vh-2 em branco (AGENTS.md + contexto/)
@@ -158,13 +161,18 @@ Responsabilidades:
 | Ler e interpretar os `.md` (sem escrever) | `nucleo/leitor.js` |
 | Gravar no contexto (atômico, com revisão) | `nucleo/gravador.js` |
 | Projetos salvos (`dados/projetos.json`) | `nucleo/projetos.js` |
+| Biblioteca de padrões (`dados/padroes/`) | `nucleo/padroes.js` |
+| Atualização automática (comparar versão, ler CHANGELOG) | `nucleo/atualizacao.js` |
+| Atualização automática (electron-updater, GitHub) | `electron/atualizador.js` |
 | Instalar contexto limpo e guia de projeto vazio | `nucleo/modelo.js` |
 | Template vh-2 em branco instalado em projetos novos | `modelo-contexto/` |
 | Estrutura da tela desktop | `tela/index.html` |
-| Lógica da tela desktop (8 abas) | `tela/painel.js` |
+| Lógica da tela desktop (10 abas) | `tela/painel.js` |
 | Aparência | `tela/painel.css` |
 | Testes do leitor e do gravador | `testes/leitor.test.js`, `testes/gravador.test.js` |
 | Testes das funções novas da v-h | `testes/nucleo-vh.test.js` |
+| Testes da biblioteca de padrões | `testes/padroes.test.js` |
+| Testes da atualização automática | `testes/atualizacao.test.js` |
 | Teste de fumaça do app | `testes/smoke-electron.js` |
 
 ## 6. Convenções de código
@@ -177,6 +185,13 @@ Responsabilidades:
 - `nucleo/leitor.js` é **puro e somente leitura**.
 - `nucleo/gravador.js` é o **único** que escreve em arquivos de contexto, com
   gravação atômica e detecção de alteração externa (revisão por hash).
+- `nucleo/padroes.js` é o **único** que escreve na biblioteca
+  (`dados/padroes/*.md`); a aplicação de um padrão ao `padroes-projeto.md` de
+  um projeto passa por `nucleo/gravador.js`, só com confirmação humana.
+- `electron/atualizador.js` é o **único** que fala com o GitHub (via
+  electron-updater); a rede do app se limita à verificação/download de
+  atualizações, sempre por ação do usuário na aba Sobre — nunca automática
+  em segundo plano sem ele pedir.
 - `nucleo/modelo.js` só copia o template; **nunca sobrescreve** um contexto
   existente (recusa se já houver `contexto/pendencias.md`).
 - Falhar de forma visível: sem `catch` vazio que esconda erro real.
@@ -208,9 +223,12 @@ npm test                 # leitor + gravador + nucleo-vh
 npm run smoke            # abre o app, testa o IPC e fecha sozinho
 node --check electron/main.js
 node --check electron/preload.js
+node --check electron/atualizador.js
 node --check nucleo/leitor.js
 node --check nucleo/gravador.js
 node --check nucleo/projetos.js
+node --check nucleo/padroes.js
+node --check nucleo/atualizacao.js
 node --check nucleo/modelo.js
 node --check tela/painel.js
 node --check modelo-contexto/contexto/ferramentas/checar-sincronia.js
@@ -219,8 +237,8 @@ node --check modelo-contexto/contexto/ferramentas/checar-sincronia.js
 Quando mexer em build/empacotamento:
 
 ```powershell
-npm run dist             # pasta portátil
-npm run dist:portable    # arquivo único
+npm run dist             # pasta desempacotada (desenvolvimento/smoke)
+npm run dist:instalador  # instalador setup.exe + latest.yml
 node testes/smoke-electron.js "dist\win-unpacked\Gerenciador de Contexto v-h.exe"
 ```
 
@@ -248,6 +266,9 @@ Quando mexer no formato dos `.md`, testar:
 - Não usar `git push --force` sem comando explícito.
 - A tag `v0.1` pertence à versão web original; a tag `v0.13` marca a última
   versão antes da v-h; a tag `v1.0` marca a v-h.
+- **Publicar versão:** commit + push + tag `vX.Y.Z` (ex.: `v1.4.0`) e push da
+  tag — o GitHub Actions (`.github/workflows/release.yml`) gera o instalador
+  e anexa na Release da tag sozinho; não há upload manual de artefatos.
 
 ## 10. Fluxo de trabalho
 

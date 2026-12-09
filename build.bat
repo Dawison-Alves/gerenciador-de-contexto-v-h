@@ -1,15 +1,16 @@
 @echo off
-rem Gerenciador de Contexto v-h — gerar o executável em um clique.
-rem Duplo clique: instala as dependências, roda os testes e gera o .exe
-rem portátil em dist\. Não inventa porcentagem: mostra a etapa atual e o
-rem progresso real vem dos logs do npm / electron-builder abaixo.
+rem Gerenciador de Contexto v-h — gerar o instalador em um clique.
+rem Duplo clique: instala as dependências, roda os testes e gera o
+rem instalador (setup.exe) em dist\. Não inventa porcentagem: mostra a
+rem etapa atual e o progresso real vem dos logs do npm / electron-builder
+rem abaixo.
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
-title Gerenciador de Contexto v-h — Gerar executável
+title Gerenciador de Contexto v-h — Gerar instalador
 
 echo ==================================================
-echo  Gerenciador de Contexto v-h — Gerar executável
+echo  Gerenciador de Contexto v-h — Gerar instalador
 echo ==================================================
 echo.
 
@@ -52,19 +53,19 @@ call npm test
 if errorlevel 1 (
     echo.
     echo ERRO na etapa [2/4]: algum teste falhou. Veja a mensagem acima.
-    echo O executável NÃO foi gerado. Corrija o erro e rode este arquivo de novo.
+    echo O instalador NÃO foi gerado. Corrija o erro e rode este arquivo de novo.
     pause
     exit /b 1
 )
 echo.
 
-rem ---------- [3/4] Gerar o executável ----------
-echo [3/4] Gerando o executável portátil (npm run dist:portable)...
+rem ---------- [3/4] Gerar o instalador ----------
+echo [3/4] Gerando o instalador (npm run dist:instalador)...
 echo       O electron-builder empacota o app; é a etapa mais demorada.
-call npm run dist:portable
+call npm run dist:instalador
 if errorlevel 1 (
     echo.
-    echo ERRO na etapa [3/4]: a geração do executável falhou. Veja a mensagem acima.
+    echo ERRO na etapa [3/4]: a geração do instalador falhou. Veja a mensagem acima.
     echo Corrija o erro e rode este arquivo de novo.
     pause
     exit /b 1
@@ -74,19 +75,21 @@ echo.
 rem ---------- [4/4] Concluído ----------
 echo [4/4] Concluído!
 echo.
-echo O executável foi gerado em:
-dir /b "dist\GerenciadorDeContextoVH-portatil-*.exe"
+echo O instalador foi gerado em:
+dir /b "dist\GerenciadorDeContextoVH-setup-*.exe"
 if errorlevel 1 (
     echo.
-    echo ATENÇÃO: o build terminou sem erro, mas o .exe não foi encontrado em dist\.
+    echo ATENÇÃO: o build terminou sem erro, mas o setup.exe não foi encontrado em dist\.
     echo Confira o log acima.
     pause
     exit /b 1
 )
 echo.
-echo Para usar: copie o .exe para onde quiser e rode. Para por no menu Iniciar,
-echo crie um atalho dele (botão direito ^> Criar atalho) e mova o atalho para
-echo a pasta do menu Iniciar (Win+R, digite shell:start menu).
+echo Para usar: rode o setup.exe (ele pergunta a pasta, cria o atalho no
+echo menu Iniciar e o desinstalador). As atualizações depois chegam pela
+echo aba Sobre do app — não é preciso gerar o instalador de novo a cada
+echo versão: publicar é só subir o código no main e criar a tag vX.Y.Z,
+echo que o GitHub Actions gera o instalador e anexa na Release sozinho.
 echo.
 pause
 endlocal

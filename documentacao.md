@@ -1,6 +1,6 @@
 # Gerenciador de Contexto v-h — documentação
 
-> **Versão atual: 1.2.0** (desktop/Electron, v-h).
+> **Versão atual: 1.4.0** (desktop/Electron, v-h).
 > As regras do agente ficam em `AGENTS.md`. A v-h é só desktop; a versão
 > web 0.1 foi removida na 1.1.0.
 >
@@ -37,13 +37,13 @@ Este repositório reúne três sistemas independentes:
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.2.0** |
-| Natureza | Desktop portátil (Electron), leitura + **gerenciamento completo do contexto** |
-| Última etapa concluída | 1.2.0 — `build.bat`: gerar o executável em um clique no Windows (duplo clique instala dependências, roda os testes e gera o `.exe` portátil, com etapas numeradas e parada em caso de erro) |
-| Testes | `npm test` (leitor + gravador + nucleo-vh), `npm run smoke`, smoke do app empacotado e do `.exe` único |
-| Próximo passo | **Fase 2**: `fs.watch`, memória de janela, `.zip` da pasta portátil e atalho |
+| Versão | **1.4.0** |
+| Natureza | Desktop (Electron), instalável, leitura + **gerenciamento completo do contexto** |
+| Última etapa concluída | 1.4.0 — instalador Windows (NSIS) com atalho no menu Iniciar e desinstalador; aba Sobre com versão, log de alterações (`CHANGELOG.md`) e atualização automática pelo GitHub (`electron-updater`, sem `git pull`/`npm install`); versão portátil removida (só instalador); publicação automática por GitHub Actions (`.github/workflows/release.yml` gera o instalador na tag e anexa na Release) |
+| Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao), `npm run smoke`, smoke do app empacotado |
+| Próximo passo | **Fase 2**: `fs.watch`, memória de janela e atalho com ícone |
 | Bloqueios | Nenhum |
-| Commit | **Não publicado ainda** — a 1.1.1 está sendo publicada pelo navegador em tarefa separada; a 1.2.0 será publicada depois, em commit próprio |
+| Commit | **Não publicado ainda** — a 1.4.0 (que inclui a 1.3.0) será publicada depois, em commit próprio, pelo navegador |
 
 O que já funciona:
 
@@ -61,18 +61,25 @@ O que já funciona:
 - **instalar contexto limpo (vh-2)** e **guia de projeto vazio** em projetos
   novos, sem sobrescrever contexto existente;
 - **projetos salvos** em `dados/projetos.json`;
+- **biblioteca de padrões** em `dados/padroes/` (um `.md` por padrão), com
+  identificação do padrão em uso pela tag `<!-- padrão: ... -->` e aplicação a
+  um projeto com confirmação, registro no log e aviso de referências a
+  `padroes-projeto.md §N`;
 - rodapé fixo com a versão em uso;
-- pasta `dados/` ao lado do executável;
-- build em pasta portátil e em arquivo único.
-- gerar o executável em um clique no Windows (`build.bat`: `npm install` +
-  testes + `npm run dist:portable`).
+- pasta `dados/` ao lado do executável ou em `%APPDATA%` (instalado);
+- build em pasta (`npm run dist`, desenvolvimento/smoke) e instalador
+  (`npm run dist:instalador`);
+- **instalador Windows (NSIS)** com atalho no menu Iniciar e desinstalador;
+- **aba Sobre** com versão, log de alterações e **atualização automática pelo
+  GitHub** (verificar, baixar com progresso, instalar e reiniciar).
+- gerar o instalador em um clique no Windows (`build.bat`: `npm install` +
+  testes + `npm run dist:instalador`).
 
 O que **não** existe ainda:
 
 - mover linhas entre Ativas/Concluídas/Descartadas (a Opção A não move);
-- atualização automática do app;
 - `fs.watch` (hoje o auto-refresh é polling de 10 s);
-- assinatura de código/auto-update.
+- assinatura de código (o SmartScreen avisa na primeira instalação).
 
 ## 1. O que é
 
@@ -134,6 +141,9 @@ formato:
 1. **Escrita isolada.** Só `nucleo/gravador.js` escreve em arquivos de
    contexto, com gravação atômica e detecção de alteração externa (revisão por
    hash). `nucleo/projetos.js` só escreve `dados/projetos.json`.
+   `nucleo/padroes.js` só escreve na biblioteca (`dados/padroes/*.md`); a
+   aplicação de um padrão ao `padroes-projeto.md` de um projeto passa por
+   `nucleo/gravador.js`.
 2. **`concluido` e `descartado` são exclusivos do usuário.** O agente nunca os
    marca; o painel oferece os dois como clique humano explícito, com
    confirmação. `editarPendencia` recusa os dois sem `confirmacaoHumana:true`
@@ -158,30 +168,38 @@ formato:
 ## 3. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.2.0 (desktop, v-h)
+raiz/                        versão 1.4.0 (desktop, v-h)
 ├── AGENTS.md                instruções do agente
 ├── CONTRATO-VH.md           contrato de interfaces da v-h (não apagar)
 ├── documentacao.md          este documento
 ├── README.md                entrada curta
+├── CHANGELOG.md             log de alterações (empacotado e exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.2.0, scripts e build
-├── build.bat                gerar o .exe em um clique (Windows)
+├── package.json             versão 1.4.0, scripts e build
+├── build.bat                gerar o instalador em um clique (Windows)
+├── .github/workflows/
+│   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release
 ├── electron/
 │   ├── main.js              janela, IPC, diálogos, instância única, dados/
-│   └── preload.js           contextBridge (ler, alterarStatus, lerCompleto, projetos, instalar, ...)
+│   ├── atualizador.js       atualização automática (electron-updater, GitHub)
+│   └── preload.js           contextBridge (ler, alterarStatus, lerCompleto, projetos, instalar, padroes, sobre, ...)
 ├── nucleo/
-│   ├── leitor.js            leitor puro: pendencias, estado + decisoes, armadilhas, log, padroes, telas, mapa
-│   ├── gravador.js          única escrita em contexto: status, log, pendencias, anotacoes, decisoes, armadilhas, telas
+│   ├── leitor.js            leitor puro: pendencias, estado + decisoes, armadilhas, log, padroes, telas, mapa, tag do padrão em uso
+│   ├── gravador.js          única escrita em contexto: status, log, pendencias, anotacoes, decisoes, armadilhas, telas, gravar arquivo de contexto
 │   ├── projetos.js          projetos salvos em dados/projetos.json
+│   ├── padroes.js           biblioteca de padrões em dados/padroes/
+│   ├── atualizacao.js       comparar versões e ler o CHANGELOG (puro, sem Electron/rede)
 │   └── modelo.js            instalar contexto limpo (vh-2) e guia de projeto vazio
 ├── tela/
 │   ├── index.html           estrutura + CSP
-│   ├── painel.js            IPC, 8 abas, cards, filtros, status, auto-refresh
+│   ├── painel.js            IPC, 10 abas, cards, filtros, status, auto-refresh
 │   └── painel.css           aparência e tema
 ├── testes/
 │   ├── leitor.test.js       testes do leitor (node:test)
 │   ├── gravador.test.js     testes do gravador (node:test)
 │   ├── nucleo-vh.test.js    testes das funções novas da v-h (node:test)
+│   ├── padroes.test.js      testes da biblioteca de padrões (node:test)
+│   ├── atualizacao.test.js  testes de comparação de versão e CHANGELOG (node:test)
 │   ├── smoke-electron.js    abre o app via CDP, testa e fecha
 │   └── fixtures/projeto/    projeto de exemplo com contexto
 ├── modelo-contexto/         template vh-2 em branco (instalado em projetos novos)
@@ -216,12 +234,16 @@ documento.
 | Interpretar Markdown (tabelas, yaml, anotações, decisões, log, telas, mapa) | `nucleo/leitor.js` |
 | Gravar no contexto (atômico, com revisão) | `nucleo/gravador.js` |
 | Projetos salvos | `nucleo/projetos.js` |
+| Biblioteca de padrões (`dados/padroes/`) | `nucleo/padroes.js` |
+| Atualização automática (comparar versão, ler CHANGELOG) | `nucleo/atualizacao.js` |
+| Atualização automática (electron-updater, GitHub) | `electron/atualizador.js` |
+| Log de alterações exibido na aba Sobre | `CHANGELOG.md` |
 | Instalar template e guia | `nucleo/modelo.js` |
 | Template vh-2 em branco | `modelo-contexto/` |
 | Estrutura da tela | `tela/index.html` |
 | Buscar via IPC, desenhar abas, cards, filtros, status, auto-refresh | `tela/painel.js` |
 | Aparência | `tela/painel.css` |
-| Testes do leitor, do gravador e das funções novas | `testes/leitor.test.js`, `testes/gravador.test.js`, `testes/nucleo-vh.test.js` |
+| Testes do leitor, do gravador, das funções novas, da biblioteca de padrões e da atualização | `testes/leitor.test.js`, `testes/gravador.test.js`, `testes/nucleo-vh.test.js`, `testes/padroes.test.js`, `testes/atualizacao.test.js` |
 | Teste de fumaça do Electron | `testes/smoke-electron.js` |
 
 ## 4. Versões
@@ -233,7 +255,7 @@ documento.
 - Versão 0.13: alteração manual de status + renomeação visível + rodapé.
 - **Versão 1.0.0 (v-h): contexto completo + instalação + projetos salvos.**
   Deriva da 0.13.0 e do formato vh-2.
-- **Cada etapa concluída sobe um minor**: `1.0.0` → `1.1.0` → `1.2.0`.
+- **Cada etapa concluída sobe um minor**: `1.0.0` → `1.1.0` → `1.2.0` → `1.3.0` → `1.4.0`.
 - O número aparece em `package.json`, neste documento, no `README.md` e na tag
   do Git.
 - A tag `v0.1` aponta para o commit da versão web original; a `v0.12` aponta
@@ -252,6 +274,8 @@ documento.
 | 1.1.0 | 2026-12-09 | Pasta `old/` (versão 0.1 web/PHP) removida por ordem do Dawison em 2026-12-09; a v-h é só desktop. Pasta `Insrucoes/` removida na mesma etapa, também por ordem do Dawison; `Instalacaoambiente.md` realocado para `guia-projeto-vazio/`. | `npm test` (59 testes); `node --check` em todos os arquivos |
 | 1.1.1 | 2026-12-09 | **Correção (patch, não minor):** `window.prompt` não é implementado no Electron — retornava `null` e os botões "Salvar projeto atual", "Editar" (pendência) e "Trocar status" (tela) não faziam nada. Substituído por formulários embutidos: campo de nome na seção "Salvar projeto atual" (pré-preenchido com o último segmento da raiz; vazio mostra "Informe o nome do projeto."), formulário de edição dentro do cartão da pendência (título, motivo, pri, status em lista) e painel de novo status dentro do cartão da tela. `window.confirm` mantido (funciona no Electron). Fluxo IPC (`painel:salvarProjeto`, `editarPendencia`, `editarStatusTela`) inalterado. | `npm test` (59 testes); `node --check` em todos os arquivos; teste funcional no Chromium com `window.painel` simulado (10 verificações: edição, troca de status, salvar com nome, aviso de nome vazio, `window.prompt` nunca chamado) |
 | 1.2.0 | 2026-12-09 | **`build.bat` — gerar o executável em um clique (Windows):** duplo clique na raiz do repo verifica Node.js/npm (mensagem clara se faltar), roda `npm install`, `npm test` e `npm run dist:portable` em etapas numeradas `[1/4]`–`[4/4]`, para com erro e pausa se qualquer etapa falhar, e mostra o `.exe` gerado em `dist\` ao final. Sem porcentagem inventada: o progresso real vem dos logs do npm/electron-builder. Usa `call` antes de cada `npm` (sem ele o `.bat` encerraria) e `%~dp0` para rodar a partir da pasta do script. | `npm test` (59 testes); revisão linha a linha do `.bat` (o build em si não foi rodado aqui — alvo Windows) |
+| 1.3.0 | 2026-12-09 | **Biblioteca de padrões de projeto:** novo `nucleo/padroes.js` — a biblioteca vive em `dados/padroes/`, um `.md` por padrão, no mesmo formato do `padroes-projeto.md` (nome do padrão = nome do arquivo sem `.md`); listar, ler, criar, excluir, renomear (arquivo + tag), copiar (`<nome>-copia.md`) e criar/editar/excluir item por seção (cria a seção se preciso); nomes validados (sem `/`, `\`, `..`). **Tag de identificação:** primeira linha `<!-- padrão: <nome> -->`, só um comentário — não vira seção nem quebra o leitor; `lerContextoCompleto` devolve `padraoEmUso` (ou `null`, nunca inventa nome) e a revisão de `padroes-projeto.md`; o painel mostra "Padrão em uso" na aba Padrões, na aba Padrões e Mapa e na barra do estado. **Aplicar padrão:** copia o arquivo da biblioteca para `<projeto>/contexto/padroes-projeto.md` com a tag na primeira linha, só com `window.confirm` (a tela checa antes as referências a `padroes-projeto.md §N` no `decisoes.md` e avisa na confirmação e no resultado); gravação atômica com detecção de alteração externa (`gravador.gravarArquivoContexto`) e entrada no `log.md` do projeto ("Padrão <nome> aplicado pelo Gerenciador"); pode escolher o projeto aberto ou um projeto salvo. **Interface:** nova aba "Padrões" (9ª aba), com formulários embutidos (sem `window.prompt`). O formato vh-2 não muda: não há vh-3 e nada em `modelo-contexto/` foi tocado. | `npm test` (79 testes: 59 existentes + 20 `padroes`); `node --check` em todos os arquivos; teste funcional no Chromium com `window.painel` simulado (26 verificações: 9 abas, criar/ver/editar/renomear/copiar/excluir padrão, itens por seção, aplicar com `window.confirm` e aviso de §3, "Padrão em uso", `window.prompt` nunca chamado) |
+| 1.4.0 | 2026-12-09 | **Instalador Windows (NSIS) + aba Sobre com atualização automática pelo GitHub:** `electron-updater` (dependência de runtime) com provider GitHub (`Dawison-Alves/gerenciador-de-contexto-v-h`); `build.win.target` passa a ter `dir` + `nsis`; `build.nsis` com `oneClick: false` (escolher pasta, atalho no menu Iniciar, desinstalador, instalação por usuário sem admin), `artifactName` `GerenciadorDeContextoVH-setup-${version}.exe`; novo script `npm run dist:instalador`. **Atualização:** novo `electron/atualizador.js` (só funciona no app empacotado; em dev devolve erro claro) — `autoDownload: false`, download manual com progresso, `autoInstallOnAppQuit: true`, eventos repassados à tela por `atualizacao:estado`; novo `nucleo/atualizacao.js` (puro: `compararVersoes`, `ehAtualizacaoDisponivel`, `lerChangelog`); novos IPC `painel:sobre`, `painel:verificarAtualizacao`, `painel:instalarAtualizacao`. **Aba Sobre (10ª aba):** versão (`app.getVersion()`), log de alterações (`CHANGELOG.md` novo, empacotado em `build.files` e exibido como texto) e botões "Verificar atualizações" / "Instalar atualização e reiniciar" (só habilitado com download pronto); sem internet ou sem release, mensagem clara em pt-BR. **Publicação por Release:** subir o código no `main` e criar a tag `vX.Y.Z` — o GitHub Actions (`.github/workflows/release.yml`, runner `windows-latest`) roda `npm ci`, `npm test` e `npm run dist:instalador` (`--publish never`, para o electron-builder não criar a Release como rascunho) e anexa o instalador + `latest.yml` (+ `.blockmap`) na Release da tag, sem upload manual (repositório público: Actions gratuito). Sem assinatura de código: o SmartScreen avisa na primeira instalação. **Versão portátil removida nesta etapa, por ordem do Dawison:** sem script `dist:portable`, sem `build.portable`, sem `.exe` único; o `build.bat` passa a gerar o instalador (`npm run dist:instalador`) e o alvo `dir` (`npm run dist`) continua só para desenvolvimento e smoke tests. Nada em `modelo-contexto/` foi tocado e a biblioteca de padrões da 1.3.0 não muda. | `npm test` (88 testes: 79 existentes + 9 `atualizacao`); `node --check` em todos os arquivos; o primeiro build do instalador e o primeiro teste de atualização só podem ser feitos no PC Windows do Dawison (alvo win, sem Electron com display aqui) |
 
 > A tag `v1.0` marca o commit da v-h. A `v0.13` marca a alteração de status; a
 > `v0.12`, a reestruturação desktop; a `v0.1`, a versão web em PHP.
@@ -260,11 +284,17 @@ documento.
 
 ### Desktop (1.0)
 
-1. Copie a pasta `dist\win-unpacked` inteira (ou use o release).
-2. Execute `Gerenciador de Contexto v-h.exe`.
-3. Clique em **Procurar…** e escolha a raiz do projeto (com `contexto/` dentro)
+**Instalado (recomendado):** baixe o `GerenciadorDeContextoVH-setup-<versão>.exe`
+da aba Releases do GitHub e instale (escolha a pasta; o atalho vai para o menu
+Iniciar). Depois:
+
+1. Clique em **Procurar…** e escolha a raiz do projeto (com `contexto/` dentro)
    ou a própria pasta do contexto.
-4. **Carregar**. A última pasta fica lembrada.
+2. **Carregar**. A última pasta fica lembrada.
+
+**Atualizar o app instalado:** aba **Sobre** → "Verificar atualizações" — o app
+baixa a versão nova e instala ao reiniciar. Sem `git pull`, sem `npm install`,
+sem gerar `.exe` na mão.
 
 Extras da tela:
 
@@ -276,8 +306,8 @@ Extras da tela:
 - Filtros: Ativas, Pendente, Parcial, Em análise, Origem: anotação, Concluídas,
   Descartadas, Todas.
 
-Dados e preferências ficam em `dados/`, ao lado do executável. Não há
-instalação, registro no Windows, porta ou navegador.
+Dados e preferências ficam em `dados/`, ao lado do executável, ou
+em `%APPDATA%\Gerenciador de Contexto` (instalado). Não há porta ou navegador.
 
 ### Instalar um contexto limpo num projeto novo
 
@@ -296,16 +326,6 @@ conforme o projeto.
 Aba **Projetos**: lista os projetos guardados em `dados/projetos.json`,
 abre um deles, remove da lista ou adiciona o projeto atual. Apagar o arquivo
 só limpa a lista.
-
-### Build portátil
-
-- **Pasta** (`npm run dist`): `dist\win-unpacked`. Abre na hora; é o formato
-  recomendado.
-- **Arquivo único** (`npm run dist:portable`):
-  `dist\GerenciadorDeContextoVH-portatil-<versão>.exe`. O NSIS extrai o app para o
-  TEMP a cada abertura; por isso demora mais.
-- Tamanhos observados na 0.12: pasta ~358 MB; `.exe` único ~105 MB; extração
-  observada em ~30 s nesta máquina.
 
 ### Versão 0.1 (removida)
 
@@ -356,27 +376,32 @@ revisões dos arquivos, usadas para detectar alteração externa).
   `painel:adicionarLog`, `painel:criarPendencia`, `painel:editarPendencia`,
   `painel:adicionarAnotacao`, `painel:capturarAnotacoes`,
   `painel:adicionarDecisao`, `painel:adicionarArmadilha`,
-  `painel:editarStatusTela`.
+  `painel:editarStatusTela`, `painel:listarPadroes`, `painel:lerPadrao`,
+  `painel:criarPadrao`, `painel:excluirPadrao`, `painel:renomearPadrao`,
+  `painel:copiarPadrao`, `painel:adicionarItemPadrao`,
+  `painel:editarItemPadrao`, `painel:excluirItemPadrao`,
+  `painel:referenciasPadroes`, `painel:aplicarPadrao`.
 - Todos retornam `{ ok: true, dados }` ou `{ ok: false, erro }`. Textos de
   entrada limitados a 4096 caracteres.
 - `painel:versao` devolve `app.getVersion()` para o rodapé.
 - Abre o seletor nativo de pasta (`dialog.showOpenDialog`).
 - Instância única: segunda execução foca a janela existente.
 - Bloqueia navegação para fora; links `http(s)` abrem no navegador padrão.
-- Em produção, grava em `dados/` ao lado do executável. No alvo `.exe` único,
-  usa `PORTABLE_EXECUTABLE_DIR`; se a pasta não for gravável, cai no `userData`
-  padrão do Electron.
+- Em produção, grava em `dados/` ao lado do executável; se a pasta não for
+  gravável, cai no `userData` padrão do Electron.
 
 ### Preload (`electron/preload.js`)
 
 Expõe somente `window.painel` com as funções dos canais IPC acima, mais
 `plataforma`. Sem `fs`, `shell` ou `require` para a tela.
 
-### Portabilidade
+### Dados locais
 
-- Pasta portátil: copie `dist\win-unpacked` e rode o `.exe`.
-- Dados: `dados/` ao lado do executável.
-- Sem instalador, sem registro, sem serviço.
+- Instalador NSIS (formato de uso): instala, cria atalho no menu Iniciar e
+  desinstalador. A pasta `dist\win-unpacked` (`npm run dist`) serve só para
+  desenvolvimento e smoke tests.
+- Dados: `dados/` ao lado do executável (se gravável), senão `userData`.
+- Sem servidor, sem porta de rede, sem serviço.
 
 ## 7. O que o painel lê e como interpreta
 
@@ -541,12 +566,63 @@ fixtures e no template vazio, com resultado **idêntico**.
   `<destino>/Instalacaoambiente.md`; recusa se já existir.
   `modeloExiste()` diz se a pasta `modelo-contexto/` está presente.
 
+### 7.14 Biblioteca de padrões (`dados/padroes/`)
+
+A biblioteca guarda padrões de projeto reutilizáveis — um arquivo `.md` por
+padrão, no mesmo formato do `padroes-projeto.md` (seções `##` + linhas). O
+nome do padrão é o nome do arquivo sem `.md` (`dados/padroes/laravel.md` →
+`laravel`). A pasta é criada quando preciso; sem ela, a lista é vazia. Nomes
+são validados: sem `/`, `\`, `..`, caracteres de controle ou nomes reservados
+do sistema. O formato vh-2 não muda: o `padroes-projeto.md` continua sendo só
+conteúdo, o leitor não muda e não há vh-3.
+
+- **Tag de identificação:** primeira linha do arquivo,
+  `<!-- padrão: <nome> -->`. É só um comentário HTML: as linhas antes do
+  primeiro `##` não viram seção em `lerPadroes`, então não quebra o leitor
+  nem o agente. `lerTagPadrao(texto)` lê a tag da primeira linha (`null` se
+  ausente); `lerPadraoEmUso(caminho)` lê a tag do `padroes-projeto.md` de um
+  projeto (`null` se o arquivo não existe ou não tem tag — ex.: projetos
+  antigos em vb-p — nunca inventa um nome). `lerContextoCompleto` devolve o
+  campo `padraoEmUso` e a revisão de `padroes-projeto.md` em
+  `revisoes.padroes`.
+- **Operações (`nucleo/padroes.js`):** `listarPadroes` (nome, nº de seções e
+  de itens), `lerPadrao` (texto + seções, na mesma interpretação de
+  `lerPadroes`), `criarPadrao` (esqueleto com a tag na primeira linha; recusa
+  duplicata), `excluirPadrao` (só com `window.confirm` na tela),
+  `renomearPadrao` (renomeia o arquivo **e** a tag dentro dele; recusa destino
+  existente), `copiarPadrao` (duplica como `<nome>-copia.md`, `-copia-2`, ...
+  com a tag já no nome novo), `adicionarItemPadrao` / `editarItemPadrao` /
+  `excluirItemPadrao` (item = linha bullet de uma seção; cria a seção se
+  preciso). A gravação é atômica (temporário + renomear), no padrão de
+  `nucleo/projetos.js`.
+- **Aplicar padrão (`aplicarPadrao`):** copia o arquivo da biblioteca para
+  `<projeto>/contexto/padroes-projeto.md` com a tag do padrão na primeira
+  linha. Só com `confirmacaoHumana: true` (a tela pede `window.confirm` antes
+  de chamar). A escrita passa por `gravador.gravarArquivoContexto` (atômica +
+  detecção de alteração externa, com a revisão de `revisoes.padroes` quando o
+  projeto é o aberto). Registra no `log.md` do projeto a entrada "Padrão
+  <nome> aplicado pelo Gerenciador." (com rotação, como as demais entradas).
+  `referenciasPadroesProjeto` procura no `decisoes.md` referências a
+  `padroes-projeto.md §N`: a tela checa antes de confirmar e avisa na
+  confirmação e no resultado, pois a troca pode deixar esses ponteiros
+  apontando para a seção errada. O projeto pode ser o aberto ou um projeto
+  salvo (da lista em `dados/projetos.json`).
+- `nucleo/padroes.js`: biblioteca de padrões em `dados/padroes/` — ver §7.14.
+  `lerContextoCompleto` devolve também `padraoEmUso` (a tag do
+  `padroes-projeto.md` do projeto, ou `null`) e a revisão de
+  `padroes-projeto.md` em `revisoes.padroes`.
+- `nucleo/gravador.js`: `gravarArquivoContexto(caminho, novoTexto,
+  revisaoEsperada)` grava o conteúdo inteiro de um `.md` de contexto com
+  gravação atômica e detecção de alteração externa (preserva BOM e EOL;
+  cria o arquivo se não existir). Usado para aplicar um padrão ao
+  `padroes-projeto.md` de um projeto.
+
 ## 8. Interface
 
 ### Abas
 
 Pendências | Estado e Log | Decisões | Armadilhas | Telas | Padrões e Mapa |
-Projetos | Instalar.
+Padrões | Projetos | Instalar | Sobre.
 
 - **Pendências** (existente, manter): cards, filtros, contadores, alterar
   status, criar/editar pendência.
@@ -557,11 +633,23 @@ Projetos | Instalar.
 - **Armadilhas**: alertas por seção, adicionar armadilha.
 - **Telas**: docs de `telas/*.md` com status do frontmatter; editar status.
 - **Padrões e Mapa**: `padroes-projeto.md` por seção e tabela de donos do
-  `mapa.md`.
+  `mapa.md`. Mostra também o padrão em uso (`Padrão em uso: <nome>` ou
+  "não identificado").
+- **Padrões**: biblioteca de padrões em `dados/padroes/` — padrão em uso no
+  projeto aberto, lista da biblioteca (criar, renomear, copiar, excluir),
+  visualização e edição dos itens por seção (com criação de seção) e aplicação
+  do padrão selecionado a um projeto (aberto ou salvo), com confirmação.
 - **Projetos**: lista de projetos salvos (de `dados/` via IPC), abrir, remover,
   adicionar o projeto atual.
 - **Instalar**: escolher pasta destino, botão "Instalar contexto limpo (vh-2)"
   e "Instalar guia de projeto vazio", mostra resultado/erro.
+- **Sobre**: versão atual (`app.getVersion()`), log de alterações
+  (`CHANGELOG.md`, exibido como texto) e atualização automática: botão
+  "Verificar atualizações" (consulta a latest release do GitHub, mostra o
+  progresso do download) e botão "Instalar atualização e reiniciar" (só
+  habilitado com o download pronto; fecha o app e instala). Não precisa de
+  projeto aberto. Em desenvolvimento, a verificação devolve erro claro: só
+  funciona no app instalado.
 
 Formulários simples embutidos na tela (sem libs). `window.prompt` **não**
 pode ser usado: o Electron não o implementa (retorna `null` e o botão não faz
@@ -571,7 +659,8 @@ Concluído/descartado sempre com `window.confirm`.
 ### O que a tela mostra (aba Pendências)
 
 - **Barra do estado**: dia de trabalho, status do dia, jornada iniciada, último
-  checkpoint (do yaml; `—` quando `null`).
+  checkpoint (do yaml; `—` quando `null`) e padrão em uso (`Padrão em uso:
+  <nome>` ou "não identificado", quando a leitura completa traz o campo).
 - **Alerta de inconsistência**: aparece se “Ativas” declarado no resumo for
   diferente do calculado pela tabela.
 - **Contadores**: Ativas, Pendente, Parcial, Em análise, Concluídas,
@@ -610,20 +699,57 @@ Concluído/descartado sempre com `window.confirm`.
 | Comando | O que faz |
 |---|---|
 | `npm start` | Abre o app em desenvolvimento |
-| `npm test` | Roda os testes do leitor, do gravador e do nucleo-vh (sem Electron) |
+| `npm test` | Roda os testes do leitor, do gravador, do nucleo-vh e dos padrões (sem Electron) |
 | `npm run smoke` | Abre o app, testa o IPC, altera status em cópia temporária e fecha |
-| `npm run dist` | Gera `dist\win-unpacked` (pasta portátil) |
-| `npm run dist:portable` | Gera o `.exe` único |
+| `npm run dist` | Gera `dist\win-unpacked` (pasta desempacotada, desenvolvimento/smoke) |
+| `npm run dist:instalador` | Gera o instalador NSIS (`setup.exe`) + `latest.yml` |
 
-### Gerar o executável em um clique (Windows)
+### Instalador (NSIS) e publicação por Release
+
+O formato de uso é o instalador: `dist\GerenciadorDeContextoVH-setup-<versão>.exe`.
+
+- `build.win.target`: `dir` x64 + `nsis` x64. `npm run dist` continua gerando
+  só a pasta desempacotada (o comando passa `--win dir`); o instalador só sai
+  com `npm run dist:instalador` (`--win nsis`).
+- `build.nsis`: `oneClick: false` — o instalador pergunta a pasta, cria atalho
+  no menu Iniciar e desinstalador; `perMachine: false` (instalação por usuário,
+  sem pedir admin); sem atalho na área de trabalho.
+- `build.publish`: provider `github`, `Dawison-Alves/gerenciador-de-contexto-v-h`.
+  O `electron-updater` consulta a latest release desse repositório e usa o
+  `latest.yml` da Release para saber que há versão nova; o download é
+  diferencial (só os blocos mudados, via `.blockmap`) quando os arquivos
+  `.blockmap` também estão na Release.
+- Publicar uma versão nova (sem upload manual de artefatos):
+  1. subir o código no `main` e criar a tag `v<versão>` (ex.: `v1.4.0`) e
+     empurrar a tag para o GitHub;
+  2. o **GitHub Actions** (`.github/workflows/release.yml`, runner
+     `windows-latest`) roda `npm ci`, `npm test` e
+     `npm run dist:instalador` (`--publish never` — o electron-builder não
+     cria a Release sozinho) e anexa na Release da tag o instalador, o
+     `latest.yml` e os `.blockmap` (passo `softprops/action-gh-release`, com
+     `fail_on_unmatched_files: true`; se algum artefato faltar, o workflow
+     falha em vez de publicar Release incompleta). Leva alguns minutos. O
+     repositório é público, então o Actions é gratuito. `workflow_dispatch`
+     também dispara o workflow (nesse caso só o build, sem anexar nada).
+  3. No app instalado, aba **Sobre** → "Verificar atualizações".
+- Toda versão sai também como Release com tag `vX.Y.Z` (decisão do Dawison em
+  2026-12-09; já existem tags `v1.0.0`, `v1.1.0` e `v1.2.0`, com a `v1.2.0`
+  marcada como Latest) — é a Release que o app consulta para se atualizar.
+- A atualização automática **só funciona no app instalado**: o `app-update.yml`
+  (gerado pelo electron-builder no empacotamento) não existe em desenvolvimento
+  nem na pasta desempacotada — nesses casos a aba Sobre mostra erro claro em pt-BR.
+- Sem assinatura de código: o Windows mostra o aviso do SmartScreen na
+  primeira instalação (uso pessoal: "executar assim mesmo").
+
+### Gerar o instalador em um clique (Windows)
 
 No Windows, duplo clique em **`build.bat`** (na raiz do repo). Ele faz, em
 etapas numeradas `[1/4]`–`[4/4]`:
 
 1. instala as dependências (`npm install`);
-2. roda os testes (`npm test`) — se algum falhar, o `.exe` **não** é gerado;
-3. gera o executável portátil (`npm run dist:portable`);
-4. mostra o `.exe` gerado em `dist\GerenciadorDeContextoVH-portatil-<versão>.exe`.
+2. roda os testes (`npm test`) — se algum falhar, o instalador **não** é gerado;
+3. gera o instalador (`npm run dist:instalador`);
+4. mostra o instalador gerado em `dist\GerenciadorDeContextoVH-setup-<versão>.exe`.
 
 Antes de tudo, verifica se Node.js (20+) e npm estão instalados e avisa em
 português se faltarem. Se qualquer etapa falhar, o script para com mensagem
@@ -639,19 +765,23 @@ comandos já documentados neste repositório.
 - `build.appId`: `br.com.gerenciadordecontexto.vh`.
 - `build.productName`: `Gerenciador de Contexto v-h`.
 - `build.files`: `electron/`, `nucleo/`, `tela/`, `modelo-contexto/`,
-  `guia-projeto-vazio/Instalacaoambiente.md`, `favicon.ico`, `package.json`.
-  O instalador precisa de `modelo-contexto/` e de `Instalacaoambiente.md` no
-  pacote.
-- `build.win.target`: `dir` x64.
-- `build.portable.artifactName`:
-  `GerenciadorDeContextoVH-portatil-${version}.exe`.
+  `guia-projeto-vazio/Instalacaoambiente.md`, `CHANGELOG.md`, `favicon.ico`,
+  `package.json`. O instalador precisa de `modelo-contexto/` e de
+  `Instalacaoambiente.md` no pacote; a aba Sobre precisa do `CHANGELOG.md`.
+- `build.win.target`: `dir` x64 + `nsis` x64.
+- `build.nsis.artifactName`:
+  `GerenciadorDeContextoVH-setup-${version}.exe`.
+- `build.publish`: provider `github`, owner `Dawison-Alves`, repo
+  `gerenciador-de-contexto-v-h`.
 - `asar: true`.
 
 ### Observações
 
-- Não há instalador. A pasta é o artefato recomendado.
+- O instalador é o formato de uso (o portátil foi removido na 1.4.0); a pasta
+  `dist\win-unpacked` (`npm run dist`) é só para desenvolvimento e smoke tests.
 - Sem assinatura de código: o Windows pode mostrar aviso do SmartScreen.
-- `electron` e `electron-builder` são devDependencies; o app empacotado não
+- `electron` e `electron-builder` são devDependencies; `electron-updater` é
+  dependência de runtime (o processo principal usa ela); o app empacotado não
   depende de Node instalado.
 - `npm audit --omit=dev` = 0 vulnerabilidades em runtime. O audit completo pode
   acusar avisos na cadeia de build; revisar antes de publicar.
@@ -660,19 +790,31 @@ comandos já documentados neste repositório.
 
 ### Automatizados
 
-- `npm test`: testes do leitor (11) + do gravador (8) + `nucleo-vh` (40) = 59 testes
-  (funções novas da v-h, com fixture em `testes/fixtures/projeto-vh/`,
-  montada pelo próprio teste a partir do contexto vh-2 — sem copiar arquivos
-  de projeto real para o repo).
+- `npm test`: testes do leitor (11) + do gravador (8) + `nucleo-vh` (40) +
+  `padroes` (20) + `atualizacao` (9) = 88 testes (funções novas da v-h, com fixture em
+  `testes/fixtures/projeto-vh/`, montada pelo próprio teste a partir do
+  contexto vh-2 — sem copiar arquivos de projeto real para o repo; os testes
+  de padrões usam diretórios temporários próprios; os testes de atualização
+  são puros — comparação de versão e leitura do CHANGELOG — sem Electron nem rede).
 - `npm run smoke`: abre o Electron com depuração remota, espera a ponte
   `window.painel`, chama `ler` no fixture, confere título, versão, rodapé,
   contexto, ativas, dia e primeiro ID; copia o fixture para uma pasta
   temporária, altera `P-001` para `concluido`, relê e confere 2 ativas; fecha
   sozinho.
+- Teste funcional da aba Sobre no Chromium com `window.painel` simulado
+  (script em `/tmp`, não versionado): 12 verificações — 10 abas, aba Sobre com
+  versão e changelog, botão "Verificar atualizações" com estado de erro claro
+  (sem release simulada), botão "Instalar atualização" desabilitado sem
+  download pronto e habilitado pelo evento "pronta", `window.prompt` nunca chamado.
+- Teste funcional da aba Padrões no Chromium com `window.painel` simulado
+  (script em `/tmp`, não versionado): 26 verificações — 9 abas, criar/ver/
+  editar/renomear/copiar/excluir padrão, itens por seção, aplicar com
+  `window.confirm` e aviso de referência a `§3`, "Padrão em uso" na barra do
+  estado e na aba Padrões e Mapa, `window.prompt` nunca chamado.
 - Smoke do empacotado:
   `node testes/smoke-electron.js "dist\win-unpacked\Gerenciador de Contexto v-h.exe"`.
-- Smoke do `.exe` único:
-  `node testes/smoke-electron.js "dist\GerenciadorDeContextoVH-portatil-1.2.0.exe"`.
+- Smoke do instalador (depois de instalar no Windows):
+  `node testes/smoke-electron.js "C:\Program Files\Gerenciador de Contexto v-h\Gerenciador de Contexto v-h.exe"`.
 
 ### Manuais/contratuais
 
@@ -682,7 +824,9 @@ comandos já documentados neste repositório.
 - `Ativas` declarado diferente do calculado ⇒ alerta;
 - instalar contexto em pasta com `contexto/pendencias.md` ⇒ recusa sem
   sobrescrever;
-- abrir o app real com a pasta de um projeto e conferir as 8 abas.
+- abrir o app real com a pasta de um projeto e conferir as 10 abas;
+- instalar o `setup.exe` no Windows e conferir a aba Sobre (versão, changelog)
+  e a verificação de atualizações contra uma Release publicada.
 
 ## 11. Limites conhecidos
 
@@ -692,8 +836,13 @@ comandos já documentados neste repositório.
 - A escrita não move linhas entre Ativas/Concluídas/Descartadas (Opção A).
 - Auto-refresh por polling de 10 s (será trocado por `fs.watch`).
 - Build x64; não há arm64 configurado.
-- Sem assinatura de código/auto-update.
-- O `.exe` único extrai para o TEMP a cada abertura e demora mais.
+- Sem assinatura de código: o Windows mostra o aviso do SmartScreen na
+  primeira instalação do `setup.exe`.
+- A atualização automática só funciona no app instalado: precisa do
+  `app-update.yml` (gerado no empacotamento) e de internet; em desenvolvimento
+  e na pasta desempacotada, a aba Sobre mostra erro claro. A primeira atualização baixa o
+  instalador inteiro; as seguintes baixam só os blocos mudados (via `.blockmap`,
+  se ele estiver na Release).
 - `dados/` precisa ser gravável ao lado do executável; senão usa `userData`.
 - O painel lista qualquer pasta escolhida; não distribuir com dados reais.
 - Limitações da validação vh-2 (ver §1): proxy Muse em vez de big-pickle,
@@ -710,7 +859,7 @@ em 2026-12-09; a v-h é só desktop. Ver o Histórico de versões.
 
 - trocar o polling de 10 s por `fs.watch` com debounce;
 - lembrar tamanho/posição da janela;
-- gerar `.zip` da pasta portátil e atalho com ícone;
+- atalho com ícone;
 - opcional: bandeja do sistema e iniciar com o Windows;
 - melhorar mensagens de erro e estado vazio.
 
@@ -720,6 +869,11 @@ em 2026-12-09; a v-h é só desktop. Ver o Histórico de versões.
 - documentar requisitos e release no GitHub;
 - versão web 0.1: removida na 1.1.0 por ordem do Dawison;
 - revisar dependências de build antes de publicar.
+- Publicação automática por GitHub Actions (a partir da 1.4.0): subir o código
+  no `main` e criar a tag `vX.Y.Z` — o workflow `.github/workflows/release.yml`
+  (runner `windows-latest`) roda `npm ci`, `npm test` e `npm run dist:instalador`
+  e anexa o instalador + `latest.yml` (+ `.blockmap`) na Release da tag, sem
+  upload manual. O portátil foi removido na 1.4.0 (só instalador).
 - Licença: **resolvido na 1.0.0 — MIT** (`LICENSE`, © 2026 Dawison Alves).
 
 ### Fase 4 — gerenciador/editor (concluído na 1.0)
@@ -769,8 +923,12 @@ Verificar `git status`/`git log` e o código relevante.
 - **Nome final** do produto: adotado **Gerenciador de Contexto v-h** e
   `br.com.gerenciadordecontexto.vh` na 1.0.0; confirmar antes de publicar.
 - **Plataformas**: só x64 ou também arm64?
-- **`.exe` único**: continuar gerando ou apenas a pasta portátil?
-- **Auto-update e assinatura de código**: quando e se serão adicionados.
+- **`.exe` único (portátil)**: removido na 1.4.0 por ordem do Dawison — só o
+  instalador; a pasta `dist\win-unpacked` (`npm run dist`) continua para
+  desenvolvimento e smoke tests.
+- **Auto-update**: resolvido na 1.4.0 (electron-updater + GitHub Releases).
+  **Assinatura de código**: quando e se será adicionada (sem ela, o SmartScreen
+  avisa na primeira instalação).
 - **Gerenciador/editor**: manter a Opção A (só status) ou permitir mover itens
   entre seções? Como registrar no `log.md`? (Parcialmente resolvido: edição de
   campos e log existem na 1.0.0; mover entre seções continua pendente.)

@@ -3,10 +3,11 @@
 App desktop que lê o contexto de um projeto (arquivos `.md` em `contexto/`)
 e permite **gerenciar** esse contexto sem gastar tokens do agente: ver
 pendências, estado, log, decisões, armadilhas, telas, padrões e mapa — e
-alterar o que é do humano alterar. É um **app portátil** em Electron, sem
-navegador, sem servidor e sem instalação.
+alterar o que é do humano alterar. É um app desktop em Electron, sem
+navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
+com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.2.0
+**Versão atual:** 1.4.0
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -29,18 +30,28 @@ função do contexto original foi perdida).
 - **Instalar o guia de projeto vazio** (`Instalacaoambiente.md`).
 - **Projetos salvos**: guarda os projetos que você usa em `dados/projetos.json`
   para abrir de novo sem procurar a pasta.
+- **Biblioteca de padrões**: guarda padrões de projeto em `dados/padroes/`
+  (um `.md` por padrão) e aplica um deles ao `padroes-projeto.md` de um
+  projeto, com confirmação e aviso se o `decisoes.md` referencia
+  `padroes-projeto.md §N`.
+- **Aba Sobre**: mostra a versão, o log de alterações e um botão
+  **Verificar atualizações**, que busca a versão nova no GitHub e atualiza
+  direto do app (só funciona no app instalado).
 - Lê o contexto completo: `pendencias.md`, `estado-atual.md`, `log.md`,
   `decisoes.md`, `armadilhas.md`, `padroes-projeto.md`, `mapa.md` e `telas/`.
 
 ## Rodar o app
 
-1. Copie a pasta `dist\win-unpacked` inteira (ou use o release).
-2. Execute `Gerenciador de Contexto v-h.exe`.
-3. Escolha a pasta do projeto — a raiz com `contexto/` ou a própria pasta do
-   contexto.
+**Instalado (recomendado):** baixe o `GerenciadorDeContextoVH-setup-<versão>.exe`
+da aba Releases do GitHub, instale (escolha a pasta; o atalho vai para o menu
+Iniciar) e abra o app. As atualizações chegam pela aba **Sobre** — não é
+preciso baixar nada na mão. As preferências e os projetos salvos ficam em
+`%APPDATA%\Gerenciador de Contexto`.
 
-Não instala nada. As preferências e os projetos salvos ficam em `dados/`, ao
-lado do executável.
+Depois, o passo seguinte é o mesmo:
+
+1. Escolha a pasta do projeto — a raiz com `contexto/` ou a própria pasta do
+   contexto.
 
 ## Desenvolver
 
@@ -54,8 +65,8 @@ Testes e build:
 ```powershell
 npm test                # leitor + gravador + nucleo-vh
 npm run smoke           # abre o app, testa o IPC e fecha
-npm run dist            # pasta portátil em dist\win-unpacked
-npm run dist:portable   # um .exe único (extrai para o TEMP ao abrir)
+npm run dist            # pasta desempacotada em dist\win-unpacked (desenvolvimento / smoke tests)
+npm run dist:instalador # instalador setup.exe (NSIS) + latest.yml
 ```
 
 > `npm install` é passo de quem desenvolve: as dependências não estão no
@@ -65,11 +76,33 @@ npm run dist:portable   # um .exe único (extrai para o TEMP ao abrir)
 
 No Windows, duplo clique em **`build.bat`** (na raiz do repo). Ele verifica
 se o Node.js está instalado, instala as dependências (`npm install`), roda os
-testes (`npm test` — se algum falhar, o `.exe` não é gerado) e gera o
-executável portátil em `dist\GerenciadorDeContextoVH-portatil-<versão>.exe`,
+testes (`npm test` — se algum falhar, o instalador não é gerado) e gera o
+instalador em `dist\GerenciadorDeContextoVH-setup-<versão>.exe`,
 mostrando cada etapa numerada (`[1/4]`–`[4/4]`). Se alguma etapa falhar, o
 script para com a mensagem de erro na tela. O progresso real vem dos logs do
 npm e do electron-builder; não há porcentagem inventada.
+
+## Instalador e atualização automática
+
+O formato de uso é o **instalador NSIS** (`GerenciadorDeContextoVH-setup-<versão>.exe`):
+instala no PC, cria atalho no menu Iniciar e desinstalador.
+
+A **aba Sobre** do app mostra a versão instalada, o log de alterações
+(`CHANGELOG.md`) e o botão **Verificar atualizações**. Ele consulta a latest
+release do GitHub, baixa a versão nova (com progresso) e, com o botão
+**Instalar atualização e reiniciar**, fecha o app e instala. Não precisa de
+`git pull`, `npm install` nem gerar `.exe` na mão.
+
+Para publicar uma versão nova, não há upload manual de artefatos:
+
+1. Suba o código no `main` e crie a tag `v<versão>` (ex.: `v1.4.0`) e empurre
+   a tag para o GitHub.
+2. O **GitHub Actions** (`.github/workflows/release.yml`) gera o instalador
+   e anexa na Release da tag sozinho — `setup.exe`, `latest.yml` e `.blockmap`
+   (o `latest.yml` é o que o app usa para saber que há versão nova). Leva
+   alguns minutos. O repositório é público, então o Actions é gratuito.
+3. Sem certificado de assinatura, o Windows mostra o aviso do SmartScreen na
+   primeira instalação — uso pessoal: "executar assim mesmo".
 
 ## Instalar um contexto limpo num projeto novo
 
@@ -93,6 +126,23 @@ conforme o projeto.
 Na aba **Projetos** você vê os projetos guardados, abre um deles, remove da
 lista ou adiciona o projeto atual. A lista vive em `dados/projetos.json`, ao
 lado do executável; apagar o arquivo só limpa a lista, não apaga os projetos.
+
+## Biblioteca de padrões
+
+Na aba **Padrões** você guarda padrões de projeto (ex.: Laravel, PHP puro) em
+`dados/padroes/`, um arquivo `.md` por padrão, no mesmo formato do
+`padroes-projeto.md`. O nome do padrão é o nome do arquivo sem `.md`. Dá para
+criar, renomear, copiar, excluir e editar os itens de cada seção — e aplicar
+um padrão ao `padroes-projeto.md` de um projeto (o aberto ou um salvo), com
+confirmação. A aplicação registra uma entrada no `log.md` do projeto e avisa
+se o `decisoes.md` referencia `padroes-projeto.md §N`, porque a troca pode
+deixar esses ponteiros apontando para a seção errada.
+
+Cada arquivo da biblioteca começa com a tag `<!-- padrão: <nome> -->` na
+primeira linha. Ao aplicar, a tag vai junto para o `padroes-projeto.md` do
+projeto, e o painel mostra "Padrão em uso: <nome>" na aba Padrões e na barra
+do estado. Sem a tag (projetos antigos), mostra "não identificado" — o app
+nunca inventa um nome.
 
 ## Os três sistemas do repositório
 

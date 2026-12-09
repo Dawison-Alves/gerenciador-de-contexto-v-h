@@ -139,7 +139,10 @@ async function principal() {
             if (!alteracao.ok) return { erro: alteracao.erro };
             const depois = await window.painel.ler(${JSON.stringify(pastaProjeto)});
             if (!depois.ok) return { erro: depois.erro };
-            const p001 = depois.dados.pendencias.ativas.find((item) => item.id === 'P-001');
+            const p001 = depois.dados.pendencias.ativas.find((item) => item.id === 'P-001')
+                // Concluir move a linha para Concluídas (1.4.4): procurar lá também.
+                || (depois.dados.pendencias.concluidas || []).find((item) => item.id === 'P-001')
+                || (depois.dados.pendencias.descartadas || []).find((item) => item.id === 'P-001');
             return {
                 titulo: document.title,
                 ponte: typeof window.painel,

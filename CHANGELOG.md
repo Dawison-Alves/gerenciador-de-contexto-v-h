@@ -1,5 +1,13 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.5.0 — 2026-12-09
+
+- **Redesenho da UI com o Filament escuro como referência (só `tela/painel.css`):** primária indigo (`#4f46e5` no claro, `#6366f1` no escuro), fundo `#09090b`, painel `#18181b` e borda `#27272a` no escuro; aba ativa com underline e anel de foco indigo. Sem sidebar, sem Tailwind/CDN, sem fonte externa.
+- **Correção do "Editar seção" na aba Padrões:** o formulário era anexado no fim da caixa do padrão inteiro, sem rolar a tela e sem feedback — parecia que o botão não fazia nada. Agora abre logo abaixo do botão clicado, com rolagem, e trocar de seção abre a nova direto.
+- **Toast de confirmação/negação:** `mostrarToast` nas gravações e nas ações da aba Padrões (criar/renomear/copiar/excluir padrão, editar/adicionar item, criar/editar seção, aplicar padrão).
+- **Botão "↑ Topo":** flutuante, aparece quando a lista está rolada; o botão "Aplicar padrão" foi para o topo do formulário de aplicação.
+- O template `modelo-contexto/AGENTS.md` segue com `<!-- Versão do contexto: vh-2 -->` na primeira linha. O plugin do OpenCode para tokens não foi construído (só ideia, fora do Gerenciador).
+
 ## 1.4.5 — 2026-12-09
 
 - **Publicação incompleta da 1.4.4:** a Release `v1.4.4` foi criada, mas o

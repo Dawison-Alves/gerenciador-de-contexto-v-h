@@ -105,7 +105,7 @@ Ao concluir uma etapa:
 5. Quando autorizado, o commit e a tag usam a versão documentada
    (ex.: `v1.0`). O `git push` sobe branch e tags.
 
-A versão atual do app é **1.4.5**. A versão 0.1 era o painel web em PHP,
+A versão atual do app é **1.5.0**. A versão 0.1 era o painel web em PHP,
 removido na 1.1.0 por ordem do Dawison; as versões 0.12/0.13 foram o desktop
 antes da v-h.
 
@@ -134,14 +134,14 @@ Regras:
 ## 5. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.4.5 (desktop/Electron, v-h)
+raiz/                        versão 1.5.0 (desktop/Electron, v-h)
 ├── AGENTS.md                instruções (este arquivo)
 ├── CONTRATO-VH.md           contrato de interfaces da v-h
 ├── documentacao.md          documentação vigente + histórico
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado, exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.4.5, scripts e build
+├── package.json             versão 1.5.0, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release

@@ -1,6 +1,6 @@
 # Gerenciador de Contexto v-h — documentação
 
-> **Versão atual: 1.4.5** (desktop/Electron, v-h).
+> **Versão atual: 1.5.0** (desktop/Electron, v-h).
 > As regras do agente ficam em `AGENTS.md`. A v-h é só desktop; a versão
 > web 0.1 foi removida na 1.1.0.
 >
@@ -37,13 +37,13 @@ Este repositório reúne três sistemas independentes:
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.4.5** |
+| Versão | **1.5.0** |
 | Natureza | Desktop (Electron), instalável, leitura + **gerenciamento completo do contexto** |
-| Última etapa concluída | 1.4.5 — correção (patch) de publicação incompleta da 1.4.4: os 3 arquivos de teste atualizados para o formato de entradas agrupadas (`testes/leitor.test.js`, `testes/nucleo-vh.test.js`, `testes/padroes.test.js`) ficaram fora do upload da 1.4.4 e o Actions falhou em 7 de 117 testes; esta versão publica esses 3 arquivos (só testes + versão, nenhum código muda) |
+| Última etapa concluída | 1.5.0 — redesenho da UI com o Filament escuro como referência (tokens indigo/zinc, abas com underline, anel de foco), correção do "Editar seção" na aba Padrões, toast de confirmação/negação, botão "Voltar ao topo" e botão de aplicação do padrão no topo do formulário |
 | Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao + modelo + painel + secoes), `npm run smoke`, smoke do app empacotado |
 | Próximo passo | **Fase 2**: `fs.watch`, memória de janela e atalho com ícone |
 | Bloqueios | Nenhum |
-| Commit | **Não publicado ainda** — a 1.4.5 será publicada depois, em commit próprio, pelo navegador, com re-disparo do GitHub Actions; a 1.4.4 foi publicada (Release `v1.4.4`, sem instalador porque o Actions falhou em 7 testes — os 3 arquivos de teste atualizados ficaram fora do upload); a 1.4.3 já está publicada (Release `v1.4.3`, com instalador) |
+| Commit | **Não publicado ainda** — a 1.5.0 será publicada depois, pelo navegador, com re-disparo do GitHub Actions; ela inclui o conteúdo da 1.4.5 (que também não chegou a ser publicada: só os 3 arquivos de teste atualizados + versão). A 1.4.4 foi publicada (Release `v1.4.4`, sem instalador porque o Actions falhou em 7 testes — os 3 arquivos de teste atualizados ficaram fora do upload); a 1.4.3 já está publicada (Release `v1.4.3`, com instalador) |
 
 O que já funciona:
 
@@ -172,14 +172,14 @@ formato:
 ## 3. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.4.5 (desktop, v-h)
+raiz/                        versão 1.5.0 (desktop, v-h)
 ├── AGENTS.md                instruções do agente
 ├── CONTRATO-VH.md           contrato de interfaces da v-h (não apagar)
 ├── documentacao.md          este documento
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado e exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.4.5, scripts e build
+├── package.json             versão 1.5.0, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release
@@ -289,6 +289,7 @@ documento.
 | 1.2.0 | 2026-12-09 | **`build.bat` — gerar o executável em um clique (Windows):** duplo clique na raiz do repo verifica Node.js/npm (mensagem clara se faltar), roda `npm install`, `npm test` e `npm run dist:portable` em etapas numeradas `[1/4]`–`[4/4]`, para com erro e pausa se qualquer etapa falhar, e mostra o `.exe` gerado em `dist\` ao final. Sem porcentagem inventada: o progresso real vem dos logs do npm/electron-builder. Usa `call` antes de cada `npm` (sem ele o `.bat` encerraria) e `%~dp0` para rodar a partir da pasta do script. | `npm test` (59 testes); revisão linha a linha do `.bat` (o build em si não foi rodado aqui — alvo Windows) |
 | 1.3.0 | 2026-12-09 | **Biblioteca de padrões de projeto:** novo `nucleo/padroes.js` — a biblioteca vive em `dados/padroes/`, um `.md` por padrão, no mesmo formato do `padroes-projeto.md` (nome do padrão = nome do arquivo sem `.md`); listar, ler, criar, excluir, renomear (arquivo + tag), copiar (`<nome>-copia.md`) e criar/editar/excluir item por seção (cria a seção se preciso); nomes validados (sem `/`, `\`, `..`). **Tag de identificação:** primeira linha `<!-- padrão: <nome> -->`, só um comentário — não vira seção nem quebra o leitor; `lerContextoCompleto` devolve `padraoEmUso` (ou `null`, nunca inventa nome) e a revisão de `padroes-projeto.md`; o painel mostra "Padrão em uso" na aba Padrões, na aba Padrões e Mapa e na barra do estado. **Aplicar padrão:** copia o arquivo da biblioteca para `<projeto>/contexto/padroes-projeto.md` com a tag na primeira linha, só com `window.confirm` (a tela checa antes as referências a `padroes-projeto.md §N` no `decisoes.md` e avisa na confirmação e no resultado); gravação atômica com detecção de alteração externa (`gravador.gravarArquivoContexto`) e entrada no `log.md` do projeto ("Padrão <nome> aplicado pelo Gerenciador"); pode escolher o projeto aberto ou um projeto salvo. **Interface:** nova aba "Padrões" (9ª aba), com formulários embutidos (sem `window.prompt`). O formato vh-2 não muda: não há vh-3 e nada em `modelo-contexto/` foi tocado. | `npm test` (79 testes: 59 existentes + 20 `padroes`); `node --check` em todos os arquivos; teste funcional no Chromium com `window.painel` simulado (26 verificações: 9 abas, criar/ver/editar/renomear/copiar/excluir padrão, itens por seção, aplicar com `window.confirm` e aviso de §3, "Padrão em uso", `window.prompt` nunca chamado) |
 | 1.4.0 | 2026-12-09 | **Instalador Windows (NSIS) + aba Sobre com atualização automática pelo GitHub:** `electron-updater` (dependência de runtime) com provider GitHub (`Dawison-Alves/gerenciador-de-contexto-v-h`); `build.win.target` passa a ter `dir` + `nsis`; `build.nsis` com `oneClick: false` (escolher pasta, atalho no menu Iniciar, desinstalador, instalação por usuário sem admin), `artifactName` `GerenciadorDeContextoVH-setup-${version}.exe`; novo script `npm run dist:instalador`. **Atualização:** novo `electron/atualizador.js` (só funciona no app empacotado; em dev devolve erro claro) — `autoDownload: false`, download manual com progresso, `autoInstallOnAppQuit: true`, eventos repassados à tela por `atualizacao:estado`; novo `nucleo/atualizacao.js` (puro: `compararVersoes`, `ehAtualizacaoDisponivel`, `lerChangelog`); novos IPC `painel:sobre`, `painel:verificarAtualizacao`, `painel:instalarAtualizacao`. **Aba Sobre (10ª aba):** versão (`app.getVersion()`), log de alterações (`CHANGELOG.md` novo, empacotado em `build.files` e exibido como texto) e botões "Verificar atualizações" / "Instalar atualização e reiniciar" (só habilitado com download pronto); sem internet ou sem release, mensagem clara em pt-BR. **Publicação por Release:** subir o código no `main` e criar a tag `vX.Y.Z` — o GitHub Actions (`.github/workflows/release.yml`, runner `windows-latest`) roda `npm ci`, `npm test` e `npm run dist:instalador` (`--publish never`, para o electron-builder não criar a Release como rascunho) e anexa o instalador + `latest.yml` (+ `.blockmap`) na Release da tag, sem upload manual (repositório público: Actions gratuito). Sem assinatura de código: o SmartScreen avisa na primeira instalação. **Versão portátil removida nesta etapa, por ordem do Dawison:** sem script `dist:portable`, sem `build.portable`, sem `.exe` único; o `build.bat` passa a gerar o instalador (`npm run dist:instalador`) e o alvo `dir` (`npm run dist`) continua só para desenvolvimento e smoke tests. Nada em `modelo-contexto/` foi tocado e a biblioteca de padrões da 1.3.0 não muda. | `npm test` (88 testes: 79 existentes + 9 `atualizacao`); `node --check` em todos os arquivos; o primeiro build do instalador e o primeiro teste de atualização só podem ser feitos no PC Windows do Dawison (alvo win, sem Electron com display aqui) |
+| 1.5.0 | 2026-12-09 | **Redesenho da UI (MINOR, funcionalidade existente retrabalhada) + correção do "Editar seção" na aba Padrões (reportado pelo Dawison ao testar a 1.4.5: o botão não fazia nada):** causa raiz — o formulário de edição da seção era anexado no fim da caixa do padrão inteiro (`caixa.append(painel)`), depois de todas as seções e do formulário "Criar seção", sem rolar a tela e sem nenhum feedback; trocar de seção exigia dois cliques (o primeiro só fechava o painel aberto). Agora o formulário abre logo abaixo do botão clicado (`botaoEditar.after(painel)` + `scrollIntoView`), trocar de seção abre a nova direto, e validação vazia/erro de gravação avisam por toast. **Toast:** novo `mostrarToast(mensagem, 'ok'|'erro')` (4 s, canto inferior) para confirmação/negação — gravações (`aposGravar`), criar/renomear/copiar/excluir padrão, editar/adicionar item, criar/editar seção e aplicar padrão; o aviso inline continua como registro persistente. **Voltar ao topo:** botão flutuante "↑ Topo" (`#btn-topo`, aparece após 400 px de rolagem). **Botões no topo:** o botão "Aplicar padrão" passa para o topo do formulário de aplicação (antes ficava abaixo da dobra). **Filament escuro como referência (só `painel.css`):** primária indigo (`#4f46e5` claro / `#6366f1` escuro), fundo `#09090b`, painel `#18181b`, borda `#27272a` no escuro; abas ativas com underline (sombra interna indigo) e anel de foco indigo (`:focus-visible`). Sem sidebar, sem Tailwind/CDN, sem fonte externa. O template `modelo-contexto/AGENTS.md` já traz `<!-- Versão do contexto: vh-2 -->` na primeira linha e segue assim na 1.5.0; nada em `modelo-contexto/` foi tocado. O plugin do OpenCode para tokens continua só ideia (não é do Gerenciador, não foi construído). | `npm test` (121 testes: 117 existentes + 4 novos em `painel.test.js`) no repo original, em cópia limpa em /tmp e em cópia em /tmp com todos os arquivos convertidos para CRLF (simulando o checkout Windows, com `node_modules` linkado); `node --check` nos arquivos alterados |
 | 1.4.5 | 2026-12-09 | **Correção (patch) de publicação incompleta da 1.4.4:** a Release `v1.4.4` foi criada, mas o GitHub Actions falhou no `npm test` (110 de 117 testes; 7 falharam: `leitor.test.js` 1, `nucleo-vh.test.js` 3, `padroes.test.js` 3) porque o `main` ainda tinha as versões antigas desses 3 arquivos de teste, que afirmam o formato antigo de itens (strings simples), enquanto o `nucleo/leitor.js` já publicado devolve o novo formato de entradas agrupadas (objetos com `indice`/`linhas`/`texto`). Causa raiz: o relatório da 1.4.4 não listou `testes/leitor.test.js`, `testes/nucleo-vh.test.js` e `testes/padroes.test.js` como alterados — mas eles foram atualizados localmente — e por isso ficaram fora do upload. Esta 1.4.5 publica os 3 arquivos de teste atualizados; nenhum código muda. Conferência por hash de blob (`git hash-object` local × `sha` da API do GitHub) confirmou que os 3 arquivos diferem e que todos os demais arquivos da 1.4.4 já estão iguais no `main`. | `npm test` (117 testes) no repo original, em cópia limpa em /tmp e em cópia em /tmp com todos os arquivos convertidos para CRLF (simulando o checkout Windows, com `node_modules` linkado); `node --check` nos arquivos alterados |
 | 1.4.4 | 2026-12-09 | **Correção (patch) de edição das seções, de cada-linha-virou-um-item e de concluir/descartar pendência (reportados pelo Dawison ao testar a versão instalada):** "sessões" eram as seções `## 0`, `## 1`, etc. Novo `leitor.agruparEntradas` — um bullet com suas linhas de continuação é **uma** entrada (linha em branco encerra a entrada); `lerDecisoes`, `lerArmadilhas`, `lerPadroes` e `lerEstado` (anotações) devolvem entradas agrupadas; `editarItemPadrao`/`excluirItemPadrao` operam na entrada inteira; regex de `D#`/proposta corrigidos para atravessar quebra de linha. Novo `gravador.editarSecao` (seção inteira de `decisoes.md`/`armadilhas.md`, com renome) e `padroes.editarSecaoPadrao`, com IPC `painel:editarSecao`/`painel:editarSecaoPadrao`; na aba Padrões, rótulo "Seção N — título" e botão "Editar seção" com formulário embutido (título + textarea por item); blocos `##` passam a se chamar "Seções" (nunca "sessões"). Novos `gravador.abrirDia`/`encerrarDia`/`editarSessao` (núcleo + IPC `painel:abrirDia`/`painel:encerrarDia`/`painel:editarSessao`, sem fiação de UI). **`gravador.alterarStatus` agora move a linha** para Concluídas/Descartadas ao concluir/descartar (antes só trocava a célula e a linha ficava em Ativas, então o item não saía da lista nem entrava no histórico); reabrir move de volta para Ativas com o mesmo ID; sem seção de destino, troca só a célula. Dois testes antigos que afirmavam o comportamento bugado foram atualizados. UI mantida como é, por decisão do Dawison (estudo de UI fica para depois); edição de seção de decisões/armadilhas e do dia na tela ficam para esse estudo. O formato vh-2 não muda; nada em `modelo-contexto/` foi tocado. Novo `testes/secoes.test.js` (18 testes). | `npm test` (117 testes) no repo original, em cópia limpa em /tmp e em cópia em /tmp com todos os arquivos convertidos para CRLF (simulando o checkout Windows, com `node_modules` linkado); `node --check` nos arquivos alterados; teste funcional no Chromium com `window.painel` simulado (18 verificações: editar pendência, alterar status, editar item/seção de padrão, excluir item, renomear padrão, remover projeto) |
 | 1.4.3 | 2026-12-09 | **Correção (patch) de quebra de linha nos testes:** a Release `v1.4.2` foi criada, mas o GitHub Actions falhou no `npm test` no runner Windows (96 de 97 testes; só `semearPadraoBase copia a semente na primeira vez e nunca sobrescreve` falhou — ele comparava o arquivo semeado, já normalizado para LF pelo `comTag`, com o conteúdo bruto da semente, que no checkout Windows vem com CRLF). Novo `padroes.normalizarQuebrasDeLinha(texto)` (CRLF/CR → LF), usado por `comTag` — a semeadura (e toda escrita de padrão) agora é determinística em qualquer plataforma — e pela comparação do teste, que normaliza os dois lados. Auditoria nos demais testes: nenhum outro compara conteúdo de arquivo contra um arquivo do checkout; os demais comparam arquivos escritos pelo próprio app (já LF) ou o mesmo arquivo com ele mesmo. | `npm test` (97 testes) no repo original, em cópia limpa em /tmp e em cópia em /tmp com todos os arquivos convertidos para CRLF (simulando o checkout Windows, com `node_modules` linkado); `node --check` nos arquivos alterados |
@@ -984,5 +985,44 @@ Verificar `git status`/`git log` e o código relevante.
   `armadilhas.md` (`gravador.editarSecao` já existe no núcleo + IPC) e a
   edição do dia/jornada (`gravador.abrirDia`/`encerrarDia`/`editarSessao` já
   existem no núcleo + IPC); avaliar a amigabilidade geral das telas.
+- **Anotações acumuladas para a próxima versão** (Dawison, 2026-12-09 —
+  **regra de cadência: só UMA versão do Gerenciador por dia**. Durante o
+  dia, anotar todas as pendências aqui; no dia seguinte, implementar e
+  publicar no GitHub. Por hoje chega de trabalhar no contexto):
+  - 1.4.5 testada: pendências funcionam (concluir/descartar), mas **editar
+    as seções do contexto não funciona — foi na aba Padrões** (o "Editar
+    seção" da biblioteca, fiado na 1.4.4). Investigar na próxima versão.
+    **Resolvido na 1.5.0** — causa raiz na tela (não no núcleo, que já
+    funcionava): o formulário era anexado no fim da caixa do padrão
+    inteiro, sem rolar a tela e sem feedback. Agora abre logo abaixo do
+    botão clicado, com rolagem e toast.
+  - Os botões de envio/aplicação costumam ficar na parte de baixo da UI
+    — **jogar eles pra parte de cima**. **Feito na 1.5.0:** o botão
+    "Aplicar padrão" foi para o topo do formulário de aplicação; e um
+    botão flutuante "↑ Topo" aparece quando a lista está rolada.
+  - **Usar um toast para notificar** quando qualquer ação for confirmada
+    ou negada. **Feito na 1.5.0:** `mostrarToast` nas gravações e nas
+    ações da aba Padrões (o aviso inline continua como registro).
+  - **Estudar a possibilidade de uma UI inspirada no design padrão do
+    Laravel** (estudo concluído 2026-12-09, só estudo, sem mudar código):
+    viável e vale a pena como **inspiração por tokens, não cópia**. A
+    referência certa é Filament/Breeze (fundo cinza-100, card branco,
+    primária indigo, badges de status, toast), não o vermelho do
+    laravel.com (marca, não UI de app). O Gerenciador já está a ~70% do
+    visual. **Dawison gosta do padrão escuro do Filament** (2026-12-09) —
+    o redesenho deve priorizar o tema escuro do Filament como referência
+    (o Gerenciador já tem dark mode por `prefers-color-scheme`). Esforço: fácil = só `painel.css` (tokens, raio, sombra, abas
+    com underline, anel de foco); médio = botões de ação no topo das
+    seções + toast nos callbacks. Não adotar: sidebar no lugar das abas,
+    vermelho como primária, Tailwind/CDN, fonte externa (CSP bloqueia).
+    Recomendação do estudo: primeiro corrigir o bug "Editar seção" na
+    aba Padrões; depois, numa versão MINOR (seria a 1.5.0), aplicar
+    tokens + botões no topo + toast num único redesenho. **Aplicado na
+    1.5.0, como recomendado.**
+  - **Criar um plugin pro OpenCode pra gerenciar o uso dos tokens dele**
+    (Dawison, 2026-12-09 — ideia, não é do Gerenciador): ele instalou o
+    `quota`, mas não sabe usar e acha ineficiente. Avaliar amanhã se vale
+    criar um plugin próprio ou só aprender/usar melhor o `quota`.
+    **Não construído na 1.5.0** — continua só ideia, fora do Gerenciador.
 - **Instalação de contexto**: política de backup do `AGENTS.md` ao instalar.
 - **Idioma**: documentação e interface só em pt-BR ou também em inglês?

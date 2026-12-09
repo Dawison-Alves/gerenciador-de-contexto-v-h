@@ -130,6 +130,43 @@ test('lerPadrao lê as seções com a mesma interpretação do leitor', () => {
     }
 });
 
+// ---------------------------------------------------------------- padrão base (semente)
+
+test('semearPadraoBase copia a semente na primeira vez e nunca sobrescreve', () => {
+    const dadosDir = montarDados();
+    try {
+        assert.ok(fs.existsSync(padroes.caminhoSementeBase()));
+        assert.equal(leitor.lerTagPadrao(fs.readFileSync(padroes.caminhoSementeBase(), 'utf8')), 'Laravel sem Vite - Tailwind');
+        assert.equal(padroes.semearPadraoBase(dadosDir), true);
+        const arquivo = path.join(dadosDir, 'padroes', 'Laravel sem Vite - Tailwind.md');
+        const texto = fs.readFileSync(arquivo, 'utf8');
+        assert.equal(texto.split('\n')[0], '<!-- padrão: Laravel sem Vite - Tailwind -->');
+        assert.equal(texto, fs.readFileSync(padroes.caminhoSementeBase(), 'utf8'));
+        // Segunda vez: não semeia de novo.
+        assert.equal(padroes.semearPadraoBase(dadosDir), false);
+        // Edição do usuário na biblioteca é preservada.
+        fs.appendFileSync(arquivo, '\n## 99. Teste\n\n- Item meu.\n');
+        assert.equal(padroes.semearPadraoBase(dadosDir), false);
+        assert.ok(fs.readFileSync(arquivo, 'utf8').includes('Item meu.'));
+        // A semente versionada continua intacta.
+        assert.equal(fs.readFileSync(padroes.caminhoSementeBase(), 'utf8').includes('Item meu.'), false);
+        assert.deepEqual(padroes.listarPadroes(dadosDir).map((item) => item.nome), ['Laravel sem Vite - Tailwind']);
+    } finally {
+        limpar(dadosDir);
+    }
+});
+
+test('semearPadraoBase recusa pasta de dados vazia', () => {
+    assert.throws(() => padroes.semearPadraoBase(''), /não informada/);
+});
+
+test('validarNomePadrao aceita o nome exato do padrão base', () => {
+    // Espaços e hífen são válidos: a convenção "nome do padrão = nome do
+    // arquivo" vale para "Laravel sem Vite - Tailwind" sem sanitização.
+    assert.equal(padroes.validarNomePadrao('Laravel sem Vite - Tailwind'), 'Laravel sem Vite - Tailwind');
+    assert.equal(padroes.PADRAO_BASE, 'Laravel sem Vite - Tailwind');
+});
+
 // ---------------------------------------------------------------- renomear / copiar / excluir
 
 test('renomearPadrao renomeia o arquivo e atualiza a tag', () => {

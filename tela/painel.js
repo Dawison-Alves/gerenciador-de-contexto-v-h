@@ -26,10 +26,10 @@ const ABAS = [
     ['decisoes', 'Decisões'],
     ['armadilhas', 'Armadilhas'],
     ['telas', 'Telas'],
-    ['padroes', 'Padrões e Mapa'],
     ['biblioteca', 'Padrões'],
     ['projetos', 'Projetos'],
     ['instalar', 'Instalar'],
+    ['padroes', 'Mapa'],
     ['sobre', 'Sobre'],
 ];
 
@@ -178,7 +178,7 @@ function desenhar() {
         case 'decisoes': conteudo.replaceChildren(...desenharDecisoes()); break;
         case 'armadilhas': conteudo.replaceChildren(...desenharArmadilhas()); break;
         case 'telas': conteudo.replaceChildren(...desenharTelas()); break;
-        case 'padroes': conteudo.replaceChildren(...desenharPadroesMapa()); break;
+        case 'padroes': conteudo.replaceChildren(...desenharMapa()); break;
         default: conteudo.replaceChildren(...desenharPendencias()); break;
     }
 }
@@ -975,9 +975,9 @@ function trocarStatusTela(card, tela) {
     card.append(painel);
 }
 
-/* ---------- Aba Padrões e Mapa ---------- */
+/* ---------- Aba Mapa (só o mapa do projeto) ---------- */
 
-function desenharPadroesMapa() {
+function desenharMapa() {
     const partes = [];
     if (estado.aviso) {
         partes.push(el('div', 'alerta', estado.aviso));
@@ -986,25 +986,6 @@ function desenharPadroesMapa() {
     if (aviso) {
         partes.push(aviso);
     }
-    const padroes = estado.dados.padroes || { texto: '', secoes: [] };
-    const caixaPadroes = el('section', 'secao');
-    caixaPadroes.append(el('h2', null, 'Padrões do projeto'));
-    caixaPadroes.append(el('p', null,
-        'Padrão em uso: ' + (estado.dados.padraoEmUso || 'não identificado')));
-    if (padroes.secoes && padroes.secoes.length) {
-        for (const secao of padroes.secoes) {
-            caixaPadroes.append(el('h3', null, secao.titulo || ''));
-            for (const linha of secao.linhas || []) {
-                caixaPadroes.append(el('p', 'linha-padrao', linha));
-            }
-        }
-    } else if (padroes.texto) {
-        caixaPadroes.append(el('pre', 'texto-md', padroes.texto));
-    } else {
-        caixaPadroes.append(el('p', 'discreto', 'padroes-projeto.md não encontrado ou vazio.'));
-    }
-    partes.push(caixaPadroes);
-
     const mapa = estado.dados.mapa || { texto: '', dono: [] };
     const caixaMapa = el('section', 'secao');
     caixaMapa.append(el('h2', null, 'Mapa de donos'));
@@ -1664,6 +1645,7 @@ function desenharInstalar() {
     caixa.append(el('p', 'discreto',
         'Escolha a pasta destino (a raiz do projeto). O contexto limpo vai para '
         + '<destino>/contexto/ e o guia para <destino>/Instalacaoambiente.md. '
+        + 'O padrão base da biblioteca é copiado para <destino>/contexto/padroes-projeto.md. '
         + 'Nada é sobrescrito: se já existir, a instalação é recusada.'));
     const form = document.createElement('form');
     form.id = 'form-instalar';
@@ -1713,10 +1695,13 @@ async function instalar(tipo) {
         }
         const dados = resposta.dados || {};
         const onde = dados.contexto || dados.caminho || dados || destino;
-        estado.resultadoInstalar = {
-            ok: true,
-            texto: (tipo === 'contexto' ? 'Contexto limpo (vh-2) instalado em: ' : 'Guia instalado em: ') + onde,
-        };
+        let texto = (tipo === 'contexto' ? 'Contexto limpo (vh-2) instalado em: ' : 'Guia instalado em: ') + onde;
+        if (tipo === 'contexto' && dados.padrao) {
+            texto += ' Padrão em uso: ' + dados.padrao + '.';
+        } else if (tipo === 'contexto') {
+            texto += ' Sem padrão base (biblioteca e semente ausentes): o projeto mostra "não identificado" até receber um padrão.';
+        }
+        estado.resultadoInstalar = { ok: true, texto };
     } catch (erro) {
         estado.resultadoInstalar = { ok: false, texto: erro.message };
     }

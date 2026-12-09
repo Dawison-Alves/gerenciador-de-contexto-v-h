@@ -1,8 +1,8 @@
 # AGENTS.md — instruções do agente
 
 > Este arquivo é a **única fonte de instruções do Gerenciador de Contexto v-h**.
-> A documentação do produto fica em `documentacao.md`; a documentação da versão
-> 0.1 (legada) fica em `old/painel-contexto.md`.
+> A documentação do produto fica em `documentacao.md`. A v-h é só desktop
+> (Electron); a versão web 0.1 foi removida na 1.1.0.
 >
 > O agente deve ler este arquivo inteiro no início de cada sessão.
 
@@ -103,8 +103,9 @@ Ao concluir uma etapa:
 5. Quando autorizado, o commit e a tag usam a versão documentada
    (ex.: `v1.0`). O `git push` sobe branch e tags.
 
-A versão atual do app é **1.0.0**. A versão 0.1 é o painel web em PHP,
-preservado em `old/`; as versões 0.12/0.13 foram o desktop antes da v-h.
+A versão atual do app é **1.1.0**. A versão 0.1 era o painel web em PHP,
+removido na 1.1.0 por ordem do Dawison; as versões 0.12/0.13 foram o desktop
+antes da v-h.
 
 ## 4. Onde cada informação mora
 
@@ -113,7 +114,6 @@ preservado em `old/`; as versões 0.12/0.13 foram o desktop antes da v-h.
 | Instruções e regras do agente | `AGENTS.md` |
 | Documentação do produto, arquitetura, contrato, testes, histórico | `documentacao.md` |
 | Contrato de interfaces da v-h (não apagar) | `CONTRATO-VH.md` |
-| Documentação e código da versão 0.1 (legada) | `old/` |
 | Entrada curta para quem chega no GitHub | `README.md` |
 | Template de contexto vh-2 em branco (instalado em projetos novos) | `modelo-contexto/` |
 | Conteúdo dos outros dois sistemas (**Contexto** antigo e **Instalador de ambiente**); não é instrução do Gerenciador | `Insrucoes/` |
@@ -132,24 +132,19 @@ Regras:
 ## 5. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.0.0 (desktop/Electron, v-h)
+raiz/                        versão 1.1.0 (desktop/Electron, v-h)
 ├── AGENTS.md                instruções (este arquivo)
 ├── CONTRATO-VH.md           contrato de interfaces da v-h
 ├── documentacao.md          documentação vigente + histórico
 ├── README.md                entrada curta
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.0.0, scripts e build
+├── package.json             versão 1.1.0, scripts e build
 ├── electron/                processo principal e preload
 ├── nucleo/                  leitor puro + gravador atômico + projetos + modelo
 ├── tela/                    HTML, CSS e JS da janela
 ├── testes/                  testes do leitor/gravador/nucleo-vh e smoke do Electron
 ├── modelo-contexto/         template vh-2 em branco (AGENTS.md + contexto/)
 ├── Insrucoes/               Contexto antigo + Instalador (outros sistemas; não é instrução do app)
-├── old/                     versão 0.1 (web/PHP), congelada
-│   ├── README.md
-│   ├── painel-contexto.md
-│   ├── index.php api.php leitor.php iniciar-painel.bat favicon.ico
-│   └── css/ js/
 ├── dist/                    build gerado (ignorado no git)
 └── node_modules/            dependências (ignorado no git)
 ```
@@ -171,7 +166,6 @@ Responsabilidades:
 | Testes do leitor e do gravador | `testes/leitor.test.js`, `testes/gravador.test.js` |
 | Testes das funções novas da v-h | `testes/nucleo-vh.test.js` |
 | Teste de fumaça do app | `testes/smoke-electron.js` |
-| Versão 0.1 web/PHP | `old/` |
 
 ## 6. Convenções de código
 
@@ -202,12 +196,8 @@ Responsabilidades:
   As escritas passam por IPC que valida a pasta e o arquivo.
 - **Nunca marcar `concluido`/`descartado` pelo agente** — só o humano, com
   confirmação. O painel pede `window.confirm` para os dois.
-- A versão 0.1 web só aceita `127.0.0.1`/`::1` e hosts locais. Não publicá-la em
-  servidor público: ela lista pastas do computador.
 - O app lista qualquer pasta escolhida. Não distribuir uma cópia com dados de
   projetos reais.
-- `old/` é **congelado**: não alterar sem comando explícito. Correções no legado,
-  se autorizadas, viram versão `0.1.x` e entrada no histórico.
 
 ## 8. Testes mínimos antes de dizer “funciona”
 
@@ -234,16 +224,7 @@ npm run dist:portable    # arquivo único
 node testes/smoke-electron.js "dist\win-unpacked\Gerenciador de Contexto v-h.exe"
 ```
 
-Quando mexer no legado:
-
-```powershell
-php -l old/leitor.php
-php -l old/api.php
-php -l old/index.php
-```
-
-Quando mexer no formato dos `.md`, conferir também a paridade com
-`old/leitor.php` e testar:
+Quando mexer no formato dos `.md`, testar:
 
 - pasta sem contexto ⇒ mensagem clara;
 - template vazio ⇒ 0 pendências sem erro;
@@ -281,6 +262,5 @@ Quando mexer no formato dos `.md`, conferir também a paridade com
 
 ## 11. Pontos em aberto
 
-As decisões pendentes (nome final, plataformas, futuro da versão web,
-auto-update, etc.) ficam na seção **“Pontos em aberto”** de `documentacao.md`.
+As decisões pendentes (nome final, plataformas, auto-update, etc.) ficam na seção **“Pontos em aberto”** de `documentacao.md`.
 Perguntar antes de decidir por conta própria.

@@ -50,5 +50,5 @@
     "start": "electron .",
     "test": "node --test testes/leitor.test.js testes/gravador.test.js testes/nucleo-vh.test.js"
   },
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

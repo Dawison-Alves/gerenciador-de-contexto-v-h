@@ -6,7 +6,7 @@ pendências, estado, log, decisões, armadilhas, telas, padrões e mapa — e
 alterar o que é do humano alterar. É um **app portátil** em Electron, sem
 navegador, sem servidor e sem instalação.
 
-**Versão atual:** 1.0.0
+**Versão atual:** 1.1.0
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -102,12 +102,6 @@ Este repositório reúne três sistemas independentes:
 - **`AGENTS.md`** — instruções e regras do agente.
 - **`documentacao.md`** — arquitetura, contrato dos `.md`, interface, build,
   testes, limites, histórico de versões e próximo passo.
-
-## Versão 0.1 (legada)
-
-O painel web em PHP foi preservado em **`old/`**, com seu README e sua
-documentação originais. Para usá-lo, abra `old/iniciar-painel.bat` (requer
-PHP 8.1+).
 
 ## Licença
 

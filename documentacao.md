@@ -1,8 +1,8 @@
 # Gerenciador de Contexto v-h — documentação
 
-> **Versão atual: 1.0.0** (desktop/Electron, v-h).
-> As regras do agente ficam em `AGENTS.md`. A documentação e o código da versão
-> 0.1 (web/PHP) ficam em `old/`.
+> **Versão atual: 1.1.0** (desktop/Electron, v-h).
+> As regras do agente ficam em `AGENTS.md`. A v-h é só desktop; a versão
+> web 0.1 foi removida na 1.1.0.
 >
 > Este documento é o dono da documentação do produto: arquitetura, contrato dos
 > arquivos, interface, build, testes, limites, histórico e rumo. Uma sessão nova
@@ -40,13 +40,13 @@ Este repositório reúne três sistemas independentes:
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.0.0** |
+| Versão | **1.1.0** |
 | Natureza | Desktop portátil (Electron), leitura + **gerenciamento completo do contexto** |
-| Última etapa concluída | 1.0 — v-h: leitura completa do contexto, escrita em todos os arquivos, projetos salvos, instalação de contexto limpo (vh-2) e guia de projeto vazio |
+| Última etapa concluída | 1.1 — remoção da pasta `old/` (versão 0.1 web/PHP) por ordem do Dawison; a v-h é só desktop |
 | Testes | `npm test` (leitor + gravador + nucleo-vh), `npm run smoke`, smoke do app empacotado e do `.exe` único |
 | Próximo passo | **Fase 2**: `fs.watch`, memória de janela, `.zip` da pasta portátil e atalho |
 | Bloqueios | Nenhum |
-| Commit | Aguardando o comando `PODE COMMITAR` |
+| Commit | Publicado no GitHub, branch main (esta etapa, por ordem do Dawison) |
 
 O que já funciona:
 
@@ -86,7 +86,7 @@ app, não o agente.
 |---|---|---|---|
 | **1.0 (v-h)** | Electron + Node + HTML/CSS/JS | **Atual** | raiz do repositório |
 | 0.13 | Electron + Node + HTML/CSS/JS | Anterior (só status de pendência) | — |
-| 0.1 | PHP + CSS + JS, servidor embutido | Legada, congelada | `old/` |
+| 0.1 | PHP + CSS + JS, servidor embutido | Removida na 1.1.0 | — |
 
 Princípios que valem para todas:
 
@@ -95,8 +95,7 @@ Princípios que valem para todas:
 - **A única escrita é a humana**: o app altera o contexto só por ação explícita
   do usuário na tela; o agente nunca marca `concluido`/`descartado`.
 - Os `.md` continuam sendo a fonte da verdade; o painel é um espelho visual.
-- **Uso local**: o desktop não abre porta de rede; a versão 0.1 só aceita
-  `127.0.0.1`/`::1` e hosts locais.
+- **Uso local**: o desktop não abre porta de rede.
 
 ### Por que existe
 
@@ -160,13 +159,13 @@ formato:
 ## 3. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.0.0 (desktop, v-h)
+raiz/                        versão 1.1.0 (desktop, v-h)
 ├── AGENTS.md                instruções do agente
 ├── CONTRATO-VH.md           contrato de interfaces da v-h (não apagar)
 ├── documentacao.md          este documento
 ├── README.md                entrada curta
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.0.0, scripts e build
+├── package.json             versão 1.1.0, scripts e build
 ├── electron/
 │   ├── main.js              janela, IPC, diálogos, instância única, dados/
 │   └── preload.js           contextBridge (ler, alterarStatus, lerCompleto, projetos, instalar, ...)
@@ -199,22 +198,13 @@ raiz/                        versão 1.0.0 (desktop, v-h)
 │       ├── ferramentas/checar-sincronia.js  doc × código
 │       └── arquivo/.gitkeep  histórico rotacionado do log
 ├── Insrucoes/               modelo de contexto antigo e guia de ambiente
-├── old/                     versão 0.1 (web/PHP), congelada
-│   ├── README.md
-│   ├── painel-contexto.md
-│   ├── index.php
-│   ├── api.php
-│   ├── leitor.php
-│   ├── iniciar-painel.bat
-│   ├── favicon.ico
-│   ├── css/painel.css
-│   └── js/painel.js
 ├── dist/                    build gerado (ignorado)
 └── node_modules/            dependências (ignorado)
 ```
 
-Não existem mais na raiz: `DESKTOP.md` e `painel-contexto.md`. O primeiro foi
-incorporado a este documento; o segundo foi preservado em `old/`.
+Não existem mais na raiz: `DESKTOP.md`, `painel-contexto.md` e `old/`
+(versão 0.1 web/PHP, removida na 1.1.0). O primeiro foi incorporado a este
+documento.
 
 ### Dono de cada responsabilidade
 
@@ -232,7 +222,6 @@ incorporado a este documento; o segundo foi preservado em `old/`.
 | Aparência | `tela/painel.css` |
 | Testes do leitor, do gravador e das funções novas | `testes/leitor.test.js`, `testes/gravador.test.js`, `testes/nucleo-vh.test.js` |
 | Teste de fumaça do Electron | `testes/smoke-electron.js` |
-| Versão 0.1 web/PHP | `old/` |
 
 ## 4. Versões
 
@@ -256,9 +245,10 @@ incorporado a este documento; o segundo foi preservado em `old/`.
 | Versão | Data | O que mudou | Testes |
 |---|---|---|---|
 | 0.1 | commit `d02e86b` | Painel web em PHP: tela, API JSON, leitor de `pendencias.md`/`estado-atual.md`, `.bat`, somente leitura. | `php -l`, uso manual |
-| 0.12.0 | 2026-12-05 | App desktop Electron portátil; porte do leitor para Node; janela, seletor nativo, IPC seguro, CSP, pasta `dados/`; build em pasta e `.exe` único; versão web movida para `old/`; `AGENTS.md` + `documentacao.md`; README curto; versionamento por etapa. | 11 testes do leitor; smoke dev, empacotado e `.exe`; paridade PHP × Node; build `dir` e `portable` |
+| 0.12.0 | 2026-12-05 | App desktop Electron portátil; porte do leitor para Node; janela, seletor nativo, IPC seguro, CSP, pasta `dados/`; build em pasta e `.exe` único; versão web 0.1 movida para fora da raiz; `AGENTS.md` + `documentacao.md`; README curto; versionamento por etapa. | 11 testes do leitor; smoke dev, empacotado e `.exe`; paridade PHP × Node; build `dir` e `portable` |
 | 0.13.0 | 2026-12-07 | **Gerenciador de Contexto**: alteração manual de status (Opção A) em `nucleo/gravador.js`, com gravação atômica e hash de alteração externa; IPC `painel:alterarStatus` e `painel:versao`; contadores por status; confirmação para concluído/descartado; rodapé com versão; renomeação visível, `appId`, artefatos e chave de `localStorage`; 8 testes do gravador; smoke passa a alterar status em cópia temporária. | `npm test` (19); `npm run smoke`; smoke do empacotado e do `.exe` único; `node --check` em todos os arquivos |
 | 1.0.0 | 2026-12-09 | **v-h**: leitura do contexto completo (`lerDecisoes`, `lerArmadilhas`, `lerLog`, `lerPadroes`, `lerTelas`, `lerMapa`, `lerContextoCompleto`); escrita em todos os arquivos do contexto (log com rotação, criar/editar pendência, capturar anotações, decisões, armadilhas, status de tela); projetos salvos (`nucleo/projetos.js`); instalação de contexto limpo vh-2 e guia de projeto vazio (`nucleo/modelo.js` + `modelo-contexto/`); 8 abas no painel; novos canais IPC; licença MIT; `appId` `br.com.gerenciadordecontexto.vh`. | `npm test` (59 testes: 19 existentes + 40 `nucleo-vh`); `npm run smoke`; smoke do empacotado e do `.exe` único; `node --check` em todos os arquivos |
+| 1.1.0 | 2026-12-09 | Pasta `old/` (versão 0.1 web/PHP) removida por ordem do Dawison em 2026-12-09; a v-h é só desktop. | `npm test` (59 testes); `node --check` em todos os arquivos |
 
 > A tag `v1.0` marca o commit da v-h. A `v0.13` marca a alteração de status; a
 > `v0.12`, a reestruturação desktop; a `v0.1`, a versão web em PHP.
@@ -314,10 +304,10 @@ só limpa a lista.
 - Tamanhos observados na 0.12: pasta ~358 MB; `.exe` único ~105 MB; extração
   observada em ~30 s nesta máquina.
 
-### Web 0.1 (legada)
+### Versão 0.1 (removida)
 
-Em `old/`: dois cliques em `iniciar-painel.bat` ou `php -S localhost:8000`.
-Requer PHP 8.1+. A documentação completa está em `old/painel-contexto.md`.
+A versão 0.1 (painel web em PHP) foi removida na 1.1.0 por ordem do Dawison
+em 2026-12-09; a v-h é só desktop.
 
 ## 6. Arquitetura do desktop
 
@@ -492,11 +482,12 @@ informação; fora do dono, só ponteiro de 1 linha.
 ### 7.10 Normalização
 
 `normalizar()` faz `trim`, remove acentos do português (minúsculos e maiúsculos)
-e aplica `toLowerCase`. No PHP legado isso evita depender de `mbstring`.
+e aplica `toLowerCase`.
 
-### 7.11 Paridade PHP × Node
+### 7.11 Leitor Node
 
-`nucleo/leitor.js` é um porte linha a linha de `old/leitor.php`:
+`nucleo/leitor.js` foi portado linha a linha do leitor PHP da versão 0.1
+(removida na 1.1.0):
 
 - mesmo formato de resposta;
 - mesmas seções, campos e prefixos;
@@ -506,8 +497,6 @@ e aplica `toLowerCase`. No PHP legado isso evita depender de `mbstring`.
 
 Verificação feita na 0.12: o JSON do Node foi comparado com o do PHP nos
 fixtures e no template vazio, com resultado **idêntico**.
-
-Ao mudar o formato, alterar **os dois leitores** e rodar `npm test` + `php -l`.
 
 ### 7.12 Formato aceito pelo gravador
 
@@ -660,7 +649,7 @@ Concluído/descartado sempre com `window.confirm`.
 - Smoke do empacotado:
   `node testes/smoke-electron.js "dist\win-unpacked\Gerenciador de Contexto v-h.exe"`.
 - Smoke do `.exe` único:
-  `node testes/smoke-electron.js "dist\GerenciadorDeContextoVH-portatil-1.0.0.exe"`.
+  `node testes/smoke-electron.js "dist\GerenciadorDeContextoVH-portatil-1.1.0.exe"`.
 
 ### Manuais/contratuais
 
@@ -683,21 +672,14 @@ Concluído/descartado sempre com `window.confirm`.
 - Sem assinatura de código/auto-update.
 - O `.exe` único extrai para o TEMP a cada abertura e demora mais.
 - `dados/` precisa ser gravável ao lado do executável; senão usa `userData`.
-- A versão 0.1 exige PHP 8.1+ e é Windows-only no `.bat`.
 - O painel lista qualquer pasta escolhida; não distribuir com dados reais.
 - Limitações da validação vh-2 (ver §1): proxy Muse em vez de big-pickle,
   tokens estimados, git não testado no ambiente de teste.
 
-## 12. Versão 0.1 (legada)
+## 12. Versão 0.1 (removida)
 
-- Código e documentação em `old/`.
-- Permanece **congelada**: só alterar com comando explícito.
-- A documentação completa está em `old/painel-contexto.md`; o README original,
-  em `old/README.md`.
-- O `.bat` usa `%~dp0`, então funciona dentro de `old/`.
-- Segurança: só `127.0.0.1`/`::1` e hosts locais; não publicar em servidor
-  público.
-- O leitor PHP é a referência de paridade para o leitor Node.
+A versão 0.1 (painel web em PHP) foi removida na 1.1.0 por ordem do Dawison
+em 2026-12-09; a v-h é só desktop. Ver o Histórico de versões.
 
 ## 13. Evolução planejada
 
@@ -713,7 +695,7 @@ Concluído/descartado sempre com `window.confirm`.
 
 - remover qualquer caminho pessoal dos exemplos;
 - documentar requisitos e release no GitHub;
-- decidir o futuro da versão web 0.1 (manter, congelar ou remover);
+- versão web 0.1: removida na 1.1.0 por ordem do Dawison;
 - revisar dependências de build antes de publicar.
 - Licença: **resolvido na 1.0.0 — MIT** (`LICENSE`, © 2026 Dawison Alves).
 
@@ -764,7 +746,6 @@ Verificar `git status`/`git log` e o código relevante.
 - **Nome final** do produto: adotado **Gerenciador de Contexto v-h** e
   `br.com.gerenciadordecontexto.vh` na 1.0.0; confirmar antes de publicar.
 - **Plataformas**: só x64 ou também arm64?
-- **Versão web 0.1**: manter, congelar ou remover no futuro?
 - **`.exe` único**: continuar gerando ou apenas a pasta portátil?
 - **Auto-update e assinatura de código**: quando e se serão adicionados.
 - **Gerenciador/editor**: manter a Opção A (só status) ou permitir mover itens

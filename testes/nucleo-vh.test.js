@@ -10,21 +10,7 @@ const leitor = require('../nucleo/leitor');
 const gravador = require('../nucleo/gravador');
 const projetos = require('../nucleo/projetos');
 const modelo = require('../nucleo/modelo');
-
-const ORIGEM_VH2 = path.resolve(__dirname, '..', '..', 'teste-sistema-contexto', 'vh-2', 'contexto');
-
-/** Copia o contexto vh-2 para um diretório temporário (nunca escreve na origem). */
-function montarFixture() {
-    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-'));
-    const projeto = path.join(raiz, 'projeto');
-    const contexto = path.join(projeto, 'contexto');
-    fs.cpSync(ORIGEM_VH2, contexto, { recursive: true });
-    return { raiz, projeto, contexto };
-}
-
-function limpar(raiz) {
-    fs.rmSync(raiz, { recursive: true, force: true });
-}
+const { montarFixture, limpar } = require('./fixture-veiculo');
 
 function caminho(contexto, nome) {
     return path.join(contexto, nome);

@@ -9,24 +9,10 @@ const path = require('node:path');
 const leitor = require('../nucleo/leitor');
 const gravador = require('../nucleo/gravador');
 const padroes = require('../nucleo/padroes');
-
-const ORIGEM_VH2 = path.resolve(__dirname, '..', '..', 'teste-sistema-contexto', 'vh-2', 'contexto');
-
-/** Copia o contexto vh-2 para um diretório temporário (nunca escreve na origem). */
-function montarFixture() {
-    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-'));
-    const projeto = path.join(raiz, 'projeto');
-    const contexto = path.join(projeto, 'contexto');
-    fs.cpSync(ORIGEM_VH2, contexto, { recursive: true });
-    return { raiz, projeto, contexto };
-}
+const { montarFixture, limpar } = require('./fixture-veiculo');
 
 function montarDados() {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-dados-'));
-}
-
-function limpar(raiz) {
-    fs.rmSync(raiz, { recursive: true, force: true });
 }
 
 // ---------------------------------------------------------------- tag de identificação

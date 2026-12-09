@@ -277,6 +277,16 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px; }
 }
 .campo input[type="checkbox"] { width: 16px; height: 16px; }
 .campo label + input[type="checkbox"] { margin-top: 4px; }
+.formulario > input[type="text"] {
+    flex: 1;
+    min-width: 200px;
+    padding: 8px 10px;
+    border: 1px solid var(--borda);
+    border-radius: 6px;
+    background: var(--fundo);
+    color: var(--texto);
+    font: inherit;
+}
 
 .lista-simples { margin: 0; padding-left: 18px; }
 .lista-simples li { margin-bottom: 6px; }

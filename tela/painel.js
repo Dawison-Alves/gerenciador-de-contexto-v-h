@@ -27,8 +27,10 @@ const ABAS = [
     ['armadilhas', 'Armadilhas'],
     ['telas', 'Telas'],
     ['padroes', 'Padrões e Mapa'],
+    ['biblioteca', 'Padrões'],
     ['projetos', 'Projetos'],
     ['instalar', 'Instalar'],
+    ['sobre', 'Sobre'],
 ];
 
 const estado = {
@@ -42,6 +44,11 @@ const estado = {
     projetos: null,
     destinoInstalar: '',
     resultadoInstalar: null,
+    biblioteca: null,
+    padraoSelecionado: null,
+    padraoAberto: null,
+    sobre: null,
+    atualizacao: { fase: 'ocioso', versao: null, progresso: 0, erro: null },
 };
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -150,8 +157,16 @@ function desenhar() {
         conteudo.replaceChildren(...desenharProjetos());
         return;
     }
+    if (estado.aba === 'biblioteca') {
+        conteudo.replaceChildren(...desenharBiblioteca());
+        return;
+    }
     if (estado.aba === 'instalar') {
         conteudo.replaceChildren(...desenharInstalar());
+        return;
+    }
+    if (estado.aba === 'sobre') {
+        conteudo.replaceChildren(...desenharSobre());
         return;
     }
     if (!estado.dados) {
@@ -192,6 +207,12 @@ function trocarAba(aba) {
     estado.aba = aba;
     if (aba === 'projetos') {
         carregarProjetos();
+    }
+    if (aba === 'biblioteca') {
+        carregarBiblioteca();
+    }
+    if (aba === 'sobre') {
+        carregarSobre();
     }
     desenhar();
 }
@@ -247,6 +268,9 @@ function desenharEstado(est) {
         ['Jornada iniciada', y.jornada_iniciada_em],
         ['Último checkpoint', y.ultima_atualizacao],
     ];
+    if (estado.dados && estado.dados.padraoEmUso !== undefined) {
+        campos.push(['Padrão em uso', estado.dados.padraoEmUso || 'não identificado']);
+    }
     for (const [rotulo, valor] of campos) {
         const item = el('span');
         item.append(el('b', null, rotulo + ': '), document.createTextNode(valor || '—'));
@@ -965,6 +989,8 @@ function desenharPadroesMapa() {
     const padroes = estado.dados.padroes || { texto: '', secoes: [] };
     const caixaPadroes = el('section', 'secao');
     caixaPadroes.append(el('h2', null, 'Padrões do projeto'));
+    caixaPadroes.append(el('p', null,
+        'Padrão em uso: ' + (estado.dados.padraoEmUso || 'não identificado')));
     if (padroes.secoes && padroes.secoes.length) {
         for (const secao of padroes.secoes) {
             caixaPadroes.append(el('h3', null, secao.titulo || ''));
@@ -999,6 +1025,501 @@ function desenharPadroesMapa() {
     }
     partes.push(caixaMapa);
     return partes;
+}
+
+/* ---------- Aba Padrões (biblioteca em dados/padroes/) ---------- */
+
+async function carregarBiblioteca() {
+    try {
+        const resposta = await window.painel.listarPadroes();
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao listar os padrões.');
+        }
+        estado.biblioteca = resposta.dados;
+    } catch (erro) {
+        estado.biblioteca = { erro: erro.message };
+    }
+    if (!estado.projetos) {
+        await carregarProjetos();
+    }
+    if (estado.aba === 'biblioteca') {
+        desenhar();
+    }
+}
+
+async function abrirPadrao(nome) {
+    const resposta = await window.painel.lerPadrao(nome);
+    if (!resposta || !resposta.ok) {
+        throw new Error((resposta && resposta.erro) || 'Falha ao ler o padrão.');
+    }
+    estado.padraoSelecionado = nome;
+    estado.padraoAberto = resposta.dados;
+}
+
+/** Recarrega a lista e, se dado um nome, reabre o padrão. */
+async function recarregarBiblioteca(selecionar) {
+    try {
+        const resposta = await window.painel.listarPadroes();
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao listar os padrões.');
+        }
+        estado.biblioteca = resposta.dados;
+        if (selecionar) {
+            await abrirPadrao(selecionar);
+        } else {
+            estado.padraoAberto = null;
+            estado.padraoSelecionado = null;
+        }
+    } catch (erro) {
+        estado.aviso = erro.message;
+    }
+    desenhar();
+}
+
+function desenharBiblioteca() {
+    const partes = [];
+    if (estado.aviso) {
+        partes.push(el('div', 'alerta', estado.aviso));
+    }
+
+    const caixaUso = el('section', 'secao');
+    caixaUso.append(el('h2', null, 'Padrão em uso no projeto aberto'));
+    if (!estado.dados) {
+        caixaUso.append(el('p', 'discreto', 'Carregue um projeto para ver o padrão em uso.'));
+    } else if (estado.dados.padraoEmUso) {
+        caixaUso.append(el('p', null, 'Padrão em uso: ' + estado.dados.padraoEmUso));
+    } else {
+        caixaUso.append(el('p', null, 'Padrão em uso: não identificado'));
+    }
+    partes.push(caixaUso);
+
+    const caixaLista = el('section', 'secao');
+    caixaLista.append(el('h2', null, 'Biblioteca de padrões'));
+    caixaLista.append(el('p', 'discreto',
+        'Um arquivo .md por padrão em dados/padroes/, no mesmo formato do padroes-projeto.md. '
+        + 'O nome do padrão é o nome do arquivo sem .md.'));
+    const lista = estado.biblioteca && Array.isArray(estado.biblioteca) ? estado.biblioteca : [];
+    if (estado.biblioteca && estado.biblioteca.erro) {
+        caixaLista.append(el('div', 'alerta', estado.biblioteca.erro));
+    } else if (!estado.biblioteca) {
+        caixaLista.append(el('p', 'discreto', 'Carregando…'));
+    } else if (!lista.length) {
+        caixaLista.append(el('p', 'discreto', 'Nenhum padrão na biblioteca. Crie o primeiro abaixo.'));
+    } else {
+        const ul = el('ul', 'lista-simples');
+        for (const padrao of lista) {
+            const li = el('li');
+            li.append(el('strong', null, padrao.nome));
+            li.append(document.createTextNode(
+                ' — ' + padrao.secoes + (padrao.secoes === 1 ? ' seção, ' : ' seções, ')
+                + padrao.itens + (padrao.itens === 1 ? ' item' : ' itens')));
+            const botoes = el('span', 'acoes-linha');
+            const botaoVer = el('button', 'btn-status sec', 'Ver / editar');
+            botaoVer.type = 'button';
+            botaoVer.addEventListener('click', async () => {
+                try {
+                    await abrirPadrao(padrao.nome);
+                    desenhar();
+                } catch (erro) {
+                    estado.aviso = erro.message;
+                    desenhar();
+                }
+            });
+            const botaoRenomear = el('button', 'btn-status sec', 'Renomear');
+            botaoRenomear.type = 'button';
+            botaoRenomear.addEventListener('click', () => renomearPadraoInline(li, padrao.nome));
+            const botaoCopiar = el('button', 'btn-status sec', 'Copiar');
+            botaoCopiar.type = 'button';
+            botaoCopiar.addEventListener('click', () => copiarPadrao(padrao.nome));
+            const botaoExcluir = el('button', 'btn-status sec', 'Excluir');
+            botaoExcluir.type = 'button';
+            botaoExcluir.addEventListener('click', () => excluirPadrao(padrao.nome));
+            botoes.append(botaoVer, botaoRenomear, botaoCopiar, botaoExcluir);
+            li.append(botoes);
+            ul.append(li);
+        }
+        caixaLista.append(ul);
+    }
+    partes.push(caixaLista);
+
+    const caixaCriar = el('section', 'secao');
+    caixaCriar.append(el('h2', null, 'Criar padrão'));
+    const formCriar = document.createElement('form');
+    formCriar.id = 'form-criar-padrao';
+    formCriar.className = 'formulario';
+    formCriar.autocomplete = 'off';
+    formCriar.append(campoRotulado('campo-novo-padrao-nome', 'Nome do padrão', ''));
+    const botaoCriar = el('button', null, 'Criar padrão');
+    botaoCriar.type = 'submit';
+    formCriar.append(botaoCriar);
+    formCriar.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nome = $('#campo-novo-padrao-nome').value;
+        if (nome.trim() === '') {
+            estado.aviso = 'Informe o nome do padrão.';
+            desenhar();
+            return;
+        }
+        try {
+            const resposta = await window.painel.criarPadrao(nome.trim());
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao criar o padrão.');
+            }
+            estado.aviso = 'Padrão "' + (resposta.dados && resposta.dados.nome ? resposta.dados.nome : nome.trim()) + '" criado.';
+            await recarregarBiblioteca(nome.trim());
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    caixaCriar.append(formCriar);
+    partes.push(caixaCriar);
+
+    if (estado.padraoAberto) {
+        partes.push(...desenharPadraoAberto());
+    }
+    return partes;
+}
+
+/* Renomear em formulário dentro da linha (window.prompt não existe no
+   Electron: retorna null e o botão não fazia nada). */
+function renomearPadraoInline(li, nome) {
+    const aberto = li.querySelector('.edicao-painel');
+    if (aberto) {
+        aberto.remove();
+        return;
+    }
+    const painel = el('div', 'edicao-painel');
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-renomear-padrao', 'Nome novo', nome));
+    const botaoSalvar = el('button', null, 'Salvar nome');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => painel.remove());
+    form.append(botaoSalvar, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const novo = form.querySelector('#campo-renomear-padrao').value;
+        if (novo.trim() === '' || novo.trim() === nome) {
+            return;
+        }
+        try {
+            const resposta = await window.painel.renomearPadrao(nome, novo.trim());
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao renomear o padrão.');
+            }
+            estado.aviso = 'Padrão renomeado para "' + novo.trim() + '" (arquivo e tag atualizados).';
+            await recarregarBiblioteca(novo.trim());
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    painel.append(form);
+    li.append(painel);
+}
+
+async function copiarPadrao(nome) {
+    try {
+        const resposta = await window.painel.copiarPadrao(nome);
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao copiar o padrão.');
+        }
+        estado.aviso = 'Padrão "' + nome + '" copiado como "' + resposta.dados.para + '".';
+        await recarregarBiblioteca(resposta.dados.para);
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
+}
+
+async function excluirPadrao(nome) {
+    if (!window.confirm('Excluir o padrão "' + nome + '" da biblioteca? O arquivo será apagado.')) {
+        return;
+    }
+    try {
+        const resposta = await window.painel.excluirPadrao(nome);
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao excluir o padrão.');
+        }
+        estado.biblioteca = resposta.dados;
+        if (estado.padraoSelecionado === nome) {
+            estado.padraoAberto = null;
+            estado.padraoSelecionado = null;
+        }
+        estado.aviso = 'Padrão "' + nome + '" excluído da biblioteca.';
+        desenhar();
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
+}
+
+function desenharPadraoAberto() {
+    const padrao = estado.padraoAberto;
+    const partes = [];
+    const caixa = el('section', 'secao');
+    caixa.append(el('h2', null, 'Padrão: ' + padrao.nome));
+    if (padrao.tag) {
+        caixa.append(el('p', 'discreto', 'Tag: <!-- padrão: ' + padrao.tag + ' -->'));
+    }
+    if (!padrao.secoes || !padrao.secoes.length) {
+        caixa.append(el('p', 'discreto', 'Sem seções. Adicione a primeira abaixo.'));
+    }
+    for (const secao of padrao.secoes || []) {
+        caixa.append(el('h3', null, secao.titulo || ''));
+        if (!secao.linhas || !secao.linhas.length) {
+            caixa.append(el('p', 'discreto', 'Sem itens.'));
+        } else {
+            const ul = el('ul', 'lista-simples');
+            secao.linhas.forEach((linha, indice) => {
+                const li = el('li');
+                li.append(document.createTextNode(linha));
+                const botoes = el('span', 'acoes-linha');
+                const botaoEditar = el('button', 'btn-status sec', 'Editar');
+                botaoEditar.type = 'button';
+                botaoEditar.addEventListener('click', () => editarItemPadraoInline(li, secao.titulo, indice, linha));
+                const botaoExcluir = el('button', 'btn-status sec', 'Excluir');
+                botaoExcluir.type = 'button';
+                botaoExcluir.addEventListener('click', () => excluirItemPadrao(secao.titulo, indice, linha));
+                botoes.append(botaoEditar, botaoExcluir);
+                li.append(botoes);
+                ul.append(li);
+            });
+            caixa.append(ul);
+        }
+        const formItem = document.createElement('form');
+        formItem.className = 'formulario';
+        formItem.autocomplete = 'off';
+        const campoItem = document.createElement('input');
+        campoItem.type = 'text';
+        campoItem.placeholder = 'Novo item em "' + secao.titulo + '"';
+        campoItem.setAttribute('aria-label', 'Novo item em ' + secao.titulo);
+        const botaoItem = el('button', null, 'Adicionar item');
+        botaoItem.type = 'submit';
+        formItem.append(campoItem, botaoItem);
+        formItem.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (campoItem.value.trim() === '') {
+                return;
+            }
+            try {
+                const resposta = await window.painel.adicionarItemPadrao(
+                    padrao.nome, secao.titulo, campoItem.value.trim(),
+                );
+                if (!resposta || !resposta.ok) {
+                    throw new Error((resposta && resposta.erro) || 'Falha ao adicionar o item.');
+                }
+                await recarregarBiblioteca(padrao.nome);
+            } catch (erro) {
+                estado.aviso = erro.message;
+                desenhar();
+            }
+        });
+        caixa.append(formItem);
+    }
+
+    const formSecao = document.createElement('form');
+    formSecao.id = 'form-nova-secao-padrao';
+    formSecao.className = 'formulario';
+    formSecao.autocomplete = 'off';
+    formSecao.append(
+        campoRotulado('campo-nova-secao-padrao', 'Nova seção', ''),
+        campoRotulado('campo-nova-secao-item', 'Primeiro item', ''),
+    );
+    const botaoSecao = el('button', null, 'Criar seção');
+    botaoSecao.type = 'submit';
+    formSecao.append(botaoSecao);
+    formSecao.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const secao = $('#campo-nova-secao-padrao').value;
+        const item = $('#campo-nova-secao-item').value;
+        if (secao.trim() === '' || item.trim() === '') {
+            estado.aviso = 'Informe o nome da seção e o primeiro item.';
+            desenhar();
+            return;
+        }
+        try {
+            const resposta = await window.painel.adicionarItemPadrao(
+                padrao.nome, secao.trim(), item.trim(),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao criar a seção.');
+            }
+            await recarregarBiblioteca(padrao.nome);
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    caixa.append(formSecao);
+    partes.push(caixa);
+
+    partes.push(desenharAplicarPadrao(padrao));
+    return partes;
+}
+
+/* Edição de item em formulário dentro da linha (sem window.prompt). */
+function editarItemPadraoInline(li, secao, indice, textoAtual) {
+    const aberto = li.querySelector('.edicao-painel');
+    if (aberto) {
+        aberto.remove();
+        return;
+    }
+    const painel = el('div', 'edicao-painel');
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-editar-item-padrao', 'Item', textoAtual));
+    const botaoSalvar = el('button', null, 'Salvar item');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => painel.remove());
+    form.append(botaoSalvar, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const novo = form.querySelector('#campo-editar-item-padrao').value;
+        if (novo.trim() === '' || novo.trim() === textoAtual) {
+            return;
+        }
+        try {
+            const resposta = await window.painel.editarItemPadrao(
+                estado.padraoAberto.nome, secao, indice, novo.trim(),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao editar o item.');
+            }
+            await recarregarBiblioteca(estado.padraoAberto.nome);
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    painel.append(form);
+    li.append(painel);
+}
+
+async function excluirItemPadrao(secao, indice, texto) {
+    if (!window.confirm('Excluir este item do padrão "' + estado.padraoAberto.nome + '"?\n\n' + texto)) {
+        return;
+    }
+    try {
+        const resposta = await window.painel.excluirItemPadrao(
+            estado.padraoAberto.nome, secao, indice,
+        );
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao excluir o item.');
+        }
+        await recarregarBiblioteca(estado.padraoAberto.nome);
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
+}
+
+function desenharAplicarPadrao(padrao) {
+    const caixa = el('section', 'secao');
+    caixa.append(el('h2', null, 'Aplicar o padrão a um projeto'));
+    caixa.append(el('p', 'discreto',
+        'Copia o arquivo da biblioteca para <projeto>/contexto/padroes-projeto.md, '
+        + 'com a tag do padrão na primeira linha. O padroes-projeto.md atual do projeto é substituído.'));
+
+    const form = document.createElement('form');
+    form.id = 'form-aplicar-padrao';
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+
+    const rotuloAlvo = el('label', null, 'Projeto');
+    rotuloAlvo.htmlFor = 'campo-aplicar-projeto';
+    const alvo = document.createElement('select');
+    alvo.id = 'campo-aplicar-projeto';
+    const projetosSalvos = estado.projetos && estado.projetos.projetos ? estado.projetos.projetos : [];
+    if (estado.dados) {
+        const opcao = document.createElement('option');
+        opcao.value = estado.dados.raiz;
+        opcao.textContent = 'Projeto aberto (' + estado.dados.raiz + ')';
+        alvo.append(opcao);
+    }
+    for (const projeto of projetosSalvos) {
+        if (estado.dados && projeto.caminho === estado.dados.raiz) {
+            continue;
+        }
+        const opcao = document.createElement('option');
+        opcao.value = projeto.caminho;
+        opcao.textContent = projeto.nome + ' — ' + projeto.caminho;
+        alvo.append(opcao);
+    }
+    const caixaCampo = el('div', 'campo');
+    caixaCampo.append(rotuloAlvo, alvo);
+    form.append(caixaCampo);
+
+    const botao = el('button', null, 'Aplicar padrão "' + padrao.nome + '"');
+    botao.type = 'submit';
+    botao.disabled = alvo.options.length === 0;
+    form.append(botao);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await aplicarPadraoSelecionado(padrao.nome, alvo.value);
+    });
+    caixa.append(form);
+    if (alvo.options.length === 0) {
+        caixa.append(el('span', 'discreto', ' Carregue um projeto ou salve um projeto para aplicar o padrão.'));
+    }
+    return caixa;
+}
+
+async function aplicarPadraoSelecionado(nome, projetoAlvo) {
+    if (!projetoAlvo) {
+        estado.aviso = 'Escolha o projeto para aplicar o padrão.';
+        desenhar();
+        return;
+    }
+    let referencias = [];
+    try {
+        const respostaRefs = await window.painel.referenciasPadroes(projetoAlvo);
+        if (respostaRefs && respostaRefs.ok && Array.isArray(respostaRefs.dados)) {
+            referencias = respostaRefs.dados;
+        }
+    } catch {
+        // Sem a checagem, a aplicação continua e avisa depois, se houver.
+    }
+    let mensagem = 'Aplicar o padrão "' + nome + '" ao projeto?\nO padroes-projeto.md atual será substituído.';
+    if (referencias.length) {
+        mensagem += '\n\nAtenção: o decisoes.md do projeto referencia '
+            + referencias.join(', ')
+            + ' — a troca pode deixar esses ponteiros apontando para a seção errada.';
+    }
+    if (!window.confirm(mensagem)) {
+        return;
+    }
+    try {
+        const ehAberto = Boolean(estado.dados && estado.dados.raiz === projetoAlvo);
+        const resposta = await window.painel.aplicarPadrao(
+            nome, projetoAlvo, true, ehAberto ? revisaoDe('padroes') : null,
+        );
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao aplicar o padrão.');
+        }
+        const dados = resposta.dados || {};
+        let aviso = 'Padrão "' + nome + '" aplicado ao projeto. Entrada registrada no log.';
+        if (dados.avisoDecisoes && dados.referencias && dados.referencias.length) {
+            aviso += ' Atenção: o decisoes.md referencia ' + dados.referencias.join(', ')
+                + ' — confira os ponteiros para padroes-projeto.md.';
+        }
+        estado.aviso = aviso;
+        if (ehAberto) {
+            await carregar(projetoAlvo, true);
+        } else {
+            desenhar();
+        }
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
 }
 
 /* ---------- Aba Projetos ---------- */
@@ -1242,6 +1763,120 @@ async function mostrarVersao() {
     }
 }
 
+/* ---------- Aba Sobre e atualização automática ---------- */
+
+async function carregarSobre() {
+    try {
+        const resposta = await window.painel.sobre();
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao carregar os dados de Sobre.');
+        }
+        estado.sobre = resposta.dados;
+    } catch (erro) {
+        estado.sobre = { erro: erro.message };
+    }
+    if (estado.aba === 'sobre') {
+        desenhar();
+    }
+}
+
+function textoEstadoAtualizacao() {
+    const a = estado.atualizacao;
+    switch (a.fase) {
+        case 'verificando': return 'Verificando atualizações no GitHub…';
+        case 'disponivel': return 'Atualização ' + (a.versao || '') + ' encontrada. Baixando…';
+        case 'baixando': return 'Baixando atualização ' + (a.versao || '') + '… ' + (a.progresso || 0) + '%';
+        case 'pronta': return 'Atualização ' + (a.versao || '') + ' baixada e pronta para instalar.';
+        case 'sem-atualizacao': return 'Você já está na versão mais recente.';
+        case 'erro': return a.erro || 'Falha ao verificar atualizações.';
+        default: return 'Nenhuma verificação feita ainda.';
+    }
+}
+
+function desenharSobre() {
+    const partes = [];
+    const sobre = estado.sobre;
+
+    const caixaVersao = el('section', 'secao');
+    caixaVersao.append(el('h2', null, 'Gerenciador de Contexto v-h'));
+    if (!sobre) {
+        caixaVersao.append(el('p', 'discreto', 'Carregando…'));
+    } else if (sobre.erro) {
+        caixaVersao.append(el('div', 'alerta', sobre.erro));
+    } else {
+        caixaVersao.append(el('p', null, 'Versão atual: ' + sobre.versao));
+        if (!sobre.empacotado) {
+            caixaVersao.append(el('p', 'discreto',
+                'Rodando em desenvolvimento: a verificação de atualizações só funciona no app instalado.'));
+        }
+    }
+    partes.push(caixaVersao);
+
+    const caixaAtualizacao = el('section', 'secao');
+    caixaAtualizacao.append(el('h2', null, 'Atualização'));
+    caixaAtualizacao.append(el('p', null, textoEstadoAtualizacao()));
+    const botaoVerificar = el('button', null, 'Verificar atualizações');
+    botaoVerificar.type = 'button';
+    botaoVerificar.disabled = estado.atualizacao.fase === 'verificando'
+        || estado.atualizacao.fase === 'baixando';
+    botaoVerificar.addEventListener('click', verificarAtualizacao);
+    caixaAtualizacao.append(botaoVerificar);
+    const botaoInstalar = el('button', 'sec', 'Instalar atualização e reiniciar');
+    botaoInstalar.type = 'button';
+    botaoInstalar.disabled = estado.atualizacao.fase !== 'pronta';
+    botaoInstalar.addEventListener('click', instalarAtualizacao);
+    caixaAtualizacao.append(botaoInstalar);
+    if (estado.atualizacao.fase === 'pronta') {
+        caixaAtualizacao.append(el('span', 'discreto', ' O app fecha e instala a versão nova.'));
+    }
+    partes.push(caixaAtualizacao);
+
+    const caixaLog = el('section', 'secao');
+    caixaLog.append(el('h2', null, 'Log de alterações'));
+    if (sobre && !sobre.erro && sobre.changelog) {
+        caixaLog.append(el('pre', 'texto-md', sobre.changelog));
+    } else if (!sobre) {
+        caixaLog.append(el('p', 'discreto', 'Carregando…'));
+    } else {
+        caixaLog.append(el('p', 'discreto', 'Log de alterações indisponível.'));
+    }
+    partes.push(caixaLog);
+
+    return partes;
+}
+
+async function verificarAtualizacao() {
+    estado.atualizacao = { fase: 'verificando', versao: null, progresso: 0, erro: null };
+    desenhar();
+    try {
+        const resposta = await window.painel.verificarAtualizacao();
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao verificar atualizações.');
+        }
+        const dados = resposta.dados || {};
+        if (!dados.disponivel) {
+            estado.atualizacao = { fase: 'sem-atualizacao', versao: null, progresso: 0, erro: null };
+        }
+        // Se há atualização, o progresso e o estado "pronta" chegam pelo
+        // evento atualizacao:estado do processo principal.
+    } catch (erro) {
+        estado.atualizacao = { fase: 'erro', versao: null, progresso: 0, erro: erro.message };
+    }
+    desenhar();
+}
+
+async function instalarAtualizacao() {
+    try {
+        const resposta = await window.painel.instalarAtualizacao();
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao instalar a atualização.');
+        }
+    } catch (erro) {
+        estado.atualizacao = { fase: 'erro', versao: null, progresso: 0, erro: erro.message };
+        desenhar();
+    }
+}
+
 /* ---------- Início ---------- */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -1256,6 +1891,15 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#auto').addEventListener('change', (e) => configurarAuto(e.target.checked));
 
     mostrarVersao();
+
+    if (window.painel && typeof window.painel.onAtualizacao === 'function') {
+        window.painel.onAtualizacao((novoEstado) => {
+            estado.atualizacao = novoEstado;
+            if (estado.aba === 'sobre') {
+                desenhar();
+            }
+        });
+    }
 
     const salva = localStorage.getItem(CHAVE_PASTA) || localStorage.getItem(CHAVE_PASTA_ANTIGA);
     if (salva) {

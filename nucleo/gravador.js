@@ -427,6 +427,38 @@ function escreverAtomico(caminho, texto, modo) {
 }
 
 /**
+ * Grava o conteúdo inteiro de um arquivo `.md` de contexto, de forma
+ * atômica e com detecção de alteração externa (mesmo padrão de `alterarStatus`):
+ * se o arquivo existe, confere a revisão esperada e preserva BOM e EOL; se não
+ * existe, cria o arquivo. Usado para aplicar um padrão da biblioteca ao
+ * `padroes-projeto.md` de um projeto.
+ * @returns {{revisao: object}}
+ */
+function gravarArquivoContexto(caminho, novoTexto, revisaoEsperada) {
+    const destino = path.resolve(String(caminho ?? ''));
+    if (!destino.toLowerCase().endsWith('.md')) {
+        throw new Error('O gravador só escreve arquivos .md de contexto.');
+    }
+    const textoLimpo = String(novoTexto ?? '');
+    if (textoLimpo.trim() === '') {
+        throw new Error('O conteúdo do arquivo não pode ser vazio.');
+    }
+    if (textoLimpo.length > 100000) {
+        throw new Error('O conteúdo excede o limite de 100000 caracteres.');
+    }
+    if (!fs.existsSync(destino)) {
+        fs.mkdirSync(path.dirname(destino), { recursive: true });
+        escreverAtomico(destino, textoLimpo, 0o644);
+        return { revisao: revisao(destino) };
+    }
+    const dados = lerTexto(destino, path.basename(destino));
+    conferirRevisao(revisaoEsperada, dados.revisaoAtual, path.basename(destino));
+    const linhas = textoLimpo.split(/\r\n|\n|\r/);
+    const revisaoNova = gravarTexto(destino, dados, linhas.join(dados.eol));
+    return { revisao: revisaoNova };
+}
+
+/**
  * Altera o status de uma pendência da seção Ativas.
  * @param {string} caminho caminho absoluto de pendencias.md
  * @param {string} id ID no formato P-###
@@ -1111,6 +1143,7 @@ function editarStatusTela(contextoDir, arquivoTela, status, opcoes) {
 module.exports = {
     normalizarStatus,
     revisao,
+    gravarArquivoContexto,
     alterarStatus,
     adicionarEntradaLog,
     criarPendencia,

@@ -437,6 +437,35 @@ function lerPadroes(caminho) {
     return { texto: md, secoes };
 }
 
+const REGEX_TAG_PADRAO = /^<!--\s*padr[aã]o:\s*(.+?)\s*-->$/iu;
+
+/**
+ * Lê a tag de identificação `<!-- padrão: <nome> -->` da primeira linha do
+ * texto; `null` quando a primeira linha não é a tag. É só um comentário: as
+ * linhas antes do primeiro `##` não viram seção em `lerPadroes`.
+ */
+function lerTagPadrao(texto) {
+    const primeiraLinha = String(texto ?? '').split(/\r\n|\n|\r/)[0] ?? '';
+    const tag = primeiraLinha.trim().match(REGEX_TAG_PADRAO);
+    if (!tag) {
+        return null;
+    }
+    const nome = tag[1].trim();
+    return nome === '' ? null : nome;
+}
+
+/**
+ * Lê a tag do `padroes-projeto.md` de um projeto; `null` quando o arquivo não
+ * existe ou não tem a tag (ex.: projetos antigos em vb-p) — nunca inventa nome.
+ */
+function lerPadraoEmUso(caminho) {
+    try {
+        return lerTagPadrao(lerArquivo(caminho));
+    } catch {
+        return null;
+    }
+}
+
 /** Lê o frontmatter `---` do topo de um `.md`, devolvendo só chaves de topo. */
 function lerFrontmatter(md) {
     const yaml = {};
@@ -547,6 +576,7 @@ function lerContextoCompleto(pasta) {
     const caminhoPendencias = path.join(contexto, 'pendencias.md');
     const caminhoEstado = path.join(contexto, 'estado-atual.md');
     const caminhoLog = path.join(contexto, 'log.md');
+    const caminhoPadroes = path.join(contexto, 'padroes-projeto.md');
     return {
         raiz,
         contexto,
@@ -555,13 +585,15 @@ function lerContextoCompleto(pasta) {
         decisoes: lerOpcional(path.join(contexto, 'decisoes.md'), lerDecisoes, []),
         armadilhas: lerOpcional(path.join(contexto, 'armadilhas.md'), lerArmadilhas, []),
         log: lerOpcional(caminhoLog, lerLog, { entradas: [], total: 0 }),
-        padroes: lerOpcional(path.join(contexto, 'padroes-projeto.md'), lerPadroes, { texto: '', secoes: [] }),
+        padroes: lerOpcional(caminhoPadroes, lerPadroes, { texto: '', secoes: [] }),
+        padraoEmUso: lerPadraoEmUso(caminhoPadroes),
         telas: lerTelas(contexto),
         mapa: lerOpcional(path.join(contexto, 'mapa.md'), lerMapa, { texto: '', dono: [] }),
         revisoes: {
             pendencias: revisaoOuNulo(caminhoPendencias),
             estado: revisaoOuNulo(caminhoEstado),
             log: revisaoOuNulo(caminhoLog),
+            padroes: revisaoOuNulo(caminhoPadroes),
         },
     };
 }
@@ -580,6 +612,8 @@ module.exports = {
     lerArmadilhas,
     lerLog,
     lerPadroes,
+    lerTagPadrao,
+    lerPadraoEmUso,
     lerTelas,
     lerMapa,
     lerContextoCompleto,

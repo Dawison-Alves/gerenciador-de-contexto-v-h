@@ -1,5 +1,19 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.4.3 — 2026-12-09
+
+- Correção de quebra de linha nos testes (a Release `v1.4.2` foi criada, mas
+  o Actions falhou no `npm test` no runner Windows: 96 de 97 testes
+  passaram e 1 falhou — `semearPadraoBase copia a semente na primeira vez e
+  nunca sobrescreve` comparava o arquivo semeado, já normalizado para LF,
+  com o conteúdo bruto da semente, que no checkout Windows vem com CRLF).
+  Novo `padroes.normalizarQuebrasDeLinha(texto)` (CRLF/CR → LF), usado por
+  `comTag` — a semeadura (e toda escrita de padrão) agora é determinística
+  em qualquer plataforma — e pela comparação do teste, que normaliza os dois
+  lados. Auditoria nos demais testes: nenhum outro compara conteúdo de
+  arquivo contra um arquivo do checkout; os demais comparam arquivos
+  escritos pelo próprio app (já LF) ou o mesmo arquivo com ele mesmo.
+
 ## 1.4.2 — 2026-12-09
 
 - Correção do padrão base (reportado pelo Dawison ao testar a versão

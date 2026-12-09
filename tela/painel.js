@@ -1,0 +1,1192 @@
+'use strict';
+
+/* Gerenciador de Contexto — leitura + alterações manuais.
+   Todo texto vindo dos .md entra via textContent (nunca innerHTML). */
+
+const CHAVE_PASTA = 'gerenciador-contexto.pasta';
+const CHAVE_PASTA_ANTIGA = 'painel-contexto.pasta';
+const STATUS_ATIVOS = ['pendente', 'parcial', 'analise'];
+const ROTULO_STATUS = {
+    pendente: 'pendente',
+    parcial: 'parcial',
+    analise: 'análise',
+    concluido: 'concluído',
+    descartado: 'descartado',
+};
+const OPCOES_STATUS = [
+    ['pendente', 'Pendente'],
+    ['parcial', 'Parcial'],
+    ['analise', 'Análise'],
+    ['concluido', 'Concluído'],
+    ['descartado', 'Descartado'],
+];
+const ABAS = [
+    ['pendencias', 'Pendências'],
+    ['estado', 'Estado e Log'],
+    ['decisoes', 'Decisões'],
+    ['armadilhas', 'Armadilhas'],
+    ['telas', 'Telas'],
+    ['padroes', 'Padrões e Mapa'],
+    ['projetos', 'Projetos'],
+    ['instalar', 'Instalar'],
+];
+
+const estado = {
+    dados: null,
+    completo: false,
+    erroCompleto: null,
+    filtro: 'ativas',
+    aba: 'pendencias',
+    timer: null,
+    aviso: null,
+    projetos: null,
+    destinoInstalar: '',
+    resultadoInstalar: null,
+};
+
+const $ = (seletor) => document.querySelector(seletor);
+
+function el(tag, classe, texto) {
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texto !== undefined && texto !== null) e.textContent = texto;
+    return e;
+}
+
+/* ---------- Ponte com o processo principal ---------- */
+
+async function lerPasta(pasta) {
+    const resposta = await window.painel.ler(pasta);
+    if (!resposta || !resposta.ok) {
+        throw new Error((resposta && resposta.erro) || 'Erro ao ler a pasta.');
+    }
+    return resposta.dados;
+}
+
+async function lerCompleto(pasta) {
+    const resposta = await window.painel.lerCompleto(pasta);
+    if (!resposta || !resposta.ok) {
+        throw new Error((resposta && resposta.erro) || 'Erro ao ler o contexto completo.');
+    }
+    return resposta.dados;
+}
+
+function revisaoDe(tipo) {
+    if (!estado.dados) {
+        return null;
+    }
+    if (estado.dados.revisoes && estado.dados.revisoes[tipo]) {
+        return estado.dados.revisoes[tipo];
+    }
+    if (tipo === 'pendencias') {
+        return estado.dados.revisao || null;
+    }
+    return null;
+}
+
+function pastaAtual() {
+    return estado.dados ? estado.dados.raiz : $('#campo-pasta').value.trim();
+}
+
+/** Depois de uma gravação: mostra a mensagem e recarrega mantendo o aviso. */
+async function aposGravar(mensagem) {
+    estado.aviso = mensagem;
+    await carregar(pastaAtual(), true);
+}
+
+/* ---------- Carregar e desenhar ---------- */
+
+async function carregar(pastaInformada, preservarAviso = false) {
+    const pasta = (typeof pastaInformada === 'string' ? pastaInformada : $('#campo-pasta').value).trim();
+    const conteudo = $('#conteudo');
+    if (!pasta) {
+        estado.dados = null;
+        estado.completo = false;
+        estado.erroCompleto = null;
+        estado.aviso = null;
+        $('#btn-abrir-pasta').disabled = true;
+        conteudo.replaceChildren(el('p', 'vazio', 'Informe a pasta do projeto ou do contexto.'));
+        return;
+    }
+    try {
+        let dados;
+        try {
+            dados = await lerCompleto(pasta);
+            estado.completo = true;
+            estado.erroCompleto = null;
+        } catch (erroCompleto) {
+            // Núcleo v-h ainda incompleto: a aba Pendências continua com a leitura antiga.
+            dados = await lerPasta(pasta);
+            estado.completo = false;
+            estado.erroCompleto = erroCompleto.message;
+        }
+        estado.dados = dados;
+        if (dados.revisoes && dados.revisoes.pendencias) {
+            dados.revisao = dados.revisoes.pendencias;
+        }
+        if (!preservarAviso) {
+            estado.aviso = null;
+        }
+        localStorage.setItem(CHAVE_PASTA, pasta);
+        localStorage.removeItem(CHAVE_PASTA_ANTIGA);
+        $('#lido-em').textContent = 'Lido em ' + dados.lidoEm + ' — ' + dados.contexto;
+        $('#btn-abrir-pasta').disabled = false;
+        desenhar();
+    } catch (erro) {
+        estado.dados = null;
+        estado.completo = false;
+        estado.erroCompleto = null;
+        estado.aviso = null;
+        $('#lido-em').textContent = '';
+        $('#btn-abrir-pasta').disabled = true;
+        conteudo.replaceChildren(el('div', 'erro', erro.message));
+    }
+}
+
+function desenhar() {
+    atualizarAbas();
+    const conteudo = $('#conteudo');
+    if (estado.aba === 'projetos') {
+        conteudo.replaceChildren(...desenharProjetos());
+        return;
+    }
+    if (estado.aba === 'instalar') {
+        conteudo.replaceChildren(...desenharInstalar());
+        return;
+    }
+    if (!estado.dados) {
+        conteudo.replaceChildren(el('p', 'vazio', 'Informe a pasta e clique em Carregar.'));
+        return;
+    }
+    switch (estado.aba) {
+        case 'estado': conteudo.replaceChildren(...desenharEstadoLog()); break;
+        case 'decisoes': conteudo.replaceChildren(...desenharDecisoes()); break;
+        case 'armadilhas': conteudo.replaceChildren(...desenharArmadilhas()); break;
+        case 'telas': conteudo.replaceChildren(...desenharTelas()); break;
+        case 'padroes': conteudo.replaceChildren(...desenharPadroesMapa()); break;
+        default: conteudo.replaceChildren(...desenharPendencias()); break;
+    }
+}
+
+/* ---------- Abas ---------- */
+
+function desenharAbas() {
+    const nav = $('#abas');
+    nav.replaceChildren();
+    for (const [valor, rotulo] of ABAS) {
+        const botao = el('button', valor === estado.aba ? 'ativo' : '', rotulo);
+        botao.type = 'button';
+        botao.dataset.aba = valor;
+        botao.addEventListener('click', () => trocarAba(valor));
+        nav.append(botao);
+    }
+}
+
+function atualizarAbas() {
+    for (const botao of document.querySelectorAll('#abas button')) {
+        botao.classList.toggle('ativo', botao.dataset.aba === estado.aba);
+    }
+}
+
+function trocarAba(aba) {
+    estado.aba = aba;
+    if (aba === 'projetos') {
+        carregarProjetos();
+    }
+    desenhar();
+}
+
+function avisoCompleto() {
+    if (estado.completo) {
+        return null;
+    }
+    return el('div', 'alerta',
+        'Leitura completa indisponível (' + (estado.erroCompleto || 'sem detalhes')
+        + '). Esta aba precisa do núcleo v-h; a aba Pendências continua funcionando.');
+}
+
+/* ---------- Aba Pendências (existente, mantida) ---------- */
+
+function desenharPendencias() {
+    const { estado: est, pendencias } = estado.dados;
+    const partes = [];
+
+    if (estado.aviso) {
+        partes.push(el('div', 'alerta', estado.aviso));
+    }
+    partes.push(desenharEstado(est));
+
+    if (pendencias.ativasDeclaradas !== null && pendencias.ativasDeclaradas !== pendencias.ativasCalculadas) {
+        partes.push(el('div', 'alerta',
+            'Inconsistência: o resumo de pendencias.md diz "Ativas: ' + pendencias.ativasDeclaradas +
+            '", mas a tabela tem ' + pendencias.ativasCalculadas + ' (pendente + parcial + análise).'));
+    }
+
+    partes.push(desenharResumo(pendencias));
+    partes.push(desenharFiltros(pendencias));
+
+    if (est.anotacoes && est.anotacoes.length) {
+        partes.push(desenharAnotacoes(est.anotacoes));
+    }
+
+    partes.push(desenharFormNovaPendencia());
+    partes.push(desenharLista(pendencias));
+    return partes;
+}
+
+function desenharEstado(est) {
+    const caixa = el('div', 'estado');
+    if (!est.existe) {
+        caixa.append(el('span', null, 'estado-atual.md não encontrado nessa pasta.'));
+        return caixa;
+    }
+    const y = est.yaml || {};
+    const campos = [
+        ['Dia de trabalho', y.dia_de_trabalho],
+        ['Status do dia', y.status_dia],
+        ['Jornada iniciada', y.jornada_iniciada_em],
+        ['Último checkpoint', y.ultima_atualizacao],
+    ];
+    for (const [rotulo, valor] of campos) {
+        const item = el('span');
+        item.append(el('b', null, rotulo + ': '), document.createTextNode(valor || '—'));
+        caixa.append(item);
+    }
+    return caixa;
+}
+
+function desenharResumo(p) {
+    const grade = el('div', 'resumo');
+    const todas = [...p.ativas, ...p.concluidas, ...p.descartadas];
+    const contar = (status) => todas.filter((item) => item.status === status).length;
+    const itens = [
+        ['Ativas', p.ativasCalculadas],
+        ['Pendente', contar('pendente')],
+        ['Parcial', contar('parcial')],
+        ['Em análise', contar('analise')],
+        ['Concluídas', contar('concluido')],
+        ['Descartadas', contar('descartado')],
+    ];
+    for (const [rotulo, valor] of itens) {
+        const caixa = el('div', 'num');
+        caixa.append(el('div', 'valor', String(valor)), el('div', 'rotulo', rotulo));
+        grade.append(caixa);
+    }
+    return grade;
+}
+
+function desenharFiltros(p) {
+    const barra = el('div', 'filtros');
+    const opcoes = [
+        ['ativas', 'Ativas'],
+        ['pendente', 'Pendente'],
+        ['parcial', 'Parcial'],
+        ['analise', 'Em análise'],
+        ['anotacao', 'Origem: anotação'],
+        ['concluido', 'Concluídas'],
+        ['descartado', 'Descartadas'],
+        ['todas', 'Todas'],
+    ];
+    for (const [valor, rotulo] of opcoes) {
+        const botao = el('button', valor === estado.filtro ? 'ativo' : '', rotulo);
+        botao.type = 'button';
+        botao.addEventListener('click', () => {
+            estado.filtro = valor;
+            desenhar();
+        });
+        barra.append(botao);
+    }
+    return barra;
+}
+
+function desenharAnotacoes(anotacoes) {
+    const caixa = el('div', 'anotacoes');
+    caixa.append(el('h2', null, 'Anotações manuais (estado-atual.md)'));
+    const lista = el('ul');
+    for (const a of anotacoes) {
+        const li = el('li');
+        if (a.id) {
+            li.append(el('strong', null, a.id + ' '), document.createTextNode(a.texto));
+        } else {
+            li.append(el('span', 'sem-id', '[sem ID] ' + a.texto));
+        }
+        lista.append(li);
+    }
+    caixa.append(lista);
+    return caixa;
+}
+
+function filtrar(p) {
+    const todas = [...p.ativas, ...p.concluidas, ...p.descartadas];
+    switch (estado.filtro) {
+        case 'ativas': return p.ativas.filter((x) => STATUS_ATIVOS.includes(x.status));
+        case 'anotacao': return todas.filter((x) => x.origem.startsWith('anotacao'));
+        case 'todas': return todas;
+        default: return todas.filter((x) => x.status === estado.filtro);
+    }
+}
+
+function ordenar(lista) {
+    // Origem "anotacao" primeiro (prioridade de análise), depois Pri maior, depois ID.
+    return [...lista].sort((a, b) => {
+        const aa = a.origem.startsWith('anotacao') ? 1 : 0;
+        const bb = b.origem.startsWith('anotacao') ? 1 : 0;
+        if (aa !== bb) return bb - aa;
+        if (a.pri !== b.pri) return b.pri - a.pri;
+        return a.id.localeCompare(b.id, 'pt-BR', { numeric: true });
+    });
+}
+
+function desenharLista(p) {
+    const itens = ordenar(filtrar(p));
+    if (!itens.length) {
+        return el('p', 'vazio', 'Nenhuma pendência nesse filtro.');
+    }
+    const lista = el('div', 'lista');
+    for (const item of itens) lista.append(desenharCard(item));
+    return lista;
+}
+
+function desenharCard(p) {
+    const card = el('article', 'pend s-' + p.status);
+
+    const cab = el('div', 'pend-cab');
+    cab.append(el('span', 'pend-id', p.id));
+    cab.append(el('span', 'selo ' + p.status, ROTULO_STATUS[p.status] || p.status || 'sem status'));
+    cab.append(el('span', 'selo pri', 'Pri ' + p.pri));
+    if (p.origem.startsWith('anotacao')) cab.append(el('span', 'selo anotacao', 'anotação'));
+    if (estaNasAtivas(p)) {
+        const botaoEditar = el('button', 'btn-status sec', 'Editar');
+        botaoEditar.type = 'button';
+        botaoEditar.addEventListener('click', () => editarPendencia(p));
+        cab.append(botaoEditar);
+        const botao = el('button', 'btn-status sec', 'Alterar status');
+        botao.type = 'button';
+        botao.addEventListener('click', () => alternarPainelStatus(card, p));
+        cab.append(botao);
+    } else {
+        cab.append(el('span', 'discreto', 'status fixado pela seção'));
+    }
+    card.append(cab);
+
+    card.append(el('div', 'pend-titulo', p.titulo || '(sem título)'));
+    if (p.motivo) card.append(el('div', 'pend-motivo', p.motivo));
+
+    const meta = el('div', 'pend-meta');
+    if (p.origem) meta.append(el('span', null, 'Origem: ' + p.origem));
+    if (p.dono) meta.append(el('span', null, 'Dono: ' + p.dono));
+    if (p.evidencia) meta.append(el('span', null, 'Evidência: ' + p.evidencia));
+    if (p.atualizado) meta.append(el('span', null, p.atualizado));
+    if (meta.children.length) card.append(meta);
+
+    return card;
+}
+
+function estaNasAtivas(p) {
+    return Boolean(estado.dados && estado.dados.pendencias.ativas.includes(p));
+}
+
+function alternarPainelStatus(card, p) {
+    const aberto = card.querySelector('.status-painel');
+    if (aberto) {
+        aberto.remove();
+        return;
+    }
+    const painel = el('div', 'status-painel');
+    painel.append(el('span', 'discreto', 'Novo status:'));
+    for (const [valor, rotulo] of OPCOES_STATUS) {
+        const opcao = el('button', 'status-opcao' + (valor === p.status ? ' atual' : ''), rotulo);
+        opcao.type = 'button';
+        if (valor === p.status) {
+            opcao.disabled = true;
+        }
+        opcao.addEventListener('click', () => aplicarStatus(p, valor, painel));
+        painel.append(opcao);
+    }
+    card.append(painel);
+}
+
+async function aplicarStatus(p, novoStatus, painel) {
+    if (novoStatus === p.status) {
+        return;
+    }
+    const rotulo = ROTULO_STATUS[novoStatus] || novoStatus;
+    if ((novoStatus === 'concluido' || novoStatus === 'descartado')
+        && !window.confirm('Marcar ' + p.id + ' como ' + rotulo + '?')) {
+        return;
+    }
+
+    const pasta = estado.dados.raiz;
+    painel.querySelectorAll('button').forEach((botao) => {
+        botao.disabled = true;
+    });
+    painel.append(el('span', 'discreto', 'Salvando…'));
+
+    try {
+        const resposta = await window.painel.alterarStatus(
+            pasta,
+            p.id,
+            novoStatus,
+            estado.dados.revisao,
+        );
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao alterar o status.');
+        }
+        estado.aviso = resposta.dados && resposta.dados.aviso ? resposta.dados.aviso : null;
+        await carregar(pasta, true);
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
+}
+
+/* ---------- Nova pendência e edição (aba Pendências) ---------- */
+
+function campoRotulado(id, rotulo, valorInicial, tipo) {
+    const rotuloEl = el('label', null, rotulo);
+    rotuloEl.htmlFor = id;
+    const campo = document.createElement('input');
+    campo.id = id;
+    campo.type = tipo || 'text';
+    campo.value = valorInicial || '';
+    const caixa = el('div', 'campo');
+    caixa.append(rotuloEl, campo);
+    return caixa;
+}
+
+function desenharFormNovaPendencia() {
+    const caixa = el('section', 'secao');
+    caixa.append(el('h2', null, 'Nova pendência'));
+    const form = document.createElement('form');
+    form.id = 'form-nova-pendencia';
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(
+        campoRotulado('campo-nova-titulo', 'Título', ''),
+        campoRotulado('campo-nova-motivo', 'Motivo', ''),
+        campoRotulado('campo-nova-pri', 'Pri (0–5)', '3', 'number'),
+        campoRotulado('campo-nova-origem', 'Origem', ''),
+        campoRotulado('campo-nova-dono', 'Dono', ''),
+    );
+    const botao = el('button', null, 'Criar pendência');
+    botao.type = 'submit';
+    form.append(botao);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const resposta = await window.painel.criarPendencia(pastaAtual(), {
+                titulo: $('#campo-nova-titulo').value,
+                motivo: $('#campo-nova-motivo').value,
+                pri: $('#campo-nova-pri').value,
+                origem: $('#campo-nova-origem').value,
+                dono: $('#campo-nova-dono').value,
+            }, revisaoDe('pendencias'));
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao criar a pendência.');
+            }
+            const id = resposta.dados && resposta.dados.id ? resposta.dados.id : 'nova pendência';
+            await aposGravar('Pendência ' + id + ' criada.');
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    caixa.append(form);
+    return caixa;
+}
+
+async function editarPendencia(p) {
+    const titulo = window.prompt('Título:', p.titulo || '');
+    if (titulo === null) return;
+    const motivo = window.prompt('Motivo:', p.motivo || '');
+    if (motivo === null) return;
+    const pri = window.prompt('Pri (0–5):', String(p.pri));
+    if (pri === null) return;
+    const status = window.prompt('Status (pendente, parcial, analise, concluido, descartado):', p.status);
+    if (status === null) return;
+    const novoStatus = (status || '').trim().toLowerCase();
+    if (novoStatus && novoStatus !== p.status
+        && (novoStatus === 'concluido' || novoStatus === 'descartado')
+        && !window.confirm('Marcar ' + p.id + ' como ' + (ROTULO_STATUS[novoStatus] || novoStatus) + '?')) {
+        return;
+    }
+    const campos = {};
+    if (titulo.trim() !== '') campos.titulo = titulo;
+    if (motivo.trim() !== '') campos.motivo = motivo;
+    if (pri.trim() !== '') campos.pri = pri;
+    if (novoStatus !== '' && novoStatus !== p.status) {
+        campos.status = novoStatus;
+        if (novoStatus === 'concluido' || novoStatus === 'descartado') {
+            campos.confirmacaoHumana = true;
+        }
+    }
+    try {
+        const resposta = await window.painel.editarPendencia(
+            pastaAtual(), p.id, campos, revisaoDe('pendencias'),
+        );
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao editar a pendência.');
+        }
+        await aposGravar('Pendência ' + p.id + ' atualizada.');
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
+}
+
+/* ---------- Aba Estado e Log ---------- */
+
+function desenharEstadoLog() {
+    const partes = [];
+    if (estado.aviso) {
+        partes.push(el('div', 'alerta', estado.aviso));
+    }
+    const aviso = avisoCompleto();
+    if (aviso) {
+        partes.push(aviso);
+    }
+    partes.push(desenharEstado(estado.dados.estado));
+
+    const anotacoes = (estado.dados.estado && estado.dados.estado.anotacoes) || [];
+    const caixaAnot = el('section', 'secao');
+    caixaAnot.append(el('h2', null, 'Anotações manuais'));
+    if (anotacoes.length) {
+        caixaAnot.append(desenharAnotacoes(anotacoes));
+    } else {
+        caixaAnot.append(el('p', 'discreto', 'Nenhuma anotação manual em estado-atual.md.'));
+    }
+    const temSemId = anotacoes.some((a) => !a.id);
+    const botaoCapturar = el('button', null, 'Capturar anotações sem ID');
+    botaoCapturar.type = 'button';
+    botaoCapturar.disabled = !temSemId;
+    botaoCapturar.addEventListener('click', capturarAnotacoes);
+    caixaAnot.append(botaoCapturar);
+    if (!temSemId) {
+        caixaAnot.append(el('span', 'discreto', ' Todas as anotações já têm ID.'));
+    }
+    partes.push(caixaAnot);
+
+    const caixaFormAnot = el('section', 'secao');
+    caixaFormAnot.append(el('h2', null, 'Adicionar anotação'));
+    const formAnot = document.createElement('form');
+    formAnot.id = 'form-adicionar-anotacao';
+    formAnot.className = 'formulario';
+    formAnot.autocomplete = 'off';
+    formAnot.append(campoRotulado('campo-anotacao-texto', 'Anotação', ''));
+    const botaoAnot = el('button', null, 'Adicionar anotação');
+    botaoAnot.type = 'submit';
+    formAnot.append(botaoAnot);
+    formAnot.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const resposta = await window.painel.adicionarAnotacao(
+                pastaAtual(), $('#campo-anotacao-texto').value, revisaoDe('estado'),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao adicionar a anotação.');
+            }
+            await aposGravar('Anotação adicionada.');
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    caixaFormAnot.append(formAnot);
+    partes.push(caixaFormAnot);
+
+    const log = estado.dados.log || { entradas: [], total: 0 };
+    const caixaLog = el('section', 'secao');
+    caixaLog.append(el('h2', null, 'Log (' + (log.total || 0) + ' entradas)'));
+    if (log.entradas && log.entradas.length) {
+        const lista = el('ul', 'log-lista');
+        for (const entrada of log.entradas) {
+            const li = el('li');
+            if (entrada.data) {
+                li.append(el('strong', null, entrada.data + ' '));
+            }
+            li.append(document.createTextNode(entrada.texto || entrada.raw || ''));
+            lista.append(li);
+        }
+        caixaLog.append(lista);
+    } else {
+        caixaLog.append(el('p', 'discreto', 'Nenhuma entrada no log.'));
+    }
+    partes.push(caixaLog);
+
+    const caixaFormLog = el('section', 'secao');
+    caixaFormLog.append(el('h2', null, 'Adicionar entrada no log'));
+    const formLog = document.createElement('form');
+    formLog.id = 'form-adicionar-log';
+    formLog.className = 'formulario';
+    formLog.autocomplete = 'off';
+    formLog.append(campoRotulado('campo-log-texto', 'Entrada', ''));
+    const botaoLog = el('button', null, 'Adicionar entrada no log');
+    botaoLog.type = 'submit';
+    formLog.append(botaoLog);
+    formLog.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const resposta = await window.painel.adicionarLog(
+                pastaAtual(), $('#campo-log-texto').value, revisaoDe('log'),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao adicionar a entrada no log.');
+            }
+            const total = resposta.dados && resposta.dados.total !== undefined
+                ? ' Total: ' + resposta.dados.total + '.'
+                : '';
+            const rot = resposta.dados && resposta.dados.rotacionado
+                ? ' Entradas antigas foram arquivadas.'
+                : '';
+            await aposGravar('Entrada adicionada ao log.' + total + rot);
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    caixaFormLog.append(formLog);
+    partes.push(caixaFormLog);
+
+    return partes;
+}
+
+async function capturarAnotacoes() {
+    try {
+        const resposta = await window.painel.capturarAnotacoes(pastaAtual(), revisaoDe('estado'));
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao capturar as anotações.');
+        }
+        const dados = resposta.dados || {};
+        const criadas = (dados.criadas || []).join(', ') || 'nenhuma';
+        const analise = (dados.paraAnalise || []).join(', ') || 'nenhuma';
+        await aposGravar('Anotações capturadas. Criadas: ' + criadas + '. Para análise: ' + analise + '.');
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
+}
+
+/* ---------- Aba Decisões ---------- */
+
+function desenharDecisoes() {
+    const partes = [];
+    if (estado.aviso) {
+        partes.push(el('div', 'alerta', estado.aviso));
+    }
+    const aviso = avisoCompleto();
+    if (aviso) {
+        partes.push(aviso);
+    }
+    const decisoes = estado.dados.decisoes || [];
+    const aprovadas = decisoes.filter((d) => !d.proposta);
+    const propostas = decisoes.filter((d) => d.proposta);
+
+    const caixaAprovadas = el('section', 'secao');
+    caixaAprovadas.append(el('h2', null, 'Decisões'));
+    caixaAprovadas.append(desenharListaDecisoes(aprovadas, 'Nenhuma decisão registrada.'));
+    partes.push(caixaAprovadas);
+
+    const caixaPropostas = el('section', 'secao');
+    caixaPropostas.append(el('h2', null, 'Propostas não aprovadas'));
+    caixaPropostas.append(desenharListaDecisoes(propostas, 'Nenhuma proposta.'));
+    partes.push(caixaPropostas);
+
+    const caixaForm = el('section', 'secao');
+    caixaForm.append(el('h2', null, 'Adicionar decisão'));
+    const form = document.createElement('form');
+    form.id = 'form-adicionar-decisao';
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(
+        campoRotulado('campo-decisao-texto', 'Decisão', ''),
+        campoRotulado('campo-decisao-secao', 'Seção', ''),
+    );
+    const caixaCheck = el('div', 'campo');
+    const check = document.createElement('input');
+    check.id = 'campo-decisao-proposta';
+    check.type = 'checkbox';
+    const rotuloCheck = el('label', null, 'É uma proposta (vai para "Propostas não aprovadas")');
+    rotuloCheck.htmlFor = 'campo-decisao-proposta';
+    caixaCheck.append(check, rotuloCheck);
+    form.append(caixaCheck);
+    const botao = el('button', null, 'Adicionar decisão');
+    botao.type = 'submit';
+    form.append(botao);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const resposta = await window.painel.adicionarDecisao(
+                pastaAtual(),
+                $('#campo-decisao-texto').value,
+                $('#campo-decisao-secao').value,
+                $('#campo-decisao-proposta').checked,
+                revisaoDe('pendencias'),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao adicionar a decisão.');
+            }
+            await aposGravar('Decisão adicionada.');
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    caixaForm.append(form);
+    partes.push(caixaForm);
+    return partes;
+}
+
+function desenharListaDecisoes(lista, vazio) {
+    if (!lista.length) {
+        return el('p', 'discreto', vazio);
+    }
+    const ul = el('ul', 'lista-simples');
+    for (const d of lista) {
+        const li = el('li');
+        if (d.id) {
+            li.append(el('strong', null, d.id + ' '));
+        }
+        li.append(document.createTextNode(d.texto || ''));
+        const meta = [];
+        if (d.secao) meta.push(d.secao);
+        if (d.altera) meta.push('altera: ' + d.altera);
+        if (meta.length) {
+            li.append(el('span', 'discreto', ' (' + meta.join(' · ') + ')'));
+        }
+        ul.append(li);
+    }
+    return ul;
+}
+
+/* ---------- Aba Armadilhas ---------- */
+
+function desenharArmadilhas() {
+    const partes = [];
+    if (estado.aviso) {
+        partes.push(el('div', 'alerta', estado.aviso));
+    }
+    const aviso = avisoCompleto();
+    if (aviso) {
+        partes.push(aviso);
+    }
+    const armadilhas = estado.dados.armadilhas || [];
+    const porSecao = new Map();
+    for (const a of armadilhas) {
+        const secao = a.secao || 'Sem seção';
+        if (!porSecao.has(secao)) {
+            porSecao.set(secao, []);
+        }
+        porSecao.get(secao).push(a);
+    }
+    if (!armadilhas.length) {
+        partes.push(el('p', 'discreto', 'Nenhuma armadilha registrada.'));
+    }
+    for (const [secao, itens] of porSecao) {
+        const caixa = el('section', 'secao');
+        caixa.append(el('h2', null, secao));
+        const ul = el('ul', 'lista-simples');
+        for (const a of itens) {
+            ul.append(el('li', null, a.texto || ''));
+        }
+        caixa.append(ul);
+        partes.push(caixa);
+    }
+
+    const caixaForm = el('section', 'secao');
+    caixaForm.append(el('h2', null, 'Adicionar armadilha'));
+    const form = document.createElement('form');
+    form.id = 'form-adicionar-armadilha';
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(
+        campoRotulado('campo-armadilha-texto', 'Armadilha', ''),
+        campoRotulado('campo-armadilha-secao', 'Seção', ''),
+    );
+    const botao = el('button', null, 'Adicionar armadilha');
+    botao.type = 'submit';
+    form.append(botao);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const resposta = await window.painel.adicionarArmadilha(
+                pastaAtual(),
+                $('#campo-armadilha-texto').value,
+                $('#campo-armadilha-secao').value,
+                revisaoDe('pendencias'),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao adicionar a armadilha.');
+            }
+            await aposGravar('Armadilha adicionada.');
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    caixaForm.append(form);
+    partes.push(caixaForm);
+    return partes;
+}
+
+/* ---------- Aba Telas ---------- */
+
+function desenharTelas() {
+    const partes = [];
+    if (estado.aviso) {
+        partes.push(el('div', 'alerta', estado.aviso));
+    }
+    const aviso = avisoCompleto();
+    if (aviso) {
+        partes.push(aviso);
+    }
+    const telas = estado.dados.telas || [];
+    if (!telas.length) {
+        partes.push(el('p', 'discreto', 'Nenhuma tela em contexto/telas/.'));
+        return partes;
+    }
+    const lista = el('div', 'lista');
+    for (const tela of telas) {
+        const card = el('article', 'pend');
+        const y = tela.yaml || {};
+        card.append(el('div', 'pend-titulo', tela.nome || tela.arquivo || '(sem nome)'));
+        const meta = el('div', 'pend-meta');
+        if (y.rota) meta.append(el('span', null, 'Rota: ' + y.rota));
+        if (y.status) meta.append(el('span', 'selo', y.status));
+        if (y.doc_revisada_em) meta.append(el('span', null, 'Doc revisada em: ' + y.doc_revisada_em));
+        if (tela.arquivo) meta.append(el('span', null, tela.arquivo));
+        if (meta.children.length) card.append(meta);
+        if (tela.corpo) {
+            card.append(el('div', 'pend-motivo', String(tela.corpo).slice(0, 400)));
+        }
+        const botao = el('button', 'btn-status sec', 'Trocar status');
+        botao.type = 'button';
+        botao.addEventListener('click', () => trocarStatusTela(tela));
+        card.append(botao);
+        lista.append(card);
+    }
+    partes.push(lista);
+    return partes;
+}
+
+async function trocarStatusTela(tela) {
+    const atual = (tela.yaml && tela.yaml.status) || '';
+    const novo = window.prompt('Novo status para a tela ' + (tela.nome || tela.arquivo) + ':', atual);
+    if (novo === null || novo.trim() === '' || novo.trim() === atual) {
+        return;
+    }
+    try {
+        const resposta = await window.painel.editarStatusTela(
+            pastaAtual(), tela.arquivo, novo.trim(), null,
+        );
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao trocar o status da tela.');
+        }
+        await aposGravar('Status da tela ' + (tela.nome || tela.arquivo) + ' alterado para ' + novo.trim() + '.');
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
+}
+
+/* ---------- Aba Padrões e Mapa ---------- */
+
+function desenharPadroesMapa() {
+    const partes = [];
+    if (estado.aviso) {
+        partes.push(el('div', 'alerta', estado.aviso));
+    }
+    const aviso = avisoCompleto();
+    if (aviso) {
+        partes.push(aviso);
+    }
+    const padroes = estado.dados.padroes || { texto: '', secoes: [] };
+    const caixaPadroes = el('section', 'secao');
+    caixaPadroes.append(el('h2', null, 'Padrões do projeto'));
+    if (padroes.secoes && padroes.secoes.length) {
+        for (const secao of padroes.secoes) {
+            caixaPadroes.append(el('h3', null, secao.titulo || ''));
+            for (const linha of secao.linhas || []) {
+                caixaPadroes.append(el('p', 'linha-padrao', linha));
+            }
+        }
+    } else if (padroes.texto) {
+        caixaPadroes.append(el('pre', 'texto-md', padroes.texto));
+    } else {
+        caixaPadroes.append(el('p', 'discreto', 'padroes-projeto.md não encontrado ou vazio.'));
+    }
+    partes.push(caixaPadroes);
+
+    const mapa = estado.dados.mapa || { texto: '', dono: [] };
+    const caixaMapa = el('section', 'secao');
+    caixaMapa.append(el('h2', null, 'Mapa de donos'));
+    if (mapa.dono && mapa.dono.length) {
+        const tabela = document.createElement('table');
+        tabela.className = 'tabela';
+        const cab = document.createElement('tr');
+        cab.append(el('th', null, 'Fato'), el('th', null, 'Dono'));
+        tabela.append(cab);
+        for (const linha of mapa.dono) {
+            const tr = document.createElement('tr');
+            tr.append(el('td', null, linha.fato || ''), el('td', null, linha.dono || ''));
+            tabela.append(tr);
+        }
+        caixaMapa.append(tabela);
+    } else {
+        caixaMapa.append(el('p', 'discreto', 'Nenhum dono registrado no mapa.'));
+    }
+    partes.push(caixaMapa);
+    return partes;
+}
+
+/* ---------- Aba Projetos ---------- */
+
+async function carregarProjetos() {
+    try {
+        const resposta = await window.painel.projetos();
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao listar os projetos.');
+        }
+        estado.projetos = resposta.dados;
+    } catch (erro) {
+        estado.projetos = { projetos: [], erro: erro.message };
+    }
+    if (estado.aba === 'projetos') {
+        desenhar();
+    }
+}
+
+function desenharProjetos() {
+    const partes = [];
+    if (estado.aviso) {
+        partes.push(el('div', 'alerta', estado.aviso));
+    }
+    const caixa = el('section', 'secao');
+    caixa.append(el('h2', null, 'Projetos salvos'));
+    const lista = estado.projetos && estado.projetos.projetos ? estado.projetos.projetos : [];
+    if (estado.projetos && estado.projetos.erro) {
+        caixa.append(el('div', 'alerta', estado.projetos.erro));
+    } else if (!estado.projetos) {
+        caixa.append(el('p', 'discreto', 'Carregando…'));
+    } else if (!lista.length) {
+        caixa.append(el('p', 'discreto', 'Nenhum projeto salvo. Abra um projeto e use "Salvar projeto atual".'));
+    } else {
+        const ul = el('ul', 'lista-simples');
+        for (const projeto of lista) {
+            const li = el('li');
+            li.append(el('strong', null, projeto.nome || '(sem nome)'));
+            li.append(document.createTextNode(' — ' + (projeto.caminho || '')));
+            if (projeto.ultimoAcesso) {
+                li.append(el('span', 'discreto', ' (último acesso: ' + projeto.ultimoAcesso + ')'));
+            }
+            const botoes = el('span', 'acoes-linha');
+            const botaoAbrir = el('button', 'btn-status sec', 'Abrir');
+            botaoAbrir.type = 'button';
+            botaoAbrir.addEventListener('click', async () => {
+                $('#campo-pasta').value = projeto.caminho;
+                estado.aba = 'pendencias';
+                await carregar(projeto.caminho);
+            });
+            const botaoRemover = el('button', 'btn-status sec', 'Remover');
+            botaoRemover.type = 'button';
+            botaoRemover.addEventListener('click', () => removerProjeto(projeto));
+            botoes.append(botaoAbrir, botaoRemover);
+            li.append(botoes);
+            ul.append(li);
+        }
+        caixa.append(ul);
+    }
+    partes.push(caixa);
+
+    const caixaSalvar = el('section', 'secao');
+    caixaSalvar.append(el('h2', null, 'Salvar projeto atual'));
+    const botaoSalvar = el('button', null, 'Salvar projeto atual');
+    botaoSalvar.type = 'button';
+    botaoSalvar.disabled = !estado.dados;
+    botaoSalvar.addEventListener('click', salvarProjetoAtual);
+    caixaSalvar.append(botaoSalvar);
+    if (!estado.dados) {
+        caixaSalvar.append(el('span', 'discreto', ' Carregue um projeto primeiro.'));
+    }
+    partes.push(caixaSalvar);
+    return partes;
+}
+
+async function salvarProjetoAtual() {
+    if (!estado.dados) {
+        return;
+    }
+    const padrao = estado.dados.raiz.split(/[\\/]/).filter(Boolean).pop() || '';
+    const nome = window.prompt('Nome do projeto:', padrao);
+    if (nome === null || nome.trim() === '') {
+        return;
+    }
+    try {
+        const resposta = await window.painel.salvarProjeto(nome.trim(), estado.dados.raiz);
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao salvar o projeto.');
+        }
+        estado.projetos = resposta.dados;
+        estado.aviso = 'Projeto "' + nome.trim() + '" salvo.';
+        desenhar();
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
+}
+
+async function removerProjeto(projeto) {
+    if (!window.confirm('Remover o projeto "' + (projeto.nome || projeto.caminho) + '" da lista? Os arquivos não são apagados.')) {
+        return;
+    }
+    try {
+        const resposta = await window.painel.removerProjeto(projeto.caminho);
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao remover o projeto.');
+        }
+        estado.projetos = resposta.dados;
+        estado.aviso = 'Projeto removido da lista.';
+        desenhar();
+    } catch (erro) {
+        estado.aviso = erro.message;
+        desenhar();
+    }
+}
+
+/* ---------- Aba Instalar ---------- */
+
+function desenharInstalar() {
+    const partes = [];
+    if (estado.aviso) {
+        partes.push(el('div', 'alerta', estado.aviso));
+    }
+    if (estado.resultadoInstalar) {
+        partes.push(el('div', estado.resultadoInstalar.ok ? 'secao' : 'alerta',
+            estado.resultadoInstalar.texto));
+    }
+    const caixa = el('section', 'secao');
+    caixa.append(el('h2', null, 'Instalar em uma pasta'));
+    caixa.append(el('p', 'discreto',
+        'Escolha a pasta destino (a raiz do projeto). O contexto limpo vai para '
+        + '<destino>/contexto/ e o guia para <destino>/Instalacaoambiente.md. '
+        + 'Nada é sobrescrito: se já existir, a instalação é recusada.'));
+    const form = document.createElement('form');
+    form.id = 'form-instalar';
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-destino-instalar', 'Pasta destino', estado.destinoInstalar));
+    const botaoProcurar = el('button', 'sec', 'Procurar…');
+    botaoProcurar.type = 'button';
+    botaoProcurar.addEventListener('click', async () => {
+        try {
+            const escolhida = await window.painel.escolherPasta($('#campo-destino-instalar').value.trim());
+            if (!escolhida) return;
+            estado.destinoInstalar = escolhida;
+            $('#campo-destino-instalar').value = escolhida;
+        } catch (erro) {
+            estado.aviso = erro.message;
+            desenhar();
+        }
+    });
+    const botaoContexto = el('button', null, 'Instalar contexto limpo (vh-2)');
+    botaoContexto.type = 'button';
+    botaoContexto.addEventListener('click', () => instalar('contexto'));
+    const botaoGuia = el('button', null, 'Instalar guia de projeto vazio');
+    botaoGuia.type = 'button';
+    botaoGuia.addEventListener('click', () => instalar('guia'));
+    form.append(botaoProcurar, botaoContexto, botaoGuia);
+    form.addEventListener('submit', (e) => e.preventDefault());
+    caixa.append(form);
+    partes.push(caixa);
+    return partes;
+}
+
+async function instalar(tipo) {
+    const destino = ($('#campo-destino-instalar') ? $('#campo-destino-instalar').value : estado.destinoInstalar).trim();
+    if (!destino) {
+        estado.resultadoInstalar = { ok: false, texto: 'Escolha a pasta destino antes de instalar.' };
+        desenhar();
+        return;
+    }
+    estado.destinoInstalar = destino;
+    try {
+        const resposta = tipo === 'contexto'
+            ? await window.painel.instalarContexto(destino)
+            : await window.painel.instalarGuia(destino);
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha na instalação.');
+        }
+        const dados = resposta.dados || {};
+        const onde = dados.contexto || dados.caminho || dados || destino;
+        estado.resultadoInstalar = {
+            ok: true,
+            texto: (tipo === 'contexto' ? 'Contexto limpo (vh-2) instalado em: ' : 'Guia instalado em: ') + onde,
+        };
+    } catch (erro) {
+        estado.resultadoInstalar = { ok: false, texto: erro.message };
+    }
+    desenhar();
+}
+
+/* ---------- Escolher e abrir pasta ---------- */
+
+async function abrirDialogo() {
+    try {
+        const escolhida = await window.painel.escolherPasta($('#campo-pasta').value.trim());
+        if (!escolhida) return;
+        $('#campo-pasta').value = escolhida;
+        await carregar();
+    } catch (erro) {
+        $('#conteudo').replaceChildren(el('div', 'erro', erro.message));
+    }
+}
+
+async function abrirPastaAtual() {
+    if (!estado.dados) return;
+    const resposta = await window.painel.abrirPasta(estado.dados.raiz);
+    if (!resposta.ok) {
+        $('#lido-em').textContent = resposta.erro;
+    }
+}
+
+/* ---------- Atualização automática ---------- */
+
+function configurarAuto(ligado) {
+    clearInterval(estado.timer);
+    estado.timer = ligado ? setInterval(() => carregar(), 10000) : null;
+}
+
+async function mostrarVersao() {
+    const alvo = $('#versao');
+    try {
+        const versao = await window.painel.versao();
+        alvo.textContent = 'Gerenciador de Contexto · v' + versao;
+        alvo.title = 'Gerenciador de Contexto v' + versao;
+    } catch (erro) {
+        alvo.textContent = 'versão indisponível';
+        alvo.title = erro.message;
+    }
+}
+
+/* ---------- Início ---------- */
+
+document.addEventListener('DOMContentLoaded', () => {
+    desenharAbas();
+    $('#form-pasta').addEventListener('submit', (e) => {
+        e.preventDefault();
+        carregar();
+    });
+    $('#btn-procurar').addEventListener('click', abrirDialogo);
+    $('#btn-atualizar').addEventListener('click', () => carregar());
+    $('#btn-abrir-pasta').addEventListener('click', abrirPastaAtual);
+    $('#auto').addEventListener('change', (e) => configurarAuto(e.target.checked));
+
+    mostrarVersao();
+
+    const salva = localStorage.getItem(CHAVE_PASTA) || localStorage.getItem(CHAVE_PASTA_ANTIGA);
+    if (salva) {
+        $('#campo-pasta').value = salva;
+        localStorage.setItem(CHAVE_PASTA, salva);
+        localStorage.removeItem(CHAVE_PASTA_ANTIGA);
+        carregar();
+    }
+});

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Gerenciador de Contexto</title>
+    <link rel="icon" href="../favicon.ico" sizes="any">
+    <link rel="stylesheet" href="painel.css">
+</head>
+<body>
+<header class="topo">
+    <h1>Gerenciador de Contexto</h1>
+    <form id="form-pasta" class="pasta" autocomplete="off">
+        <input id="campo-pasta" type="text" spellcheck="false"
+               placeholder="Pasta do projeto ou do contexto (ex.: C:\projetos\meu-projeto)">
+        <button type="button" id="btn-procurar" class="sec">Procurar…</button>
+        <button type="submit">Carregar</button>
+    </form>
+    <div class="barra-auto">
+        <label><input type="checkbox" id="auto"> Atualizar sozinho (10 s)</label>
+        <button type="button" id="btn-atualizar" class="sec">Atualizar agora</button>
+        <button type="button" id="btn-abrir-pasta" class="sec" disabled>Abrir pasta</button>
+        <span id="lido-em" class="discreto"></span>
+    </div>
+</header>
+
+<nav id="abas" class="abas" aria-label="Seções do gerenciador"></nav>
+
+<main id="conteudo">
+    <p class="vazio">Informe a pasta e clique em <strong>Carregar</strong>. O Gerenciador lê
+        <code>pendencias.md</code> e <code>estado-atual.md</code>; as gravações acontecem
+        só quando você usa os formulários e botões das abas.</p>
+</main>
+
+<footer id="versao" class="versao" aria-live="polite"></footer>
+
+<script src="painel.js"></script>
+</body>
+</html>

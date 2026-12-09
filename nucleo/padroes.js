@@ -43,6 +43,16 @@ const REGEX_REFERENCIA_PADROES = /padroes-projeto\.md\s*§\s*\d+/gi;
 /** Nome do padrão base (semente versionada em `biblioteca-padroes/`). */
 const PADRAO_BASE = 'Laravel sem Vite - Tailwind';
 
+/**
+ * Normaliza quebras de linha para LF (`\n`): um checkout no Windows pode
+ * trazer os arquivos versionados com CRLF (`\r\n`), e tanto a semeadura
+ * quanto qualquer comparação de conteúdo precisam ser determinísticas em
+ * qualquer plataforma.
+ */
+function normalizarQuebrasDeLinha(texto) {
+    return String(texto ?? '').replace(/\r\n|\r/g, '\n');
+}
+
 /** Caminho do arquivo versionado que semeia o padrão base da biblioteca. */
 function caminhoSementeBase() {
     return path.join(__dirname, '..', 'biblioteca-padroes', PADRAO_BASE + '.md');
@@ -159,7 +169,7 @@ function lerTextoPadrao(caminho) {
 
 /** Garante a tag `<!-- padrão: <nome> -->` como primeira linha do texto. */
 function comTag(texto, nome) {
-    const linhas = String(texto).split(/\r\n|\n|\r/);
+    const linhas = normalizarQuebrasDeLinha(texto).split('\n');
     const tag = '<!-- padrão: ' + nome + ' -->';
     if (linhas.length > 0 && leitor.lerTagPadrao(linhas[0]) !== null) {
         linhas[0] = tag;
@@ -488,6 +498,7 @@ module.exports = {
     caminhoSementeBase,
     semearPadraoBase,
     comTag,
+    normalizarQuebrasDeLinha,
     validarNomePadrao,
     listarPadroes,
     lerPadrao,

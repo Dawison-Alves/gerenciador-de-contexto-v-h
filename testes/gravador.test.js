@@ -51,7 +51,7 @@ test('altera somente a célula Status e preserva o pipe escapado', () => {
     }
 });
 
-test('concluir reduz Ativas e reabrir volta a contagem', () => {
+test('concluir move para Concluídas e reabrir volta para Ativas com o mesmo ID', () => {
     const { pasta, arquivo } = copiarFixture();
     try {
         const concluido = gravador.alterarStatus(
@@ -62,13 +62,15 @@ test('concluir reduz Ativas e reabrir volta a contagem', () => {
         );
         assert.equal(concluido.alterado, true);
         assert.equal(concluido.ativas, 2);
+        assert.equal(concluido.movidoPara, 'Concluídas');
 
         const depois = leitor.lerPendencias(arquivo);
         assert.equal(depois.ativasCalculadas, 2);
         assert.equal(depois.ativasDeclaradas, 2);
         assert.equal(depois.contagem.pendente, 0);
-        assert.equal(depois.ativas.find((item) => item.id === 'P-001').status, 'concluido');
-        assert.equal(depois.concluidas.length, 1); // a linha original da seção Concluídas
+        assert.equal(depois.ativas.find((item) => item.id === 'P-001'), undefined);
+        assert.equal(depois.concluidas.length, 2); // a original + a movida
+        assert.equal(depois.concluidas.find((item) => item.id === 'P-001').titulo, 'Corrigir login');
 
         const reaberto = gravador.alterarStatus(
             arquivo,
@@ -77,10 +79,35 @@ test('concluir reduz Ativas e reabrir volta a contagem', () => {
             concluido.revisao,
         );
         assert.equal(reaberto.ativas, 3);
+        assert.equal(reaberto.movidoPara, 'Ativas');
 
         const final = leitor.lerPendencias(arquivo);
         assert.equal(final.ativasDeclaradas, 3);
         assert.equal(final.ativas.find((item) => item.id === 'P-001').status, 'pendente');
+        assert.equal(final.concluidas.length, 1);
+    } finally {
+        limpar(pasta);
+    }
+});
+
+test('descartar move para Descartadas', () => {
+    const { pasta, arquivo } = copiarFixture();
+    try {
+        const resultado = gravador.alterarStatus(
+            arquivo,
+            'P-002',
+            'descartado',
+            gravador.revisao(arquivo),
+        );
+        assert.equal(resultado.alterado, true);
+        assert.equal(resultado.movidoPara, 'Descartadas');
+        assert.equal(resultado.ativas, 2);
+
+        const depois = leitor.lerPendencias(arquivo);
+        assert.equal(depois.ativas.find((item) => item.id === 'P-002'), undefined);
+        assert.equal(depois.descartadas.length, 2);
+        assert.equal(depois.descartadas.find((item) => item.id === 'P-002').titulo, 'Ajustar layout | tabela');
+        assert.equal(depois.ativasDeclaradas, 2);
     } finally {
         limpar(pasta);
     }
@@ -104,13 +131,23 @@ test('recusa gravar quando o arquivo mudou fora do app', () => {
     }
 });
 
-test('não altera itens das seções Concluídas e Descartadas', () => {
+test('reabrir move de Concluídas/Descartadas para Ativas com o mesmo ID', () => {
     const { pasta, arquivo } = copiarFixture();
     try {
-        assert.throws(
-            () => gravador.alterarStatus(arquivo, 'P-005', 'pendente', gravador.revisao(arquivo)),
-            /status fixado pela seção/,
+        const reaberto = gravador.alterarStatus(
+            arquivo,
+            'P-005',
+            'pendente',
+            gravador.revisao(arquivo),
         );
+        assert.equal(reaberto.alterado, true);
+        assert.equal(reaberto.movidoPara, 'Ativas');
+        assert.equal(reaberto.ativas, 4);
+
+        const depois = leitor.lerPendencias(arquivo);
+        assert.equal(depois.ativas.find((item) => item.id === 'P-005').status, 'pendente');
+        assert.equal(depois.descartadas.length, 0);
+        assert.equal(depois.ativasDeclaradas, 4);
     } finally {
         limpar(pasta);
     }

@@ -32,12 +32,23 @@ function carregarPainel() {
         fonte
         + '\n;globalThis.__ABAS = ABAS;'
         + '\n;globalThis.__desenharMapa = typeof desenharMapa;'
-        + '\n;globalThis.__desenharPadroesMapa = typeof desenharPadroesMapa;',
+        + '\n;globalThis.__desenharPadroesMapa = typeof desenharPadroesMapa;'
+        + '\n;globalThis.__rotuloSecao = typeof rotuloSecao;'
+        + '\n;globalThis.__editarSecaoPadraoInline = typeof editarSecaoPadraoInline;'
+        + '\n;globalThis.__editarItemPadraoInline = typeof editarItemPadraoInline;',
         caixa,
     );
     // Os valores vêm de outro reino (vm): normaliza via JSON para o
     // deepStrictEqual não reclamar de protótipo diferente.
-    return { fonte, abas: JSON.parse(JSON.stringify(caixa.__ABAS)), desenharMapa: caixa.__desenharMapa, desenharPadroesMapa: caixa.__desenharPadroesMapa };
+    return {
+        fonte,
+        abas: JSON.parse(JSON.stringify(caixa.__ABAS)),
+        desenharMapa: caixa.__desenharMapa,
+        desenharPadroesMapa: caixa.__desenharPadroesMapa,
+        rotuloSecao: caixa.__rotuloSecao,
+        editarSecaoPadraoInline: caixa.__editarSecaoPadraoInline,
+        editarItemPadraoInline: caixa.__editarItemPadraoInline,
+    };
 }
 
 test('abas: Mapa logo antes de Sobre, sem "Padrões e Mapa"', () => {
@@ -53,4 +64,20 @@ test('abas: Mapa logo antes de Sobre, sem "Padrões e Mapa"', () => {
     assert.equal(desenharPadroesMapa, 'undefined');
     assert.equal(fonte.includes('Padrões e Mapa'), false);
     assert.equal(fonte.includes('desenharPadroesMapa'), false);
+});
+
+test('seções: rótulo "Seção N — título" e edição da seção inteira na aba Padrões', () => {
+    const { fonte, rotuloSecao, editarSecaoPadraoInline, editarItemPadraoInline } = carregarPainel();
+    assert.equal(rotuloSecao, 'function');
+    assert.equal(editarSecaoPadraoInline, 'function');
+    assert.equal(editarItemPadraoInline, 'function');
+    // O rótulo usa "Seção" (nunca "sessão") para os blocos `##`.
+    assert.equal(fonte.includes('Seção '), true);
+    assert.equal(fonte.includes('Editar seção'), true);
+    // A lista de itens da seção usa o texto da entrada agrupada.
+    assert.equal(fonte.includes('entrada.texto'), true);
+    // A edição de item usa área de texto (a entrada pode ter várias linhas).
+    assert.equal(fonte.includes('campoTextareaRotulado'), true);
+    // A edição da seção chama o IPC novo.
+    assert.equal(fonte.includes('editarSecaoPadrao'), true);
 });

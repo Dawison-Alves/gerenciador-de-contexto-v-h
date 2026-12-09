@@ -1,5 +1,48 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.4.4 — 2026-12-09
+
+- **Edição das seções `##` do contexto (reportado pelo Dawison ao testar a
+  versão instalada: "não é possível editar as sessões"):** "sessões" eram as
+  seções `## 0`, `## 1`, etc. — não o bloco dia/jornada. Novo
+  `gravador.editarSecao` (reescreve a seção inteira de `decisoes.md` ou
+  `armadilhas.md`, com renome de título; gravação atômica com detecção de
+  alteração externa) e `padroes.editarSecaoPadrao` (o mesmo, na biblioteca),
+  com novos IPC `painel:editarSecao` e `painel:editarSecaoPadrao`. Na aba
+  Padrões, cada seção tem o rótulo **"Seção N — título"** e um botão
+  **"Editar seção"** com formulário embutido (título + uma área de texto por
+  item). Os blocos `##` passam a se chamar **"Seções"** na interface (nunca
+  "sessões"); "sessão" fica reservado para a sessão de trabalho.
+- **Cada linha virou um item (reportado junto):** novo
+  `leitor.agruparEntradas` — um bullet com suas linhas de continuação é
+  **uma** entrada, até o próximo bullet (linha em branco encerra a entrada).
+  `lerDecisoes`, `lerArmadilhas`, `lerPadroes` e `lerEstado` (anotações)
+  passam a devolver entradas agrupadas; `editarItemPadrao` e
+  `excluirItemPadrao` operam na entrada inteira, sem deixar continuações
+  órfãs; a edição de item usa área de texto multi-linha. Corrigidos também
+  os regex de `D#` e de proposta em `lerDecisoes`, que não atravessavam a
+  quebra de linha. O formato vh-2 dos `.md` não muda.
+- **Concluir/descartar pendência não tirava o item da lista (reportado pelo
+  Dawison: "excluir um item da lista não está funcionando"):** o
+  `gravador.alterarStatus` (botões rápidos "Alterar status") só trocava a
+  célula Status na tabela de Ativas; o leitor classifica por seção, então a
+  linha ficava em Ativas e nunca entrava em Concluídas/Descartadas. Agora
+  concluir/descartar **move a linha** para a seção final (mesmo
+  comportamento que o formulário "Editar" já tinha) e reabrir move de volta
+  para Ativas com o mesmo ID. Sem a seção de destino no arquivo, troca só a
+  célula (arquivo mínimo). Dois testes antigos que afirmavam o comportamento
+  bugado foram atualizados. O botão "Editar" em si foi investigado e
+  funciona: todos os botões de edição/exclusão foram verificados no Chromium
+  com `window.painel` simulado (18 verificações) e no núcleo (reprodução
+  23/23).
+- **Edição do dia/jornada (item secundário):** novos
+  `gravador.abrirDia`, `encerrarDia` e `editarSessao` (campos do bloco YAML
+  de `estado-atual.md`, com as regras de confirmação humana do protocolo),
+  com novos IPC `painel:abrirDia`, `painel:encerrarDia` e
+  `painel:editarSessao`. Sem fiação de UI nesta versão — fica para o estudo
+  futuro de UI, junto com a edição de seção de decisões/armadilhas na tela.
+  Por decisão do Dawison, a UI não foi redesenhada neste patch.
+
 ## 1.4.3 — 2026-12-09
 
 - Correção de quebra de linha nos testes (a Release `v1.4.2` foi criada, mas

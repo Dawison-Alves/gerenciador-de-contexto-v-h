@@ -105,7 +105,7 @@ Ao concluir uma etapa:
 5. Quando autorizado, o commit e a tag usam a versão documentada
    (ex.: `v1.0`). O `git push` sobe branch e tags.
 
-A versão atual do app é **1.4.3**. A versão 0.1 era o painel web em PHP,
+A versão atual do app é **1.4.4**. A versão 0.1 era o painel web em PHP,
 removido na 1.1.0 por ordem do Dawison; as versões 0.12/0.13 foram o desktop
 antes da v-h.
 
@@ -134,14 +134,14 @@ Regras:
 ## 5. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.4.3 (desktop/Electron, v-h)
+raiz/                        versão 1.4.4 (desktop/Electron, v-h)
 ├── AGENTS.md                instruções (este arquivo)
 ├── CONTRATO-VH.md           contrato de interfaces da v-h
 ├── documentacao.md          documentação vigente + histórico
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado, exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.4.3, scripts e build
+├── package.json             versão 1.4.4, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release
@@ -181,6 +181,7 @@ Responsabilidades:
 | Testes da atualização automática | `testes/atualizacao.test.js` |
 | Testes da instalação e do padrão base | `testes/modelo.test.js` |
 | Testes da ordem e dos rótulos das abas | `testes/painel.test.js` |
+| Testes de seções, entradas multi-linha e edição do dia | `testes/secoes.test.js` |
 | Teste de fumaça do app | `testes/smoke-electron.js` |
 
 ## 6. Convenções de código

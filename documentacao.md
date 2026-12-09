@@ -1,6 +1,6 @@
 # Gerenciador de Contexto v-h — documentação
 
-> **Versão atual: 1.4.3** (desktop/Electron, v-h).
+> **Versão atual: 1.4.4** (desktop/Electron, v-h).
 > As regras do agente ficam em `AGENTS.md`. A v-h é só desktop; a versão
 > web 0.1 foi removida na 1.1.0.
 >
@@ -37,13 +37,13 @@ Este repositório reúne três sistemas independentes:
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.4.3** |
+| Versão | **1.4.4** |
 | Natureza | Desktop (Electron), instalável, leitura + **gerenciamento completo do contexto** |
-| Última etapa concluída | 1.4.3 — correção (patch) de quebra de linha nos testes: o Actions da 1.4.2 falhou no runner Windows (96/97) porque o teste de semeadura comparava o arquivo semeado (LF) com a semente bruta (CRLF no checkout Windows). Novo `padroes.normalizarQuebrasDeLinha(texto)`, usado por `comTag` (semeadura determinística em qualquer plataforma) e pela comparação do teste |
-| Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao + modelo + painel), `npm run smoke`, smoke do app empacotado |
+| Última etapa concluída | 1.4.4 — correção (patch) de edição das seções `##`, de cada-linha-virou-um-item e de concluir/descartar pendência: novo `leitor.agruparEntradas` (bullet + continuações = uma entrada); `gravador.editarSecao` e `padroes.editarSecaoPadrao` (seção como unidade, com botão "Editar seção" na aba Padrões e rótulo "Seção N — título"); `gravador.alterarStatus` agora move a linha para Concluídas/Descartadas (e reabrir move de volta); `gravador.abrirDia`/`encerrarDia`/`editarSessao` (núcleo + IPC, sem UI); UI mantida como é, por decisão do Dawison — estudo de UI fica para depois |
+| Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao + modelo + painel + secoes), `npm run smoke`, smoke do app empacotado |
 | Próximo passo | **Fase 2**: `fs.watch`, memória de janela e atalho com ícone |
 | Bloqueios | Nenhum |
-| Commit | **Não publicado ainda** — a 1.4.3 será publicada depois, em commit próprio, pelo navegador, com re-disparo do GitHub Actions; a 1.4.2 foi publicada (Release `v1.4.2`, sem instalador porque o Actions falhou no teste); a 1.4.1 já está publicada (Release `v1.4.1`, com instalador) |
+| Commit | **Não publicado ainda** — a 1.4.4 (que inclui a 1.4.3, também não publicada) será publicada depois, em commit próprio, pelo navegador, com re-disparo do GitHub Actions; a 1.4.2 foi publicada (Release `v1.4.2`, sem instalador porque o Actions falhou no teste); a 1.4.1 já está publicada (Release `v1.4.1`, com instalador) |
 
 O que já funciona:
 
@@ -53,8 +53,9 @@ O que já funciona:
   `telas/`) com o mesmo contrato da 0.1 para pendências e estado;
 - cards, filtros, contadores, anotações, alerta de inconsistência e tema
   claro/escuro;
-- **alteração manual de status** de uma pendência da seção Ativas, com gravação
-  atômica e detecção de alteração externa;
+- **alteração manual de status** de uma pendência, com gravação
+  atômica e detecção de alteração externa; concluir/descartar move a linha
+  para Concluídas/Descartadas e reabrir move de volta para Ativas (mesmo ID);
 - **criar e editar pendências**, capturar anotações manuais como pendências;
 - **adicionar entradas ao log** (com rotação automática), **decisões**,
   **armadilhas** e **anotações**; editar o status de telas;
@@ -171,14 +172,14 @@ formato:
 ## 3. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.4.3 (desktop, v-h)
+raiz/                        versão 1.4.4 (desktop, v-h)
 ├── AGENTS.md                instruções do agente
 ├── CONTRATO-VH.md           contrato de interfaces da v-h (não apagar)
 ├── documentacao.md          este documento
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado e exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.4.3, scripts e build
+├── package.json             versão 1.4.4, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release
@@ -205,6 +206,7 @@ raiz/                        versão 1.4.3 (desktop, v-h)
 │   ├── atualizacao.test.js  testes de comparação de versão e CHANGELOG (node:test)
 │   ├── modelo.test.js       testes da instalação de contexto limpo e do padrão base (node:test)
 │   ├── painel.test.js       testes da ordem e dos rótulos das abas (node:test, via vm)
+│   ├── secoes.test.js       testes de agrupamento de entradas multi-linha, edição de seção e edição do dia (node:test)
 │   ├── smoke-electron.js    abre o app via CDP, testa e fecha
 │   └── fixtures/projeto/    projeto de exemplo com contexto
 ├── biblioteca-padroes/      semente versionada do padrão base
@@ -250,7 +252,7 @@ documento.
 | Estrutura da tela | `tela/index.html` |
 | Buscar via IPC, desenhar abas, cards, filtros, status, auto-refresh | `tela/painel.js` |
 | Aparência | `tela/painel.css` |
-| Testes do leitor, do gravador, das funções novas, da biblioteca de padrões, da atualização, da instalação e das abas | `testes/leitor.test.js`, `testes/gravador.test.js`, `testes/nucleo-vh.test.js`, `testes/padroes.test.js`, `testes/atualizacao.test.js`, `testes/modelo.test.js`, `testes/painel.test.js` |
+| Testes do leitor, do gravador, das funções novas, da biblioteca de padrões, da atualização, da instalação, das abas e das seções | `testes/leitor.test.js`, `testes/gravador.test.js`, `testes/nucleo-vh.test.js`, `testes/padroes.test.js`, `testes/atualizacao.test.js`, `testes/modelo.test.js`, `testes/painel.test.js`, `testes/secoes.test.js` |
 | Teste de fumaça do Electron | `testes/smoke-electron.js` |
 
 ## 4. Versões
@@ -287,6 +289,7 @@ documento.
 | 1.2.0 | 2026-12-09 | **`build.bat` — gerar o executável em um clique (Windows):** duplo clique na raiz do repo verifica Node.js/npm (mensagem clara se faltar), roda `npm install`, `npm test` e `npm run dist:portable` em etapas numeradas `[1/4]`–`[4/4]`, para com erro e pausa se qualquer etapa falhar, e mostra o `.exe` gerado em `dist\` ao final. Sem porcentagem inventada: o progresso real vem dos logs do npm/electron-builder. Usa `call` antes de cada `npm` (sem ele o `.bat` encerraria) e `%~dp0` para rodar a partir da pasta do script. | `npm test` (59 testes); revisão linha a linha do `.bat` (o build em si não foi rodado aqui — alvo Windows) |
 | 1.3.0 | 2026-12-09 | **Biblioteca de padrões de projeto:** novo `nucleo/padroes.js` — a biblioteca vive em `dados/padroes/`, um `.md` por padrão, no mesmo formato do `padroes-projeto.md` (nome do padrão = nome do arquivo sem `.md`); listar, ler, criar, excluir, renomear (arquivo + tag), copiar (`<nome>-copia.md`) e criar/editar/excluir item por seção (cria a seção se preciso); nomes validados (sem `/`, `\`, `..`). **Tag de identificação:** primeira linha `<!-- padrão: <nome> -->`, só um comentário — não vira seção nem quebra o leitor; `lerContextoCompleto` devolve `padraoEmUso` (ou `null`, nunca inventa nome) e a revisão de `padroes-projeto.md`; o painel mostra "Padrão em uso" na aba Padrões, na aba Padrões e Mapa e na barra do estado. **Aplicar padrão:** copia o arquivo da biblioteca para `<projeto>/contexto/padroes-projeto.md` com a tag na primeira linha, só com `window.confirm` (a tela checa antes as referências a `padroes-projeto.md §N` no `decisoes.md` e avisa na confirmação e no resultado); gravação atômica com detecção de alteração externa (`gravador.gravarArquivoContexto`) e entrada no `log.md` do projeto ("Padrão <nome> aplicado pelo Gerenciador"); pode escolher o projeto aberto ou um projeto salvo. **Interface:** nova aba "Padrões" (9ª aba), com formulários embutidos (sem `window.prompt`). O formato vh-2 não muda: não há vh-3 e nada em `modelo-contexto/` foi tocado. | `npm test` (79 testes: 59 existentes + 20 `padroes`); `node --check` em todos os arquivos; teste funcional no Chromium com `window.painel` simulado (26 verificações: 9 abas, criar/ver/editar/renomear/copiar/excluir padrão, itens por seção, aplicar com `window.confirm` e aviso de §3, "Padrão em uso", `window.prompt` nunca chamado) |
 | 1.4.0 | 2026-12-09 | **Instalador Windows (NSIS) + aba Sobre com atualização automática pelo GitHub:** `electron-updater` (dependência de runtime) com provider GitHub (`Dawison-Alves/gerenciador-de-contexto-v-h`); `build.win.target` passa a ter `dir` + `nsis`; `build.nsis` com `oneClick: false` (escolher pasta, atalho no menu Iniciar, desinstalador, instalação por usuário sem admin), `artifactName` `GerenciadorDeContextoVH-setup-${version}.exe`; novo script `npm run dist:instalador`. **Atualização:** novo `electron/atualizador.js` (só funciona no app empacotado; em dev devolve erro claro) — `autoDownload: false`, download manual com progresso, `autoInstallOnAppQuit: true`, eventos repassados à tela por `atualizacao:estado`; novo `nucleo/atualizacao.js` (puro: `compararVersoes`, `ehAtualizacaoDisponivel`, `lerChangelog`); novos IPC `painel:sobre`, `painel:verificarAtualizacao`, `painel:instalarAtualizacao`. **Aba Sobre (10ª aba):** versão (`app.getVersion()`), log de alterações (`CHANGELOG.md` novo, empacotado em `build.files` e exibido como texto) e botões "Verificar atualizações" / "Instalar atualização e reiniciar" (só habilitado com download pronto); sem internet ou sem release, mensagem clara em pt-BR. **Publicação por Release:** subir o código no `main` e criar a tag `vX.Y.Z` — o GitHub Actions (`.github/workflows/release.yml`, runner `windows-latest`) roda `npm ci`, `npm test` e `npm run dist:instalador` (`--publish never`, para o electron-builder não criar a Release como rascunho) e anexa o instalador + `latest.yml` (+ `.blockmap`) na Release da tag, sem upload manual (repositório público: Actions gratuito). Sem assinatura de código: o SmartScreen avisa na primeira instalação. **Versão portátil removida nesta etapa, por ordem do Dawison:** sem script `dist:portable`, sem `build.portable`, sem `.exe` único; o `build.bat` passa a gerar o instalador (`npm run dist:instalador`) e o alvo `dir` (`npm run dist`) continua só para desenvolvimento e smoke tests. Nada em `modelo-contexto/` foi tocado e a biblioteca de padrões da 1.3.0 não muda. | `npm test` (88 testes: 79 existentes + 9 `atualizacao`); `node --check` em todos os arquivos; o primeiro build do instalador e o primeiro teste de atualização só podem ser feitos no PC Windows do Dawison (alvo win, sem Electron com display aqui) |
+| 1.4.4 | 2026-12-09 | **Correção (patch) de edição das seções, de cada-linha-virou-um-item e de concluir/descartar pendência (reportados pelo Dawison ao testar a versão instalada):** "sessões" eram as seções `## 0`, `## 1`, etc. Novo `leitor.agruparEntradas` — um bullet com suas linhas de continuação é **uma** entrada (linha em branco encerra a entrada); `lerDecisoes`, `lerArmadilhas`, `lerPadroes` e `lerEstado` (anotações) devolvem entradas agrupadas; `editarItemPadrao`/`excluirItemPadrao` operam na entrada inteira; regex de `D#`/proposta corrigidos para atravessar quebra de linha. Novo `gravador.editarSecao` (seção inteira de `decisoes.md`/`armadilhas.md`, com renome) e `padroes.editarSecaoPadrao`, com IPC `painel:editarSecao`/`painel:editarSecaoPadrao`; na aba Padrões, rótulo "Seção N — título" e botão "Editar seção" com formulário embutido (título + textarea por item); blocos `##` passam a se chamar "Seções" (nunca "sessões"). Novos `gravador.abrirDia`/`encerrarDia`/`editarSessao` (núcleo + IPC `painel:abrirDia`/`painel:encerrarDia`/`painel:editarSessao`, sem fiação de UI). **`gravador.alterarStatus` agora move a linha** para Concluídas/Descartadas ao concluir/descartar (antes só trocava a célula e a linha ficava em Ativas, então o item não saía da lista nem entrava no histórico); reabrir move de volta para Ativas com o mesmo ID; sem seção de destino, troca só a célula. Dois testes antigos que afirmavam o comportamento bugado foram atualizados. UI mantida como é, por decisão do Dawison (estudo de UI fica para depois); edição de seção de decisões/armadilhas e do dia na tela ficam para esse estudo. O formato vh-2 não muda; nada em `modelo-contexto/` foi tocado. Novo `testes/secoes.test.js` (18 testes). | `npm test` (117 testes) no repo original, em cópia limpa em /tmp e em cópia em /tmp com todos os arquivos convertidos para CRLF (simulando o checkout Windows, com `node_modules` linkado); `node --check` nos arquivos alterados; teste funcional no Chromium com `window.painel` simulado (18 verificações: editar pendência, alterar status, editar item/seção de padrão, excluir item, renomear padrão, remover projeto) |
 | 1.4.3 | 2026-12-09 | **Correção (patch) de quebra de linha nos testes:** a Release `v1.4.2` foi criada, mas o GitHub Actions falhou no `npm test` no runner Windows (96 de 97 testes; só `semearPadraoBase copia a semente na primeira vez e nunca sobrescreve` falhou — ele comparava o arquivo semeado, já normalizado para LF pelo `comTag`, com o conteúdo bruto da semente, que no checkout Windows vem com CRLF). Novo `padroes.normalizarQuebrasDeLinha(texto)` (CRLF/CR → LF), usado por `comTag` — a semeadura (e toda escrita de padrão) agora é determinística em qualquer plataforma — e pela comparação do teste, que normaliza os dois lados. Auditoria nos demais testes: nenhum outro compara conteúdo de arquivo contra um arquivo do checkout; os demais comparam arquivos escritos pelo próprio app (já LF) ou o mesmo arquivo com ele mesmo. | `npm test` (97 testes) no repo original, em cópia limpa em /tmp e em cópia em /tmp com todos os arquivos convertidos para CRLF (simulando o checkout Windows, com `node_modules` linkado); `node --check` nos arquivos alterados |
 | 1.4.2 | 2026-12-09 | **Correção (patch) do padrão base, reportada pelo Dawison ao testar a versão instalada:** o `padroes-projeto.md` do template não tinha a tag de identificação, então o app mostrava "não identificado" no projeto que ele mesmo instalava; e a biblioteca começava vazia numa instalação limpa (`dados/padroes/` não existe no instalador). Novo `biblioteca-padroes/Laravel sem Vite - Tailwind.md` (semente versionada, com a tag `<!-- padrão: Laravel sem Vite - Tailwind -->`, incluída em `build.files` para ir no instalador): `padroes.semearPadraoBase(dadosDir)` copia a semente para a biblioteca na primeira execução (na abertura do app e antes de listar; nunca sobrescreve), e `modelo.instalarContexto(destino, dadosDir)` copia o padrão base da biblioteca (ou da semente, no caso extremo) para `<projeto>/contexto/padroes-projeto.md` com a tag — o projeto instalado já abre como "Padrão em uso: Laravel sem Vite - Tailwind". Sem biblioteca e sem semente, a instalação segue sem o padrão (`padrao: null`) e não quebra. O `padroes-projeto.md` saiu do `modelo-contexto/`; o conteúdo genérico virou a semente (o nome só reflete a stack padrão: Laravel sem Vite/Tailwind). **Aba "Padrões e Mapa" virou só "Mapa"** (só a tabela de donos do `mapa.md`, sem a seção de padrões) e foi para logo antes da aba Sobre (`desenharPadroesMapa` → `desenharMapa`). Projetos antigos, sem tag, continuam "não identificado". | `npm test` (97 testes: 88 existentes + 3 `padroes` de semeadura/validação + 5 `modelo` + 1 `painel` de ordem/rótulos das abas) no repo original e em cópia limpa em /tmp (com `node_modules` linkado); `node --check` nos arquivos alterados |
 | 1.4.1 | 2026-12-09 | **Correção (patch, não minor):** a fixture dos testes copiava o contexto vh-2 de `teste-sistema-contexto/vh-2/contexto`, diretório que só existe na máquina de desenvolvimento — no GitHub Actions o `npm test` falhava (os testes de `padroes.test.js` e de `nucleo-vh.test.js` dependiam dele) e o instalador da 1.4.0 nunca foi gerado nem anexado à Release. Novo `testes/fixture-veiculo.js`: monta a fixture a partir do template do próprio repositório (`modelo-contexto/`, formato vh-2 em branco) com o conteúdo do projeto-veículo embutido (decisões D1–D5, P-CPF, pendências P-001–P-003, log, mapa, padrões, telas/clientes.md); `testes/padroes.test.js` e `testes/nucleo-vh.test.js` passam a usar o helper. Duas linhas do conteúdo que citavam caminhos da máquina de desenvolvimento foram adaptadas para comandos genéricos (nenhum teste afirma o conteúdo delas). Nenhum teste depende mais de arquivos fora do repo. | `npm test` (88 testes) no repo original e em cópia limpa em /tmp (sem o diretório externo, com `node_modules` linkado); `node --check` nos arquivos alterados |
@@ -972,6 +975,13 @@ Verificar `git status`/`git log` e o código relevante.
   avisa na primeira instalação).
 - **Gerenciador/editor**: manter a Opção A (só status) ou permitir mover itens
   entre seções? Como registrar no `log.md`? (Parcialmente resolvido: edição de
-  campos e log existem na 1.0.0; mover entre seções continua pendente.)
+  campos e log existem na 1.0.0; na 1.4.4, concluir/descartar/reabrir pendência
+  move a linha entre as seções de `pendencias.md`; mover itens entre seções em
+  outros arquivos continua pendente.)
+- **Estudo futuro de UI** (decisão do Dawison, 2026-12-09 — a UI não foi
+  redesenhada na 1.4.4): fiar na tela a edição de seção de `decisoes.md` /
+  `armadilhas.md` (`gravador.editarSecao` já existe no núcleo + IPC) e a
+  edição do dia/jornada (`gravador.abrirDia`/`encerrarDia`/`editarSessao` já
+  existem no núcleo + IPC); avaliar a amigabilidade geral das telas.
 - **Instalação de contexto**: política de backup do `AGENTS.md` ao instalar.
 - **Idioma**: documentação e interface só em pt-BR ou também em inglês?

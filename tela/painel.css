@@ -1,11 +1,13 @@
+/* Tokens Filament (1.5.0): primária indigo, fundo cinza-100 no claro e
+   zinc-950 no escuro; o tema escuro do Filament é a referência. */
 :root {
     color-scheme: light dark;
-    --fundo: #f4f5f7;
+    --fundo: #f3f4f6;
     --card: #ffffff;
     --texto: #1c2024;
     --suave: #667085;
-    --borda: #dfe3e8;
-    --azul: #2563eb;
+    --borda: #e5e7eb;
+    --azul: #4f46e5;
     --pendente: #b45309;
     --pendente-bg: #fef3c7;
     --parcial: #1d4ed8;
@@ -22,12 +24,12 @@
 
 @media (prefers-color-scheme: dark) {
     :root {
-        --fundo: #14161a;
-        --card: #1e2126;
-        --texto: #e6e8eb;
-        --suave: #98a2b3;
-        --borda: #2f343b;
-        --azul: #60a5fa;
+        --fundo: #09090b;
+        --card: #18181b;
+        --texto: #f4f4f5;
+        --suave: #a1a1aa;
+        --borda: #27272a;
+        --azul: #6366f1;
         --pendente: #fbbf24;
         --pendente-bg: #3b2a08;
         --parcial: #93c5fd;
@@ -44,6 +46,8 @@
 }
 
 * { box-sizing: border-box; }
+
+:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
 
 body {
     margin: 0;
@@ -249,7 +253,46 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px; }
     padding: 6px 14px;
     font-size: .9rem;
 }
-.abas button.ativo { background: var(--azul); color: #fff; border-color: var(--azul); }
+.abas button.ativo {
+    background: var(--card);
+    color: var(--azul);
+    border-color: var(--borda);
+    box-shadow: inset 0 -2px 0 var(--azul);
+}
+
+/* ---------- Toast e voltar ao topo (1.5.0) ---------- */
+
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 20;
+    transform: translate(-50%, 20px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s, transform .2s;
+    max-width: min(90vw, 560px);
+    padding: 10px 16px;
+    background: var(--card);
+    color: var(--texto);
+    border: 1px solid var(--borda);
+    border-left: 4px solid var(--azul);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+}
+.toast.visivel { opacity: 1; transform: translate(-50%, 0); }
+.toast.erro { border-left-color: var(--alerta); }
+.toast.ok { border-left-color: var(--concluido); }
+
+.btn-topo {
+    position: fixed;
+    right: 16px;
+    bottom: 48px;
+    z-index: 15;
+    border-radius: 999px;
+    padding: 8px 16px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .25);
+}
 
 /* ---------- Seções e formulários (v-h) ---------- */
 

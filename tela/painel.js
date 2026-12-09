@@ -98,7 +98,48 @@ function pastaAtual() {
 /** Depois de uma gravação: mostra a mensagem e recarrega mantendo o aviso. */
 async function aposGravar(mensagem) {
     estado.aviso = mensagem;
+    mostrarToast(mensagem, 'ok');
     await carregar(pastaAtual(), true);
+}
+
+/* ---------- Toast e voltar ao topo (1.5.0) ---------- */
+
+/* Toast: confirmação/negação de uma ação, visível mesmo com a lista rolada
+   para baixo (o aviso inline fica no topo da aba e não era visto). */
+let temporizadorToast = null;
+function mostrarToast(mensagem, tipo) {
+    if (typeof document === 'undefined' || !document.querySelector || !document.body) {
+        return;
+    }
+    let caixa = document.querySelector('#toast');
+    if (!caixa) {
+        caixa = document.createElement('div');
+        caixa.id = 'toast';
+        caixa.setAttribute('role', 'status');
+        document.body.appendChild(caixa);
+    }
+    caixa.textContent = mensagem;
+    caixa.className = 'toast visivel' + (tipo === 'erro' ? ' erro' : ' ok');
+    if (temporizadorToast) {
+        clearTimeout(temporizadorToast);
+    }
+    temporizadorToast = setTimeout(() => {
+        caixa.classList.remove('visivel');
+    }, 4000);
+}
+
+/* Botão flutuante "Voltar ao topo": aparece quando a lista está rolada. */
+function configurarBotaoTopo() {
+    const botao = document.querySelector('#btn-topo');
+    if (!botao || typeof window === 'undefined' || !window.addEventListener) {
+        return;
+    }
+    const atualizar = () => {
+        botao.hidden = window.scrollY < 400;
+    };
+    window.addEventListener('scroll', atualizar);
+    botao.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    atualizar();
 }
 
 /* ---------- Carregar e desenhar ---------- */
@@ -1170,6 +1211,7 @@ function desenharBiblioteca() {
                 throw new Error((resposta && resposta.erro) || 'Falha ao criar o padrão.');
             }
             estado.aviso = 'Padrão "' + (resposta.dados && resposta.dados.nome ? resposta.dados.nome : nome.trim()) + '" criado.';
+            mostrarToast(estado.aviso, 'ok');
             await recarregarBiblioteca(nome.trim());
         } catch (erro) {
             estado.aviso = erro.message;
@@ -1216,6 +1258,7 @@ function renomearPadraoInline(li, nome) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao renomear o padrão.');
             }
             estado.aviso = 'Padrão renomeado para "' + novo.trim() + '" (arquivo e tag atualizados).';
+            mostrarToast(estado.aviso, 'ok');
             await recarregarBiblioteca(novo.trim());
         } catch (erro) {
             estado.aviso = erro.message;
@@ -1233,6 +1276,7 @@ async function copiarPadrao(nome) {
             throw new Error((resposta && resposta.erro) || 'Falha ao copiar o padrão.');
         }
         estado.aviso = 'Padrão "' + nome + '" copiado como "' + resposta.dados.para + '".';
+        mostrarToast(estado.aviso, 'ok');
         await recarregarBiblioteca(resposta.dados.para);
     } catch (erro) {
         estado.aviso = erro.message;
@@ -1255,6 +1299,7 @@ async function excluirPadrao(nome) {
             estado.padraoSelecionado = null;
         }
         estado.aviso = 'Padrão "' + nome + '" excluído da biblioteca.';
+        mostrarToast(estado.aviso, 'ok');
         desenhar();
     } catch (erro) {
         estado.aviso = erro.message;
@@ -1277,7 +1322,7 @@ function desenharPadraoAberto() {
         caixa.append(el('h3', null, rotuloSecao(secao.titulo || '')));
         const botaoEditarSecao = el('button', 'btn-status sec', 'Editar seção');
         botaoEditarSecao.type = 'button';
-        botaoEditarSecao.addEventListener('click', () => editarSecaoPadraoInline(caixa, secao));
+        botaoEditarSecao.addEventListener('click', () => editarSecaoPadraoInline(botaoEditarSecao, secao));
         caixa.append(botaoEditarSecao);
         if (!secao.linhas || !secao.linhas.length) {
             caixa.append(el('p', 'discreto', 'Sem itens.'));
@@ -1321,6 +1366,7 @@ function desenharPadraoAberto() {
                 if (!resposta || !resposta.ok) {
                     throw new Error((resposta && resposta.erro) || 'Falha ao adicionar o item.');
                 }
+                mostrarToast('Item adicionado à seção "' + secao.titulo + '".', 'ok');
                 await recarregarBiblioteca(padrao.nome);
             } catch (erro) {
                 estado.aviso = erro.message;
@@ -1357,6 +1403,7 @@ function desenharPadraoAberto() {
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao criar a seção.');
             }
+            mostrarToast('Seção "' + secao.trim() + '" criada.', 'ok');
             await recarregarBiblioteca(padrao.nome);
         } catch (erro) {
             estado.aviso = erro.message;
@@ -1403,9 +1450,11 @@ function editarItemPadraoInline(li, secao, indice, textoAtual) {
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao editar o item.');
             }
+            mostrarToast('Item salvo.', 'ok');
             await recarregarBiblioteca(estado.padraoAberto.nome);
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
@@ -1415,12 +1464,20 @@ function editarItemPadraoInline(li, secao, indice, textoAtual) {
 
 /* Edição da seção inteira em formulário dentro da tela (sem window.prompt):
    título + uma área de texto por item; salvar grava a seção de uma vez, com
-   as linhas agrupadas dentro de cada item. */
-function editarSecaoPadraoInline(caixa, secao) {
+   as linhas agrupadas dentro de cada item.
+   O formulário abre logo abaixo do botão clicado (antes ficava no fim da
+   caixa do padrão inteiro, depois de todas as seções, sem rolar a tela —
+   parecia que o botão não fazia nada). Trocar de seção abre a nova sem
+   precisar de dois cliques. */
+function editarSecaoPadraoInline(botaoEditar, secao) {
+    const caixa = botaoEditar.parentElement;
     const aberto = caixa.querySelector('.edicao-painel[data-secao]');
     if (aberto) {
+        const mesmo = aberto.dataset.secao === secao.titulo;
         aberto.remove();
-        return;
+        if (mesmo) {
+            return;
+        }
     }
     const painel = el('div', 'edicao-painel');
     painel.dataset.secao = secao.titulo;
@@ -1465,6 +1522,7 @@ function editarSecaoPadraoInline(caixa, secao) {
         const tituloNovo = form.querySelector('#campo-editar-secao-titulo').value;
         const entradas = areas.map((area) => area.value).filter((valor) => valor.trim() !== '');
         if (tituloNovo.trim() === '' || entradas.length === 0) {
+            mostrarToast('Informe o título da seção e ao menos um item.', 'erro');
             return;
         }
         try {
@@ -1475,14 +1533,19 @@ function editarSecaoPadraoInline(caixa, secao) {
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao editar a seção.');
             }
+            mostrarToast('Seção "' + tituloNovo.trim() + '" salva.', 'ok');
             await recarregarBiblioteca(estado.padraoAberto.nome);
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
     painel.append(form);
-    caixa.append(painel);
+    botaoEditar.after(painel);
+    if (typeof painel.scrollIntoView === 'function') {
+        painel.scrollIntoView({ block: 'nearest' });
+    }
 }
 
 async function excluirItemPadrao(secao, indice, texto) {
@@ -1537,12 +1600,13 @@ function desenharAplicarPadrao(padrao) {
     }
     const caixaCampo = el('div', 'campo');
     caixaCampo.append(rotuloAlvo, alvo);
-    form.append(caixaCampo);
 
     const botao = el('button', null, 'Aplicar padrão "' + padrao.nome + '"');
     botao.type = 'submit';
     botao.disabled = alvo.options.length === 0;
-    form.append(botao);
+    // O botão de aplicação fica no topo do formulário (1.5.0): no fim da
+    // aba Padrões ele ficava abaixo da dobra e parecia não existir.
+    form.append(botao, caixaCampo);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         await aplicarPadraoSelecionado(padrao.nome, alvo.value);
@@ -1557,6 +1621,7 @@ function desenharAplicarPadrao(padrao) {
 async function aplicarPadraoSelecionado(nome, projetoAlvo) {
     if (!projetoAlvo) {
         estado.aviso = 'Escolha o projeto para aplicar o padrão.';
+        mostrarToast(estado.aviso, 'erro');
         desenhar();
         return;
     }
@@ -1593,6 +1658,7 @@ async function aplicarPadraoSelecionado(nome, projetoAlvo) {
                 + ' — confira os ponteiros para padroes-projeto.md.';
         }
         estado.aviso = aviso;
+        mostrarToast(aviso, 'ok');
         if (ehAberto) {
             await carregar(projetoAlvo, true);
         } else {
@@ -1600,6 +1666,7 @@ async function aplicarPadraoSelecionado(nome, projetoAlvo) {
         }
     } catch (erro) {
         estado.aviso = erro.message;
+        mostrarToast(erro.message, 'erro');
         desenhar();
     }
 }
@@ -1967,6 +2034,7 @@ async function instalarAtualizacao() {
 
 document.addEventListener('DOMContentLoaded', () => {
     desenharAbas();
+    configurarBotaoTopo();
     $('#form-pasta').addEventListener('submit', (e) => {
         e.preventDefault();
         carregar();

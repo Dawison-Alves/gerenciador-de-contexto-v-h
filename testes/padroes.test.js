@@ -141,7 +141,13 @@ test('semearPadraoBase copia a semente na primeira vez e nunca sobrescreve', () 
         const arquivo = path.join(dadosDir, 'padroes', 'Laravel sem Vite - Tailwind.md');
         const texto = fs.readFileSync(arquivo, 'utf8');
         assert.equal(texto.split('\n')[0], '<!-- padrão: Laravel sem Vite - Tailwind -->');
-        assert.equal(texto, fs.readFileSync(padroes.caminhoSementeBase(), 'utf8'));
+        // A semente versionada pode vir com CRLF num checkout Windows; a
+        // semeadura normaliza para LF, então a comparação normaliza os dois
+        // lados em vez de exigir igualdade byte a byte do arquivo bruto.
+        assert.equal(
+            padroes.normalizarQuebrasDeLinha(texto),
+            padroes.normalizarQuebrasDeLinha(fs.readFileSync(padroes.caminhoSementeBase(), 'utf8')),
+        );
         // Segunda vez: não semeia de novo.
         assert.equal(padroes.semearPadraoBase(dadosDir), false);
         // Edição do usuário na biblioteca é preservada.

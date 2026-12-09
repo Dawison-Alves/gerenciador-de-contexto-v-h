@@ -6,7 +6,7 @@ pendências, estado, log, decisões, armadilhas, telas, padrões e mapa — e
 alterar o que é do humano alterar. É um **app portátil** em Electron, sem
 navegador, sem servidor e sem instalação.
 
-**Versão atual:** 1.1.0
+**Versão atual:** 1.2.0
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -60,6 +60,16 @@ npm run dist:portable   # um .exe único (extrai para o TEMP ao abrir)
 
 > `npm install` é passo de quem desenvolve: as dependências não estão no
 > repositório.
+
+## Gerar o executável em um clique
+
+No Windows, duplo clique em **`build.bat`** (na raiz do repo). Ele verifica
+se o Node.js está instalado, instala as dependências (`npm install`), roda os
+testes (`npm test` — se algum falhar, o `.exe` não é gerado) e gera o
+executável portátil em `dist\GerenciadorDeContextoVH-portatil-<versão>.exe`,
+mostrando cada etapa numerada (`[1/4]`–`[4/4]`). Se alguma etapa falhar, o
+script para com a mensagem de erro na tela. O progresso real vem dos logs do
+npm e do electron-builder; não há porcentagem inventada.
 
 ## Instalar um contexto limpo num projeto novo
 

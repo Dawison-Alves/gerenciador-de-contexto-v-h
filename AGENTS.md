@@ -101,7 +101,7 @@ Ao concluir uma etapa:
 5. Quando autorizado, o commit e a tag usam a versão documentada
    (ex.: `v1.0`). O `git push` sobe branch e tags.
 
-A versão atual do app é **1.1.0**. A versão 0.1 era o painel web em PHP,
+A versão atual do app é **1.2.0**. A versão 0.1 era o painel web em PHP,
 removido na 1.1.0 por ordem do Dawison; as versões 0.12/0.13 foram o desktop
 antes da v-h.
 
@@ -130,13 +130,14 @@ Regras:
 ## 5. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.1.0 (desktop/Electron, v-h)
+raiz/                        versão 1.2.0 (desktop/Electron, v-h)
 ├── AGENTS.md                instruções (este arquivo)
 ├── CONTRATO-VH.md           contrato de interfaces da v-h
 ├── documentacao.md          documentação vigente + histórico
 ├── README.md                entrada curta
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.1.0, scripts e build
+├── package.json             versão 1.2.0, scripts e build
+├── build.bat                gerar o .exe em um clique (Windows)
 ├── electron/                processo principal e preload
 ├── nucleo/                  leitor puro + gravador atômico + projetos + modelo
 ├── tela/                    HTML, CSS e JS da janela

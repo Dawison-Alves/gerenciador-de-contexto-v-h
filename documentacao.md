@@ -1,6 +1,6 @@
 # Gerenciador de Contexto v-h — documentação
 
-> **Versão atual: 1.1.0** (desktop/Electron, v-h).
+> **Versão atual: 1.2.0** (desktop/Electron, v-h).
 > As regras do agente ficam em `AGENTS.md`. A v-h é só desktop; a versão
 > web 0.1 foi removida na 1.1.0.
 >
@@ -37,13 +37,13 @@ Este repositório reúne três sistemas independentes:
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.1.0** |
+| Versão | **1.2.0** |
 | Natureza | Desktop portátil (Electron), leitura + **gerenciamento completo do contexto** |
-| Última etapa concluída | 1.1 — remoção das pastas `old/` (versão 0.1 web/PHP) e `Insrucoes/` por ordem do Dawison; `Instalacaoambiente.md` realocado para `guia-projeto-vazio/`; a v-h é só desktop |
+| Última etapa concluída | 1.2.0 — `build.bat`: gerar o executável em um clique no Windows (duplo clique instala dependências, roda os testes e gera o `.exe` portátil, com etapas numeradas e parada em caso de erro) |
 | Testes | `npm test` (leitor + gravador + nucleo-vh), `npm run smoke`, smoke do app empacotado e do `.exe` único |
 | Próximo passo | **Fase 2**: `fs.watch`, memória de janela, `.zip` da pasta portátil e atalho |
 | Bloqueios | Nenhum |
-| Commit | Publicado no GitHub, branch main (esta etapa, por ordem do Dawison) |
+| Commit | **Não publicado ainda** — a 1.1.1 está sendo publicada pelo navegador em tarefa separada; a 1.2.0 será publicada depois, em commit próprio |
 
 O que já funciona:
 
@@ -64,6 +64,8 @@ O que já funciona:
 - rodapé fixo com a versão em uso;
 - pasta `dados/` ao lado do executável;
 - build em pasta portátil e em arquivo único.
+- gerar o executável em um clique no Windows (`build.bat`: `npm install` +
+  testes + `npm run dist:portable`).
 
 O que **não** existe ainda:
 
@@ -156,13 +158,14 @@ formato:
 ## 3. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.1.0 (desktop, v-h)
+raiz/                        versão 1.2.0 (desktop, v-h)
 ├── AGENTS.md                instruções do agente
 ├── CONTRATO-VH.md           contrato de interfaces da v-h (não apagar)
 ├── documentacao.md          este documento
 ├── README.md                entrada curta
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.1.0, scripts e build
+├── package.json             versão 1.2.0, scripts e build
+├── build.bat                gerar o .exe em um clique (Windows)
 ├── electron/
 │   ├── main.js              janela, IPC, diálogos, instância única, dados/
 │   └── preload.js           contextBridge (ler, alterarStatus, lerCompleto, projetos, instalar, ...)
@@ -247,6 +250,8 @@ documento.
 | 0.13.0 | 2026-12-07 | **Gerenciador de Contexto**: alteração manual de status (Opção A) em `nucleo/gravador.js`, com gravação atômica e hash de alteração externa; IPC `painel:alterarStatus` e `painel:versao`; contadores por status; confirmação para concluído/descartado; rodapé com versão; renomeação visível, `appId`, artefatos e chave de `localStorage`; 8 testes do gravador; smoke passa a alterar status em cópia temporária. | `npm test` (19); `npm run smoke`; smoke do empacotado e do `.exe` único; `node --check` em todos os arquivos |
 | 1.0.0 | 2026-12-09 | **v-h**: leitura do contexto completo (`lerDecisoes`, `lerArmadilhas`, `lerLog`, `lerPadroes`, `lerTelas`, `lerMapa`, `lerContextoCompleto`); escrita em todos os arquivos do contexto (log com rotação, criar/editar pendência, capturar anotações, decisões, armadilhas, status de tela); projetos salvos (`nucleo/projetos.js`); instalação de contexto limpo vh-2 e guia de projeto vazio (`nucleo/modelo.js` + `modelo-contexto/`); 8 abas no painel; novos canais IPC; licença MIT; `appId` `br.com.gerenciadordecontexto.vh`. | `npm test` (59 testes: 19 existentes + 40 `nucleo-vh`); `npm run smoke`; smoke do empacotado e do `.exe` único; `node --check` em todos os arquivos |
 | 1.1.0 | 2026-12-09 | Pasta `old/` (versão 0.1 web/PHP) removida por ordem do Dawison em 2026-12-09; a v-h é só desktop. Pasta `Insrucoes/` removida na mesma etapa, também por ordem do Dawison; `Instalacaoambiente.md` realocado para `guia-projeto-vazio/`. | `npm test` (59 testes); `node --check` em todos os arquivos |
+| 1.1.1 | 2026-12-09 | **Correção (patch, não minor):** `window.prompt` não é implementado no Electron — retornava `null` e os botões "Salvar projeto atual", "Editar" (pendência) e "Trocar status" (tela) não faziam nada. Substituído por formulários embutidos: campo de nome na seção "Salvar projeto atual" (pré-preenchido com o último segmento da raiz; vazio mostra "Informe o nome do projeto."), formulário de edição dentro do cartão da pendência (título, motivo, pri, status em lista) e painel de novo status dentro do cartão da tela. `window.confirm` mantido (funciona no Electron). Fluxo IPC (`painel:salvarProjeto`, `editarPendencia`, `editarStatusTela`) inalterado. | `npm test` (59 testes); `node --check` em todos os arquivos; teste funcional no Chromium com `window.painel` simulado (10 verificações: edição, troca de status, salvar com nome, aviso de nome vazio, `window.prompt` nunca chamado) |
+| 1.2.0 | 2026-12-09 | **`build.bat` — gerar o executável em um clique (Windows):** duplo clique na raiz do repo verifica Node.js/npm (mensagem clara se faltar), roda `npm install`, `npm test` e `npm run dist:portable` em etapas numeradas `[1/4]`–`[4/4]`, para com erro e pausa se qualquer etapa falhar, e mostra o `.exe` gerado em `dist\` ao final. Sem porcentagem inventada: o progresso real vem dos logs do npm/electron-builder. Usa `call` antes de cada `npm` (sem ele o `.bat` encerraria) e `%~dp0` para rodar a partir da pasta do script. | `npm test` (59 testes); revisão linha a linha do `.bat` (o build em si não foi rodado aqui — alvo Windows) |
 
 > A tag `v1.0` marca o commit da v-h. A `v0.13` marca a alteração de status; a
 > `v0.12`, a reestruturação desktop; a `v0.1`, a versão web em PHP.
@@ -558,7 +563,9 @@ Projetos | Instalar.
 - **Instalar**: escolher pasta destino, botão "Instalar contexto limpo (vh-2)"
   e "Instalar guia de projeto vazio", mostra resultado/erro.
 
-Formulários simples (prompt/confirm do navegador são aceitáveis; sem libs).
+Formulários simples embutidos na tela (sem libs). `window.prompt` **não**
+pode ser usado: o Electron não o implementa (retorna `null` e o botão não faz
+nada — corrigido na 1.1.1). `window.confirm` é aceitável e funciona.
 Concluído/descartado sempre com `window.confirm`.
 
 ### O que a tela mostra (aba Pendências)
@@ -608,6 +615,24 @@ Concluído/descartado sempre com `window.confirm`.
 | `npm run dist` | Gera `dist\win-unpacked` (pasta portátil) |
 | `npm run dist:portable` | Gera o `.exe` único |
 
+### Gerar o executável em um clique (Windows)
+
+No Windows, duplo clique em **`build.bat`** (na raiz do repo). Ele faz, em
+etapas numeradas `[1/4]`–`[4/4]`:
+
+1. instala as dependências (`npm install`);
+2. roda os testes (`npm test`) — se algum falhar, o `.exe` **não** é gerado;
+3. gera o executável portátil (`npm run dist:portable`);
+4. mostra o `.exe` gerado em `dist\GerenciadorDeContextoVH-portatil-<versão>.exe`.
+
+Antes de tudo, verifica se Node.js (20+) e npm estão instalados e avisa em
+português se faltarem. Se qualquer etapa falhar, o script para com mensagem
+de erro e pausa para leitura — não continua para a próxima etapa. Não há
+porcentagem inventada: o progresso real aparece nos logs do npm e do
+electron-builder, que o script deixa visíveis na tela. O `build.bat` não foi
+rodado em Linux (alvo Windows); foi revisado linha a linha e usa só os
+comandos já documentados neste repositório.
+
 ### Configuração (`package.json`)
 
 - `main`: `electron/main.js`.
@@ -647,7 +672,7 @@ Concluído/descartado sempre com `window.confirm`.
 - Smoke do empacotado:
   `node testes/smoke-electron.js "dist\win-unpacked\Gerenciador de Contexto v-h.exe"`.
 - Smoke do `.exe` único:
-  `node testes/smoke-electron.js "dist\GerenciadorDeContextoVH-portatil-1.1.0.exe"`.
+  `node testes/smoke-electron.js "dist\GerenciadorDeContextoVH-portatil-1.2.0.exe"`.
 
 ### Manuais/contratuais
 

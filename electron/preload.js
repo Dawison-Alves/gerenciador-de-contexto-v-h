@@ -53,7 +53,43 @@ contextBridge.exposeInMainWorld('painel', {
         'painel:editarStatusTela',
         { pasta, arquivo, status, revisao },
     ),
+    listarPadroes: () => ipcRenderer.invoke('painel:listarPadroes'),
+    lerPadrao: (nome) => ipcRenderer.invoke('painel:lerPadrao', nome),
+    criarPadrao: (nome, conteudo) => ipcRenderer.invoke(
+        'painel:criarPadrao',
+        { nome, conteudo },
+    ),
+    excluirPadrao: (nome) => ipcRenderer.invoke('painel:excluirPadrao', nome),
+    renomearPadrao: (de, para) => ipcRenderer.invoke(
+        'painel:renomearPadrao',
+        { de, para },
+    ),
+    copiarPadrao: (nome) => ipcRenderer.invoke('painel:copiarPadrao', nome),
+    adicionarItemPadrao: (padrao, secao, texto) => ipcRenderer.invoke(
+        'painel:adicionarItemPadrao',
+        { padrao, secao, texto },
+    ),
+    editarItemPadrao: (padrao, secao, indice, texto) => ipcRenderer.invoke(
+        'painel:editarItemPadrao',
+        { padrao, secao, indice, texto },
+    ),
+    excluirItemPadrao: (padrao, secao, indice) => ipcRenderer.invoke(
+        'painel:excluirItemPadrao',
+        { padrao, secao, indice },
+    ),
+    referenciasPadroes: (pasta) => ipcRenderer.invoke('painel:referenciasPadroes', pasta),
+    aplicarPadrao: (padrao, projeto, confirmacaoHumana, revisao) => ipcRenderer.invoke(
+        'painel:aplicarPadrao',
+        { padrao, projeto, confirmacaoHumana, revisao },
+    ),
     versao: () => ipcRenderer.invoke('painel:versao'),
+    sobre: () => ipcRenderer.invoke('painel:sobre'),
+    verificarAtualizacao: () => ipcRenderer.invoke('painel:verificarAtualizacao'),
+    instalarAtualizacao: () => ipcRenderer.invoke('painel:instalarAtualizacao'),
+    onAtualizacao: (ouvinte) => ipcRenderer.on(
+        'atualizacao:estado',
+        (_evento, estado) => ouvinte(estado),
+    ),
     listar: (pasta) => ipcRenderer.invoke('painel:listar', pasta),
     escolherPasta: (inicial) => ipcRenderer.invoke('painel:escolherPasta', inicial),
     abrirPasta: (caminho) => ipcRenderer.invoke('painel:abrirPasta', caminho),

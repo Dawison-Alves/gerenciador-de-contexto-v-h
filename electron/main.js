@@ -20,17 +20,18 @@ function carregarModulo(caminhoRelativo) {
 }
 const projetos = carregarModulo('../nucleo/projetos');
 const modelo = carregarModulo('../nucleo/modelo');
+const padroes = carregarModulo('../nucleo/padroes');
+const atualizacao = carregarModulo('../nucleo/atualizacao');
+const atualizador = carregarModulo('../electron/atualizador');
 
 app.setName('Gerenciador de Contexto');
 
 /**
- * Portátil: guarda os dados ao lado do executável, nunca em AppData.
- * No alvo `portable` do electron-builder, o executável real fica em
- * PORTABLE_EXECUTABLE_DIR (o processo roda de uma pasta temporária).
+ * Instalado: guarda os dados ao lado do executável, nunca em AppData.
  * Se a pasta for somente leitura, cai no userData padrão do Electron.
  */
 if (app.isPackaged) {
-    const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
+    const base = path.dirname(process.execPath);
     const dados = path.join(base, 'dados');
     try {
         fs.mkdirSync(dados, { recursive: true });
@@ -64,6 +65,10 @@ function criarJanela() {
 
     janela.once('ready-to-show', () => janela.show());
     janela.loadFile(path.join(__dirname, '..', 'tela', 'index.html'));
+
+    if (atualizador && typeof atualizador.configurarAtualizador === 'function') {
+        atualizador.configurarAtualizador(janela);
+    }
 
     // Nada navega para fora do app; links externos abrem no navegador padrão.
     janela.webContents.on('will-navigate', (evento) => evento.preventDefault());
@@ -474,6 +479,255 @@ function registrarIpc() {
     });
 
     ipcMain.handle('painel:versao', () => app.getVersion());
+
+    /* ---------- Sobre e atualização automática (GitHub) ---------- */
+
+    ipcMain.handle('painel:sobre', () => {
+        try {
+            const erroFuncao = erroFuncaoAusente(atualizacao, 'lerChangelog');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            return {
+                ok: true,
+                dados: {
+                    versao: app.getVersion(),
+                    changelog: atualizacao.lerChangelog(),
+                    empacotado: app.isPackaged,
+                },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:verificarAtualizacao', async () => {
+        try {
+            const erroFuncao = erroFuncaoAusente(atualizador, 'verificarAtualizacao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            return { ok: true, dados: await atualizador.verificarAtualizacao() };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:instalarAtualizacao', () => {
+        try {
+            const erroFuncao = erroFuncaoAusente(atualizador, 'instalarAtualizacao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            atualizador.instalarAtualizacao();
+            return { ok: true, dados: {} };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    /* ---------- Biblioteca de padrões (dados/padroes/) ---------- */
+
+    ipcMain.handle('painel:listarPadroes', () => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'listarPadroes');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            return { ok: true, dados: padroes.listarPadroes(dadosDir()) };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:lerPadrao', (_evento, nome) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'lerPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            if (!texto(nome).trim()) {
+                return { ok: false, erro: 'Informe o nome do padrão.' };
+            }
+            return { ok: true, dados: padroes.lerPadrao(dadosDir(), texto(nome)) };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:criarPadrao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'criarPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            if (!texto(pedido.nome).trim()) {
+                return { ok: false, erro: 'Informe o nome do padrão.' };
+            }
+            return {
+                ok: true,
+                dados: padroes.criarPadrao(dadosDir(), texto(pedido.nome), texto(pedido.conteudo)),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:excluirPadrao', (_evento, nome) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'excluirPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            if (!texto(nome).trim()) {
+                return { ok: false, erro: 'Informe o nome do padrão.' };
+            }
+            padroes.excluirPadrao(dadosDir(), texto(nome));
+            return { ok: true, dados: padroes.listarPadroes(dadosDir()) };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:renomearPadrao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'renomearPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            if (!texto(pedido.de).trim() || !texto(pedido.para).trim()) {
+                return { ok: false, erro: 'Informe o nome atual e o nome novo do padrão.' };
+            }
+            return {
+                ok: true,
+                dados: padroes.renomearPadrao(dadosDir(), texto(pedido.de), texto(pedido.para)),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:copiarPadrao', (_evento, nome) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'copiarPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            if (!texto(nome).trim()) {
+                return { ok: false, erro: 'Informe o nome do padrão.' };
+            }
+            return { ok: true, dados: padroes.copiarPadrao(dadosDir(), texto(nome)) };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:adicionarItemPadrao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'adicionarItemPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            if (!texto(pedido.padrao).trim() || !texto(pedido.secao).trim() || !texto(pedido.texto).trim()) {
+                return { ok: false, erro: 'Informe o padrão, a seção e o item.' };
+            }
+            return {
+                ok: true,
+                dados: padroes.adicionarItemPadrao(
+                    dadosDir(), texto(pedido.padrao), texto(pedido.secao), texto(pedido.texto),
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:editarItemPadrao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'editarItemPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            if (!texto(pedido.padrao).trim() || !texto(pedido.secao).trim() || !texto(pedido.texto).trim()) {
+                return { ok: false, erro: 'Informe o padrão, a seção e o item.' };
+            }
+            return {
+                ok: true,
+                dados: padroes.editarItemPadrao(
+                    dadosDir(), texto(pedido.padrao), texto(pedido.secao), pedido.indice, texto(pedido.texto),
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:excluirItemPadrao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'excluirItemPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            if (!texto(pedido.padrao).trim() || !texto(pedido.secao).trim()) {
+                return { ok: false, erro: 'Informe o padrão e a seção.' };
+            }
+            return {
+                ok: true,
+                dados: padroes.excluirItemPadrao(
+                    dadosDir(), texto(pedido.padrao), texto(pedido.secao), pedido.indice,
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:referenciasPadroes', (_evento, pasta) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'referenciasPadroesProjeto');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const { resolvida, erro } = resolverContexto(pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            return { ok: true, dados: padroes.referenciasPadroesProjeto(resolvida.contexto) };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:aplicarPadrao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'aplicarPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            if (!texto(pedido.padrao).trim() || !texto(pedido.projeto).trim()) {
+                return { ok: false, erro: 'Informe o padrão e o projeto.' };
+            }
+            // A tela só envia confirmacaoHumana:true depois do window.confirm.
+            if (pedido.confirmacaoHumana !== true) {
+                return { ok: false, erro: 'Aplicar um padrão ao projeto exige confirmação humana.' };
+            }
+            return {
+                ok: true,
+                dados: padroes.aplicarPadrao(
+                    dadosDir(), texto(pedido.padrao), texto(pedido.projeto),
+                    { confirmacaoHumana: true, revisaoEsperada: revisaoDe(pedido) },
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
 
     ipcMain.handle('painel:listar', (_evento, pasta) => {
         try {

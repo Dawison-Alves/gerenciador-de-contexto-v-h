@@ -316,31 +316,66 @@ function copiarPadrao(dadosDir, nome) {
     return { de: origemNome, para: novoNome };
 }
 
-/** Divide as linhas de um padrão em seções, com os itens (bullets) de cada uma. */
+/** Divide as linhas de um padrão em seções, com as entradas (bullets com
+ * suas continuações) de cada uma. A seção é a unidade: cada entrada é um
+ * bullet mais suas linhas de continuação (ver `leitor.agruparEntradas`),
+ * nunca uma linha solta. Cada item guarda `indice` (linha do bullet no
+ * arquivo), `fim` (última linha da entrada), `marcador`, `texto` e
+ * `linhas` (linhas cruas da entrada). */
 function analisarSecoesPadrao(linhas) {
     const secoes = [];
     let atual = null;
     for (let i = 0; i < linhas.length; i++) {
         const titulo = linhas[i].match(/^##\s+(.+)$/u);
         if (titulo) {
+            if (atual) {
+                atual.fim = i;
+                fecharEntradasSecao(atual, linhas);
+            }
             atual = {
                 titulo: titulo[1].trim(),
                 tituloNormalizado: leitor.normalizar(titulo[1]),
                 inicio: i,
+                fim: linhas.length,
                 itens: [],
             };
             secoes.push(atual);
             continue;
         }
-        if (!atual) {
-            continue;
-        }
-        const bullet = linhas[i].match(/^(\s*[-*]\s+)(.+)$/u);
-        if (bullet && bullet[2].trim() !== '') {
-            atual.itens.push({ indice: i, marcador: bullet[1], texto: bullet[2].trim() });
-        }
+    }
+    if (atual) {
+        fecharEntradasSecao(atual, linhas);
     }
     return secoes;
+}
+
+/** Agrupa as linhas do corpo de uma seção em entradas (ver `leitor.agruparEntradas`). */
+function fecharEntradasSecao(secao, linhas) {
+    const corpo = linhas.slice(secao.inicio + 1, secao.fim);
+    for (const entrada of leitor.agruparEntradas(corpo)) {
+        const primeira = entrada.linhas[0];
+        const marcador = primeira.match(/^(\s*[-*]\s+)/u)?.[1] ?? '- ';
+        secao.itens.push({
+            indice: secao.inicio + 1 + entrada.indice,
+            fim: secao.inicio + 1 + entrada.indice + entrada.linhas.length - 1,
+            marcador,
+            texto: entrada.texto,
+            linhas: entrada.linhas,
+        });
+    }
+}
+
+/** Quebra o texto de uma entrada em linhas limpas (sem vazias). */
+function linhasEntrada(texto) {
+    return String(texto ?? '')
+        .split(/\r\n|\n|\r/)
+        .map((linha) => linha.trim())
+        .filter((linha) => linha !== '');
+}
+
+/** Monta as linhas de uma entrada no arquivo: `- <primeira>` + `  <continuação>`. */
+function linhasDeEntrada(marcador, linhasTexto) {
+    return linhasTexto.map((linha, i) => (i === 0 ? marcador + linha : '  ' + linha));
 }
 
 function carregarLinhasPadrao(dadosDir, nome) {
@@ -387,13 +422,19 @@ function adicionarItemPadrao(dadosDir, nome, secao, texto) {
 }
 
 /**
- * Edita o texto de um item (linha) de uma seção, preservando o marcador.
+ * Edita o texto de um item (entrada) de uma seção, preservando o marcador.
+ * O texto pode ter várias linhas: a entrada inteira é reescrita (primeira
+ * linha com o marcador, continuações com 2 espaços) — as continuações
+ * nunca se perdem nem ficam órfãs.
  * @returns {{nome: string, secao: string, indice: number}}
  */
 function editarItemPadrao(dadosDir, nome, secao, indice, texto) {
     const nomeLimpo = validarNomePadrao(nome);
     const secaoLimpa = validarTexto(secao, 'Seção do padrão');
-    const textoLimpo = validarTexto(texto, 'Item do padrão');
+    const linhasNovas = linhasEntrada(validarTexto(texto, 'Item do padrão'));
+    if (linhasNovas.length === 0) {
+        throw new Error('Item do padrão não pode ser vazio.');
+    }
     const indiceNumero = Number.parseInt(indice, 10);
     if (!Number.isFinite(indiceNumero) || indiceNumero < 0) {
         throw new Error('Índice do item inválido.');
@@ -405,12 +446,16 @@ function editarItemPadrao(dadosDir, nome, secao, indice, texto) {
         throw new Error('Item não encontrado na seção "' + secaoLimpa + '".');
     }
     const item = alvo.itens[indiceNumero];
-    linhas[item.indice] = item.marcador + textoLimpo;
+    linhas.splice(
+        item.indice,
+        item.linhas.length,
+        ...linhasDeEntrada(item.marcador, linhasNovas),
+    );
     escreverAtomico(caminho, linhas.join('\n') + '\n');
     return { nome: nomeLimpo, secao: secaoLimpa, indice: indiceNumero };
 }
 
-/** Exclui um item (linha) de uma seção de um padrão. */
+/** Exclui um item (entrada inteira, com suas continuações) de uma seção de um padrão. */
 function excluirItemPadrao(dadosDir, nome, secao, indice) {
     const nomeLimpo = validarNomePadrao(nome);
     const secaoLimpa = validarTexto(secao, 'Seção do padrão');
@@ -424,9 +469,55 @@ function excluirItemPadrao(dadosDir, nome, secao, indice) {
     if (!alvo || !alvo.itens[indiceNumero]) {
         throw new Error('Item não encontrado na seção "' + secaoLimpa + '".');
     }
-    linhas.splice(alvo.itens[indiceNumero].indice, 1);
+    linhas.splice(alvo.itens[indiceNumero].indice, alvo.itens[indiceNumero].linhas.length);
     escreverAtomico(caminho, linhas.join('\n') + '\n');
     return { nome: nomeLimpo, secao: secaoLimpa, indice: indiceNumero };
+}
+
+/**
+ * Reescreve uma seção inteira de um padrão: a seção é a unidade de edição
+ * — título e entradas são gravados de uma vez, com as linhas agrupadas
+ * dentro de cada entrada. `entradas` é um array de textos (cada um pode ter
+ * várias linhas, separadas por `\n`); entradas vazias são ignoradas.
+ * `tituloNovo`, quando dado e diferente, renomeia a linha `##` da seção.
+ * @returns {{nome: string, secao: string, entradas: number}}
+ */
+function editarSecaoPadrao(dadosDir, nome, secao, alteracoes) {
+    const nomeLimpo = validarNomePadrao(nome);
+    const secaoLimpa = validarTexto(secao, 'Seção do padrão');
+    const mudancas = alteracoes && typeof alteracoes === 'object' ? alteracoes : {};
+    const tituloNovo = mudancas.tituloNovo === undefined || mudancas.tituloNovo === null
+        ? undefined
+        : validarTexto(mudancas.tituloNovo, 'Título da seção');
+    if (!Array.isArray(mudancas.entradas)) {
+        throw new Error('Informe as entradas da seção.');
+    }
+    const entradas = mudancas.entradas
+        .map((entrada) => linhasEntrada(entrada))
+        .filter((linhasEntrada) => linhasEntrada.length > 0);
+    const { caminho, linhas } = carregarLinhasPadrao(dadosDir, nomeLimpo);
+    const secoes = analisarSecoesPadrao(linhas);
+    const indiceSecao = secoes.findIndex(
+        (secaoAtual) => secaoAtual.tituloNormalizado === leitor.normalizar(secaoLimpa),
+    );
+    if (indiceSecao < 0) {
+        throw new Error('Seção "' + secaoLimpa + '" não encontrada no padrão "' + nomeLimpo + '".');
+    }
+    const alvo = secoes[indiceSecao];
+    const tituloFinal = tituloNovo ?? alvo.titulo;
+    const novas = ['## ' + tituloFinal, ''];
+    entradas.forEach((entrada, i) => {
+        if (i > 0) {
+            novas.push('');
+        }
+        novas.push(...linhasDeEntrada('- ', entrada));
+    });
+    if (alvo.fim < linhas.length) {
+        novas.push('');
+    }
+    linhas.splice(alvo.inicio, alvo.fim - alvo.inicio, ...novas);
+    escreverAtomico(caminho, linhas.join('\n') + '\n');
+    return { nome: nomeLimpo, secao: tituloFinal, entradas: entradas.length };
 }
 
 /**
@@ -509,6 +600,7 @@ module.exports = {
     adicionarItemPadrao,
     editarItemPadrao,
     excluirItemPadrao,
+    editarSecaoPadrao,
     referenciasPadroesProjeto,
     aplicarPadrao,
 };

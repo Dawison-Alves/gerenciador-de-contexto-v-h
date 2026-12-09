@@ -338,71 +338,6 @@ function segmentosDaLinha(linha) {
     });
 }
 
-/** Localiza a primeira tabela da seção `## Ativas` e as posições das colunas. */
-function analisarAtivas(linhas) {
-    let dentro = false;
-    let cabecalho = null;
-    let idIndice = -1;
-    let statusIndice = -1;
-    const tabela = [];
-
-    for (let i = 0; i < linhas.length; i++) {
-        const linha = linhas[i];
-        const titulo = linha.match(/^##\s+(.+)$/u);
-        if (titulo) {
-            if (dentro) {
-                break;
-            }
-            if (leitor.normalizar(titulo[1]).startsWith('ativas')) {
-                dentro = true;
-            }
-            continue;
-        }
-        if (!dentro) {
-            continue;
-        }
-
-        if (cabecalho === null) {
-            if (!linha.trimStart().startsWith('|')) {
-                continue;
-            }
-            const celulas = leitor.dividirLinha(linha);
-            cabecalho = celulas.map(leitor.normalizar);
-            idIndice = cabecalho.findIndex((nome) => nome.startsWith('id'));
-            statusIndice = cabecalho.findIndex((nome) => nome.startsWith('status'));
-            continue;
-        }
-
-        if (!linha.trimStart().startsWith('|')) {
-            break;
-        }
-        const segmentos = segmentosDaLinha(linha);
-        if (segmentos === null) {
-            break;
-        }
-        const celulas = leitor.dividirLinha(linha);
-        if (/^:?-+:?$/.test(celulas[0] ?? '')) {
-            continue; // linha separadora |---|---|
-        }
-        tabela.push({ indice: i, celulas, segmentos });
-    }
-
-    if (!dentro) {
-        throw new Error('Seção "## Ativas" não encontrada em pendencias.md.');
-    }
-    if (cabecalho === null) {
-        throw new Error('Tabela da seção "## Ativas" não encontrada em pendencias.md.');
-    }
-    if (idIndice < 0) {
-        throw new Error('A tabela de ativas não tem coluna ID.');
-    }
-    if (statusIndice < 0) {
-        throw new Error('A tabela de ativas não tem coluna Status.');
-    }
-
-    return { idIndice, statusIndice, tabela };
-}
-
 function escreverAtomico(caminho, texto, modo) {
     const temporario = path.join(
         path.dirname(caminho),
@@ -465,6 +400,17 @@ function gravarArquivoContexto(caminho, novoTexto, revisaoEsperada) {
  * @param {string} novoStatus pendente | parcial | analise | concluido | descartado
  * @param {{hash?: string}|null} revisaoEsperada revisão devolvida pela última leitura
  */
+/**
+ * Troca o status de uma pendência (botões rápidos da tela).
+ *
+ * Troca de status ativo (pendente/parcial/analise) dentro de Ativas: só a
+ * célula muda. Concluir/descartar: a linha sai da seção Ativas e vai para
+ * a seção Concluídas/Descartadas — o leitor classifica por seção, então
+ * deixar a linha em Ativas com a célula "concluido" fazia o item continuar
+ * na lista de ativas (e nunca aparecer no histórico). Reabrir (status ativo
+ * numa linha de Concluídas/Descartadas) faz o caminho inverso, com o mesmo
+ * ID. Sem a seção de destino no arquivo, troca só a célula (arquivo mínimo).
+ */
 function alterarStatus(caminho, id, novoStatus, revisaoEsperada) {
     const destino = path.resolve(String(caminho ?? ''));
     if (path.basename(destino).toLowerCase() !== 'pendencias.md') {
@@ -481,36 +427,60 @@ function alterarStatus(caminho, id, novoStatus, revisaoEsperada) {
         throw new Error('Status inválido. Use pendente, parcial, analise, concluido ou descartado.');
     }
 
-    const bruto = fs.readFileSync(destino);
-    const info = fs.statSync(destino);
-    const revisaoAtual = {
-        hash: hash(bruto),
-        tamanho: bruto.length,
-        modificadoEm: info.mtimeMs,
-    };
+    const arquivo = lerTexto(destino, 'pendencias.md');
+    conferirRevisao(revisaoEsperada, arquivo.revisaoAtual, 'pendencias.md');
+    const linhas = arquivo.linhas;
 
-    if (revisaoEsperada && typeof revisaoEsperada.hash === 'string'
-        && revisaoEsperada.hash !== revisaoAtual.hash) {
-        throw new Error('O pendencias.md mudou fora do Gerenciador. Recarregue antes de alterar.');
+    // Procura a pendência nas três seções; o status é fixado pela seção em
+    // Concluídas/Descartadas, então a linha precisa mudar de seção junto.
+    const secoes = [
+        { prefixo: 'ativas', nome: 'Ativas', final: null },
+        { prefixo: 'concluidas', nome: 'Concluídas', final: 'concluido' },
+        { prefixo: 'descartadas', nome: 'Descartadas', final: 'descartado' },
+    ];
+    let origem = null;
+    let alvo = null;
+    let cabecalhoOrigem = null;
+    for (const secao of secoes) {
+        let analisada;
+        try {
+            analisada = analisarTabelaSecao(linhas, secao.prefixo, secao.nome);
+        } catch {
+            continue; // seção ausente: não há o que procurar nela
+        }
+        const idIndice = indiceColuna(analisada.cabecalho, ['id']);
+        const encontrada = analisada.tabela.find(
+            ({ celulas }) => String(celulas[idIndice] ?? '').toUpperCase() === idLimpo,
+        );
+        if (encontrada) {
+            origem = secao;
+            alvo = encontrada;
+            cabecalhoOrigem = analisada.cabecalho;
+            break;
+        }
     }
-
-    const temBom = bruto.length >= 3
-        && bruto[0] === 0xEF && bruto[1] === 0xBB && bruto[2] === 0xBF;
-    const texto = bruto.toString('utf8').replace(/^\uFEFF/, '');
-    const eol = texto.includes('\r\n') ? '\r\n'
-        : texto.includes('\n') ? '\n'
-            : texto.includes('\r') ? '\r' : '\n';
-    const linhas = texto.split(/\r\n|\n|\r/);
-    const { idIndice, statusIndice, tabela } = analisarAtivas(linhas);
-
-    const alvo = tabela.find(
-        ({ celulas }) => String(celulas[idIndice] ?? '').toUpperCase() === idLimpo,
-    );
     if (!alvo) {
-        throw new Error('Pendência não encontrada na seção Ativas. Itens de Concluídas/Descartadas têm status fixado pela seção.');
+        throw new Error('Pendência não encontrada nas seções Ativas, Concluídas ou Descartadas.');
     }
 
-    const statusAnterior = leitor.normalizar(alvo.celulas[statusIndice] ?? '');
+    const valores = {};
+    for (const [indice, nome] of [
+        [indiceColuna(cabecalhoOrigem, ['id']), 'id'],
+        [indiceColuna(cabecalhoOrigem, ['pri']), 'pri'],
+        [indiceColuna(cabecalhoOrigem, ['titulo']), 'titulo'],
+        [indiceColuna(cabecalhoOrigem, ['origem']), 'origem'],
+        [indiceColuna(cabecalhoOrigem, ['motivo']), 'motivo'],
+        [indiceColuna(cabecalhoOrigem, ['dono']), 'dono'],
+    ]) {
+        if (indice >= 0) {
+            valores[nome] = alvo.celulas[indice] ?? '';
+        }
+    }
+
+    // Status atual: fixado pela seção de origem; em Ativas, lê a célula.
+    const statusAnterior = origem.final ?? leitor.normalizar(
+        alvo.celulas[indiceColuna(cabecalhoOrigem, ['status'])] ?? '',
+    );
     if (statusAnterior === statusNovo) {
         return {
             alterado: false,
@@ -519,64 +489,85 @@ function alterarStatus(caminho, id, novoStatus, revisaoEsperada) {
             statusNovo,
             ativas: null,
             aviso: null,
-            revisao: revisaoAtual,
+            movidoPara: null,
+            revisao: arquivo.revisaoAtual,
         };
     }
 
-    let ativas = 0;
-    for (const { celulas } of tabela) {
-        const idLinha = String(celulas[idIndice] ?? '').toUpperCase();
-        if (!/^P-\d+$/.test(idLinha)) {
-            continue; // linha vazia do template
+    const destinoFinal = STATUS_FINAIS.has(statusNovo)
+        ? (statusNovo === 'concluido'
+            ? { prefixo: 'concluidas', nome: 'Concluídas' }
+            : { prefixo: 'descartadas', nome: 'Descartadas' })
+        : null;
+    let movidoPara = null;
+    let moveu = false;
+    if (destinoFinal && origem.prefixo !== destinoFinal.prefixo) {
+        // Concluir/descartar: sai de Ativas e vai para a seção final.
+        let cabecalhoDestino = null;
+        try {
+            cabecalhoDestino = analisarTabelaSecao(linhas, destinoFinal.prefixo, destinoFinal.nome).cabecalho;
+        } catch {
+            cabecalhoDestino = null; // sem seção de destino: troca só a célula
         }
-        const statusLinha = idLinha === idLimpo
-            ? statusNovo
-            : leitor.normalizar(celulas[statusIndice] ?? '');
-        if (STATUS_ATIVOS.has(statusLinha)) {
-            ativas++;
+        if (cabecalhoDestino) {
+            const linhaDestino = montarLinhaTabela(cabecalhoDestino, {
+                'id': idLimpo,
+                'pri': valores.pri ?? '',
+                'titulo': valores.titulo ?? '',
+                'origem': valores.origem ?? '',
+                'motivo': valores.motivo ?? '',
+                'evidencia': '',
+                'validado': hojeFortaleza(),
+                'data': hojeFortaleza(),
+            });
+            linhas.splice(alvo.indice, 1);
+            inserirLinhaTabela(arquivo, destinoFinal, linhaDestino);
+            movidoPara = destinoFinal.nome;
+            moveu = true;
         }
+    } else if (!destinoFinal && origem.final) {
+        // Reabrir: sai da seção final e volta para Ativas, com o mesmo ID.
+        const linhaDestino = montarLinhaTabela(
+            analisarTabelaSecao(linhas, 'ativas', 'Ativas').cabecalho,
+            {
+                'id': idLimpo,
+                'pri': valores.pri ?? '',
+                'status': statusNovo,
+                'origem': valores.origem ?? '',
+                'titulo': valores.titulo ?? '',
+                'dono': valores.dono ?? '',
+                'motivo': valores.motivo ?? '',
+                'atualizado': hojeFortaleza(),
+            },
+        );
+        linhas.splice(alvo.indice, 1);
+        inserirLinhaTabela(arquivo, { prefixo: 'ativas', nome: 'Ativas' }, linhaDestino);
+        movidoPara = 'Ativas';
+        moveu = true;
+    }
+    if (!moveu) {
+        // Troca de status ativo dentro de Ativas, ou arquivo sem a seção de
+        // destino: só a célula muda.
+        trocarCelula(linhas, alvo, indiceColuna(cabecalhoOrigem, ['status']), statusNovo);
     }
 
-    const segmento = alvo.segmentos[statusIndice];
-    if (!segmento) {
-        throw new Error('Não encontrei a célula Status da pendência.');
-    }
-    const linhaOriginal = linhas[alvo.indice];
-    linhas[alvo.indice] = linhaOriginal.slice(0, segmento.inicio)
-        + statusNovo
-        + linhaOriginal.slice(segmento.fim);
-
-    let aviso = null;
-    const resumo = /^(\s*-\s*Ativas:\s*)(\d+)/mi;
-    let atualizouResumo = false;
-    for (let i = 0; i < linhas.length; i++) {
-        if (!resumo.test(linhas[i])) {
-            continue;
-        }
-        linhas[i] = linhas[i].replace(resumo, '$1' + ativas);
-        atualizouResumo = true;
-        break;
-    }
-    if (!atualizouResumo) {
-        aviso = 'A linha "- Ativas:" não foi encontrada; o resumo não foi atualizado.';
-    }
-
-    const novoTexto = (temBom ? '\uFEFF' : '') + linhas.join(eol);
-
-    // Confere de novo imediatamente antes de renomear o temporário.
-    if (hash(fs.readFileSync(destino)) !== revisaoAtual.hash) {
-        throw new Error('O pendencias.md mudou durante a alteração. Tente novamente.');
-    }
-    escreverAtomico(destino, novoTexto, info.mode);
-
+    const tabelaFinal = analisarTabelaSecao(linhas, 'ativas', 'Ativas');
+    const resumo = atualizarResumoAtivas(
+        linhas,
+        tabelaFinal.tabela,
+        indiceColuna(tabelaFinal.cabecalho, ['id']),
+        indiceColuna(tabelaFinal.cabecalho, ['status']),
+    );
+    const revisaoNova = gravarTexto(destino, arquivo, juntar(arquivo));
     return {
         alterado: true,
         id: idLimpo,
         statusAnterior,
         statusNovo,
-        ativas,
-        aviso,
-        revisao: revisao(destino),
+        ativas: resumo.ativas,
+        aviso: resumo.aviso,
+        movidoPara,
+        revisao: revisaoNova,
     };
 }
 
@@ -916,7 +907,7 @@ function capturarAnotacoes(contextoDir, opcoes) {
             if (!bullet || /^P-\d+\b/u.test(bullet[2])) {
                 continue;
             }
-            const alvo = pendente.find((anotacao) => anotacao.texto === bullet[2].trim());
+            const alvo = pendente.find((anotacao) => anotacao.linhas[0] === bullet[2].trim());
             if (!alvo) {
                 continue;
             }
@@ -1140,6 +1131,323 @@ function editarStatusTela(contextoDir, arquivoTela, status, opcoes) {
     return { arquivo: nomeArquivo, status: statusLimpo, revisao: revisaoNova };
 }
 
+/** Localiza uma seção `##` (início e fim) pelo título normalizado. */
+function localizarSecao(linhas, tituloNormalizado) {
+    let dentro = false;
+    let inicio = -1;
+    for (let i = 0; i < linhas.length; i++) {
+        const titulo = linhas[i].match(/^##\s+(.+)$/u);
+        if (titulo) {
+            if (dentro) {
+                return { inicio, fim: i };
+            }
+            if (leitor.normalizar(titulo[1]) === tituloNormalizado
+                || leitor.normalizar(titulo[1]).startsWith(tituloNormalizado)) {
+                dentro = true;
+                inicio = i;
+            }
+        }
+    }
+    return dentro ? { inicio, fim: linhas.length } : null;
+}
+
+/** Quebra o texto de uma entrada em linhas limpas (sem vazias). */
+function linhasEntradaSecao(texto) {
+    return String(texto ?? '')
+        .split(/\r\n|\n|\r/)
+        .map((linha) => linha.trim())
+        .filter((linha) => linha !== '');
+}
+
+/**
+ * Reescreve uma seção inteira de `decisoes.md` ou `armadilhas.md`: a seção
+ * é a unidade de edição — título e entradas são gravados de uma vez, com as
+ * linhas agrupadas dentro de cada entrada. `entradas` é um array de textos
+ * (cada um pode ter várias linhas, separadas por `\n`); entradas vazias são
+ * ignoradas. `tituloNovo`, quando dado e diferente, renomeia a linha `##`
+ * da seção. Gravação atômica com detecção de alteração externa.
+ * @returns {{arquivo: string, secao: string, entradas: number, revisao: object}}
+ */
+function editarSecao(contextoDir, arquivo, secao, alteracoes, opcoes) {
+    const nomeArquivo = String(arquivo ?? '').trim();
+    if (nomeArquivo.toLowerCase() !== 'decisoes.md' && nomeArquivo.toLowerCase() !== 'armadilhas.md') {
+        throw new Error('O gravador só edita seções de decisoes.md e armadilhas.md.');
+    }
+    const secaoLimpa = validarTexto(secao, 'Seção');
+    const mudancas = alteracoes && typeof alteracoes === 'object' ? alteracoes : {};
+    const tituloNovo = mudancas.tituloNovo === undefined || mudancas.tituloNovo === null
+        ? undefined
+        : validarTexto(mudancas.tituloNovo, 'Título da seção');
+    if (!Array.isArray(mudancas.entradas)) {
+        throw new Error('Informe as entradas da seção.');
+    }
+    const entradas = mudancas.entradas
+        .map((entrada) => linhasEntradaSecao(entrada))
+        .filter((linhasEntrada) => linhasEntrada.length > 0);
+    const { revisaoEsperada } = extrairOpcoes(opcoes);
+    const caminho = path.join(pastaContexto(contextoDir), nomeArquivo);
+    const dados = lerTexto(caminho, nomeArquivo);
+    conferirRevisao(revisaoEsperada, dados.revisaoAtual, nomeArquivo);
+
+    const localizada = localizarSecao(dados.linhas, leitor.normalizar(secaoLimpa));
+    if (!localizada) {
+        throw new Error('Seção "' + secaoLimpa + '" não encontrada em ' + nomeArquivo + '.');
+    }
+    const tituloAtual = dados.linhas[localizada.inicio].replace(/^##\s+/, '').trim();
+    const tituloFinal = tituloNovo ?? tituloAtual;
+    const novas = ['## ' + tituloFinal, ''];
+    entradas.forEach((entrada, i) => {
+        if (i > 0) {
+            novas.push('');
+        }
+        novas.push('- ' + entrada[0]);
+        entrada.slice(1).forEach((continuacao) => novas.push('  ' + continuacao));
+    });
+    if (localizada.fim < dados.linhas.length) {
+        novas.push('');
+    }
+    dados.linhas.splice(localizada.inicio, localizada.fim - localizada.inicio, ...novas);
+    const revisaoNova = gravarTexto(caminho, dados, juntar(dados));
+    return { arquivo: nomeArquivo, secao: tituloFinal, entradas: entradas.length, revisao: revisaoNova };
+}
+
+// ---------------------------------------------------------------- dia de trabalho
+
+const CAMPOS_SESSAO = ['ultima_atualizacao', 'dia_de_trabalho', 'jornada_iniciada_em', 'status_dia'];
+
+/** Localiza o bloco ```yaml do topo de estado-atual.md (início e fim). */
+function localizarBlocoYaml(linhas) {
+    let inicio = -1;
+    for (let i = 0; i < linhas.length; i++) {
+        if (/^```yaml\s*$/.test(linhas[i])) {
+            inicio = i;
+            break;
+        }
+    }
+    if (inicio < 0) {
+        return null;
+    }
+    for (let i = inicio + 1; i < linhas.length; i++) {
+        if (/^```\s*$/.test(linhas[i])) {
+            return { inicio, fim: i };
+        }
+    }
+    return null;
+}
+
+/** Lê os valores `chave: valor` do bloco yaml (comentários `#` ignorados). */
+function lerYamlDoBloco(linhas, bloco) {
+    const valores = {};
+    for (let i = bloco.inicio + 1; i < bloco.fim; i++) {
+        const linha = linhas[i].replace(/#.*$/, '').trim();
+        if (linha === '' || !linha.includes(':')) {
+            continue;
+        }
+        const separador = linha.indexOf(':');
+        const chave = linha.slice(0, separador).trim();
+        const valor = linha.slice(separador + 1).trim();
+        valores[chave] = valor === '' || valor.toLowerCase() === 'null' ? null : valor;
+    }
+    return valores;
+}
+
+/**
+ * Troca só o valor de uma chave dentro do bloco yaml, preservando o resto
+ * da linha (espaços e comentário `#`). Devolve `false` quando a chave não
+ * existe no bloco.
+ */
+function trocarValorYaml(linhas, bloco, chave, valorNovo) {
+    const texto = valorNovo === null || valorNovo === undefined ? 'null' : String(valorNovo);
+    const regex = new RegExp('^(\\s*' + chave + ':\\s*)([^#]*?)(\\s*)(#.*)?$');
+    for (let i = bloco.inicio + 1; i < bloco.fim; i++) {
+        const partes = linhas[i].match(regex);
+        if (partes) {
+            linhas[i] = partes[1] + texto + (partes[3] || '') + (partes[4] || '');
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Normaliza `AAAA-MM-DD HH:MM` para `AAAA-MM-DD HH:MM:SS` (só para comparar). */
+function normalizarDataHora(valor) {
+    const texto = String(valor ?? '').trim();
+    return texto.length === 16 ? texto + ':00' : texto;
+}
+
+function validarCampoSessao(chave, valor, yamlAtual) {
+    if (valor === null || valor === undefined) {
+        return null;
+    }
+    const texto = String(valor).trim();
+    if (texto === '' || texto.toLowerCase() === 'null') {
+        return null;
+    }
+    if (chave === 'dia_de_trabalho') {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(texto) || Number.isNaN(Date.parse(texto + 'T00:00:00'))) {
+            throw new Error('Dia de trabalho inválido. Use o formato AAAA-MM-DD.');
+        }
+        if (texto > hojeFortaleza()) {
+            throw new Error('Dia de trabalho não pode ser uma data futura.');
+        }
+        return texto;
+    }
+    if (chave === 'status_dia') {
+        const status = leitor.normalizar(texto);
+        if (status !== 'aberto' && status !== 'fechado') {
+            throw new Error('Status do dia inválido. Use aberto ou fechado.');
+        }
+        return status;
+    }
+    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(texto)
+        || Number.isNaN(Date.parse(texto.replace(' ', 'T')))) {
+        throw new Error('Data e hora inválidas para "' + chave + '". Use o formato AAAA-MM-DD HH:MM.');
+    }
+    if (chave === 'ultima_atualizacao' && yamlAtual && yamlAtual.ultima_atualizacao) {
+        if (normalizarDataHora(texto) < normalizarDataHora(yamlAtual.ultima_atualizacao)) {
+            throw new Error('ultima_atualizacao não pode ser anterior à atual ('
+                + yamlAtual.ultima_atualizacao + ').');
+        }
+    }
+    return texto;
+}
+
+/**
+ * Abre o dia de trabalho ("começando mais um dia", protocolo do `AGENTS.md`
+ * do contexto): `dia_de_trabalho` = hoje, `jornada_iniciada_em` = agora,
+ * `status_dia` = aberto. `ultima_atualizacao` NÃO é tocada.
+ * - dia `null` → abre; hoje + aberto → não faz nada; hoje + fechado →
+ *   reabre só com `confirmacaoHumana`; antes de hoje + fechado → abre;
+ *   antes de hoje + aberto → só com `confirmacaoHumana` (o dia anterior
+ *   ficou aberto); dia no futuro → erro.
+ * @returns {{aberto: boolean, motivo: string|null, dia: string, revisao: object}}
+ */
+function abrirDia(contextoDir, opcoes) {
+    const { revisaoEsperada, confirmacaoHumana } = extrairOpcoes(opcoes);
+    const caminho = path.join(pastaContexto(contextoDir), 'estado-atual.md');
+    const dados = lerTexto(caminho, 'estado-atual.md');
+    conferirRevisao(revisaoEsperada, dados.revisaoAtual, 'estado-atual.md');
+    const bloco = localizarBlocoYaml(dados.linhas);
+    if (!bloco) {
+        throw new Error('Bloco ```yaml não encontrado em estado-atual.md.');
+    }
+    const yaml = lerYamlDoBloco(dados.linhas, bloco);
+    const hoje = hojeFortaleza();
+    const agora = agoraFortaleza();
+    const dia = yaml.dia_de_trabalho ?? null;
+    const status = yaml.status_dia ? leitor.normalizar(yaml.status_dia) : null;
+    if (dia !== null && dia > hoje) {
+        throw new Error('dia_de_trabalho está no futuro (' + dia + '). Corrija a data antes de abrir o dia.');
+    }
+    if (dia === hoje && status === 'aberto') {
+        return { aberto: false, motivo: 'O dia de hoje já está aberto.', dia, revisao: dados.revisaoAtual };
+    }
+    if (dia === hoje && status === 'fechado' && !confirmacaoHumana) {
+        throw new Error('O dia de hoje já foi fechado. Confirme para reabrir o dia.');
+    }
+    if (dia !== null && dia < hoje && status === 'aberto' && !confirmacaoHumana) {
+        throw new Error('O dia ' + dia + ' ficou aberto. Confirme para abrir um novo dia.');
+    }
+    trocarValorYaml(dados.linhas, bloco, 'dia_de_trabalho', hoje);
+    trocarValorYaml(dados.linhas, bloco, 'jornada_iniciada_em', agora);
+    trocarValorYaml(dados.linhas, bloco, 'status_dia', 'aberto');
+    const revisaoNova = gravarTexto(caminho, dados, juntar(dados));
+    return { aberto: true, motivo: null, dia: hoje, revisao: revisaoNova };
+}
+
+/**
+ * Encerra o dia de trabalho ("Encerrar o dia", único que fecha): exige dia
+ * aberto e `confirmacaoHumana: true`; grava `status_dia: fechado` +
+ * `ultima_atualizacao` = agora e registra uma entrada no `log.md`.
+ * @returns {{fechado: boolean, motivo: string|null, dia: string, revisao: object, aviso: string|null}}
+ */
+function encerrarDia(contextoDir, opcoes) {
+    const opcoesObjeto = opcoes && typeof opcoes === 'object' ? opcoes : {};
+    const { revisaoEsperada, confirmacaoHumana } = extrairOpcoes(opcoesObjeto);
+    if (!confirmacaoHumana) {
+        throw new Error('Encerrar o dia exige confirmação humana explícita.');
+    }
+    const contexto = pastaContexto(contextoDir);
+    const caminho = path.join(contexto, 'estado-atual.md');
+    const dados = lerTexto(caminho, 'estado-atual.md');
+    conferirRevisao(revisaoEsperada, dados.revisaoAtual, 'estado-atual.md');
+    const bloco = localizarBlocoYaml(dados.linhas);
+    if (!bloco) {
+        throw new Error('Bloco ```yaml não encontrado em estado-atual.md.');
+    }
+    const yaml = lerYamlDoBloco(dados.linhas, bloco);
+    const dia = yaml.dia_de_trabalho ?? null;
+    if (dia === null) {
+        throw new Error('O dia não foi aberto (dia_de_trabalho vazio). Abra o dia antes de encerrar.');
+    }
+    const status = yaml.status_dia ? leitor.normalizar(yaml.status_dia) : null;
+    if (status === 'fechado') {
+        return { fechado: false, motivo: 'O dia já está fechado.', dia, revisao: dados.revisaoAtual, aviso: null };
+    }
+    const agora = agoraFortaleza();
+    trocarValorYaml(dados.linhas, bloco, 'status_dia', 'fechado');
+    trocarValorYaml(dados.linhas, bloco, 'ultima_atualizacao', agora);
+    const revisaoNova = gravarTexto(caminho, dados, juntar(dados));
+    try {
+        const log = adicionarEntradaLog(
+            contexto,
+            'Dia ' + dia + ' encerrado.',
+            { revisaoEsperada: opcoesObjeto.revisaoLog ?? null },
+        );
+        return { fechado: true, motivo: null, dia, revisao: revisaoNova, aviso: null, logTotal: log.total };
+    } catch (erro) {
+        return {
+            fechado: true,
+            motivo: null,
+            dia,
+            revisao: revisaoNova,
+            aviso: 'Dia fechado, mas a entrada no log falhou: ' + erro.message,
+        };
+    }
+}
+
+/**
+ * Edita os campos do bloco yaml da sessão/dia em `estado-atual.md`
+ * (`ultima_atualizacao`, `dia_de_trabalho`, `jornada_iniciada_em`,
+ * `status_dia`). Só os campos dados mudam; o resto do arquivo (incluindo
+ * comentários do bloco e as seções abaixo) é preservado. Valida formatos e
+ * a monotonicidade de `ultima_atualizacao`.
+ * @returns {{alterado: boolean, yaml: object, revisao: object}}
+ */
+function editarSessao(contextoDir, campos, opcoes) {
+    const mudancas = campos && typeof campos === 'object' ? campos : {};
+    const chaves = Object.keys(mudancas);
+    if (chaves.length === 0) {
+        throw new Error('Informe ao menos um campo da sessão.');
+    }
+    for (const chave of chaves) {
+        if (!CAMPOS_SESSAO.includes(chave)) {
+            throw new Error('Campo desconhecido: ' + chave + '.');
+        }
+    }
+    const { revisaoEsperada } = extrairOpcoes(opcoes);
+    const caminho = path.join(pastaContexto(contextoDir), 'estado-atual.md');
+    const dados = lerTexto(caminho, 'estado-atual.md');
+    conferirRevisao(revisaoEsperada, dados.revisaoAtual, 'estado-atual.md');
+    const bloco = localizarBlocoYaml(dados.linhas);
+    if (!bloco) {
+        throw new Error('Bloco ```yaml não encontrado em estado-atual.md.');
+    }
+    const yaml = lerYamlDoBloco(dados.linhas, bloco);
+    const valores = {};
+    for (const chave of chaves) {
+        valores[chave] = validarCampoSessao(chave, mudancas[chave], yaml);
+    }
+    for (const [chave, valor] of Object.entries(valores)) {
+        if (!trocarValorYaml(dados.linhas, bloco, chave, valor)) {
+            dados.linhas.splice(bloco.fim, 0, chave + ': ' + (valor ?? 'null'));
+            bloco.fim += 1;
+        }
+    }
+    const revisaoNova = gravarTexto(caminho, dados, juntar(dados));
+    return { alterado: true, yaml: valores, revisao: revisaoNova };
+}
+
 module.exports = {
     normalizarStatus,
     revisao,
@@ -1153,4 +1461,8 @@ module.exports = {
     adicionarDecisao,
     adicionarArmadilha,
     editarStatusTela,
+    editarSecao,
+    abrirDia,
+    encerrarDia,
+    editarSessao,
 };

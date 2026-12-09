@@ -220,8 +220,10 @@ function lerEstado(caminho) {
         }
     }
 
-    // Bloco "Anotações manuais": vai até a próxima linha de traços ou próximo `##`
-    const anotacoes = [];
+    // Bloco "Anotações manuais": vai até a próxima linha de traços ou próximo `##`.
+    // Uma anotação é um bullet com suas continuações: linhas quebradas no
+    // arquivo ficam juntas numa anotação só, nunca viram anotações soltas.
+    const linhasBloco = [];
     let dentro = false;
     for (let linha of linhas) {
         if (!dentro) {
@@ -233,19 +235,23 @@ function lerEstado(caminho) {
         if (/^-{3,}\s*$/.test(linha) || /^##\s/.test(linha)) {
             break;
         }
-        let limpa = linha.trim();
-        if (limpa === '' || limpa.startsWith('>')) {
+        if (linha.trim().startsWith('>')) {
             continue;
         }
-        limpa = limpa.replace(/^[-*]\s+/, '');
+        linhasBloco.push(linha);
+    }
+    const anotacoes = agruparEntradas(linhasBloco).map((entrada) => {
+        const conteudo = entrada.linhas.map((linha, i) => (i === 0
+            ? linha.replace(/^\s*[-*]\s+/, '')
+            : linha).trim());
         let id = null;
-        const comId = limpa.match(/^(P-\d+)\b[\s:.\-—]*(.*)$/u);
+        const comId = conteudo[0].match(/^(P-\d+)\b[\s:.\-—]*(.*)$/u);
         if (comId) {
             id = comId[1].toUpperCase();
-            limpa = comId[2];
+            conteudo[0] = comId[2];
         }
-        anotacoes.push({ id, texto: limpa });
-    }
+        return { id, texto: conteudo.join('\n'), linhas: conteudo };
+    });
 
     return { existe: true, yaml, anotacoes };
 }
@@ -340,16 +346,46 @@ function dividirSecoes(md) {
     return secoes;
 }
 
-/** Extrai os bullets (`- ...`) das linhas de uma seção, sem o marcador. */
-function bulletsDaSecao(linhas) {
-    const bullets = [];
-    for (const linha of linhas) {
-        const bullet = linha.match(/^\s*[-*]\s+(.+)$/u);
-        if (bullet && bullet[1].trim() !== '') {
-            bullets.push(bullet[1].trim());
+/** Extrai os bullets (`- ...`) das linhas de uma seção, sem o marcador.
+ * Cada entrada é um bullet MAIS suas linhas de continuação (texto quebrado
+ * em várias linhas no arquivo): uma entrada é um item só, nunca uma linha
+ * solta. Uma linha em branco encerra a entrada. Devolve, por entrada,
+ * `{ texto, linhas, indice }`: `texto` é a entrada inteira (primeira linha
+ * sem o marcador + continuações, unidas por `\n`); `linhas` são as linhas
+ * cruas da entrada (a primeira com o marcador); `indice` é o índice da
+ * primeira linha no array de entrada. Uma linha solta antes de qualquer
+ * bullet vira uma entrada própria. */
+function agruparEntradas(linhas) {
+    const entradas = [];
+    let atual = null;
+    for (let i = 0; i < linhas.length; i++) {
+        const linha = linhas[i];
+        if (linha.trim() === '') {
+            atual = null;
+            continue;
         }
+        const bullet = linha.match(/^(\s*[-*]\s+)(.+)$/u);
+        if (bullet && bullet[2].trim() !== '') {
+            atual = { texto: bullet[2].trim(), linhas: [linha], indice: i };
+            entradas.push(atual);
+            continue;
+        }
+        if (!atual) {
+            atual = { texto: linha.trim(), linhas: [linha], indice: i };
+            entradas.push(atual);
+            continue;
+        }
+        atual.linhas.push(linha);
+        atual.texto += '\n' + linha.trim();
     }
-    return bullets;
+    return entradas;
+}
+
+/** Extrai os bullets (`- ...`) das linhas de uma seção, sem o marcador.
+ * Devolve as entradas agrupadas (ver `agruparEntradas`): cada bullet com
+ * suas continuações é uma entrada só. */
+function bulletsDaSecao(linhas) {
+    return agruparEntradas(linhas);
 }
 
 /**
@@ -360,8 +396,9 @@ function lerDecisoes(caminho) {
     const md = lerArquivo(caminho);
     const saida = [];
     for (const secao of dividirSecoes(md)) {
-        for (const bullet of bulletsDaSecao(secao.linhas)) {
-            const proposta = bullet.match(/^P-([A-Za-z0-9]+)\s*\(proposta[^)]*\)\s*:?\s*(.*)$/iu);
+        for (const entrada of bulletsDaSecao(secao.linhas)) {
+            const bullet = entrada.texto;
+            const proposta = bullet.match(/^P-([A-Za-z0-9]+)\s*\(proposta[^)]*\)\s*:?\s*([\s\S]*)$/iu);
             if (proposta) {
                 saida.push({
                     id: null,
@@ -373,7 +410,7 @@ function lerDecisoes(caminho) {
                 });
                 continue;
             }
-            const decisao = bullet.match(/^D(\d+):\s*(.*)$/u);
+            const decisao = bullet.match(/^D(\d+):\s*([\s\S]*)$/u);
             const texto = decisao ? decisao[2].trim() : bullet;
             const altera = texto.match(/Altera:\s*([^.;\n]+)/iu);
             saida.push({
@@ -397,8 +434,8 @@ function lerArmadilhas(caminho) {
     const md = lerArquivo(caminho);
     const saida = [];
     for (const secao of dividirSecoes(md)) {
-        for (const bullet of bulletsDaSecao(secao.linhas)) {
-            saida.push({ texto: bullet, secao: secao.titulo });
+        for (const entrada of bulletsDaSecao(secao.linhas)) {
+            saida.push({ texto: entrada.texto, secao: secao.titulo });
         }
     }
     return saida;
@@ -423,16 +460,17 @@ function lerLog(caminho) {
 }
 
 /**
- * Lê `padroes-projeto.md`: texto integral e seções `##` com suas linhas.
- * @returns {{texto: string, secoes: Array<{titulo: string, linhas: string[]}>}}
+ * Lê `padroes-projeto.md`: texto integral e seções `##` com suas entradas.
+ * Cada entrada é um bullet com suas continuações (ver `agruparEntradas`):
+ * a seção é a unidade, e as linhas ficam agrupadas dentro dela — nunca uma
+ * linha solta como item.
+ * @returns {{texto: string, secoes: Array<{titulo: string, linhas: Array<{texto: string, linhas: string[], indice: number}>}>}}
  */
 function lerPadroes(caminho) {
     const md = lerArquivo(caminho);
     const secoes = dividirSecoes(md).map((secao) => ({
         titulo: secao.titulo,
-        linhas: secao.linhas
-            .map((linha) => linha.replace(/^\s*[-*]\s+/, '').trim())
-            .filter((linha) => linha !== ''),
+        linhas: agruparEntradas(secao.linhas),
     }));
     return { texto: md, secoes };
 }
@@ -608,6 +646,7 @@ module.exports = {
     lerEstado,
     listarPastas,
     agora,
+    agruparEntradas,
     lerDecisoes,
     lerArmadilhas,
     lerLog,

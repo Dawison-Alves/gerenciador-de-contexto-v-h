@@ -94,14 +94,18 @@ Ao concluir uma etapa:
    - **Estado atual e próximo passo**: o que ficou pronto e qual é o próximo.
    - Se a etapa mudou arquitetura, contrato, segurança ou build, atualizar a
      seção correspondente.
-2. Subir a versão em `package.json` e no título de versão do `documentacao.md`:
-   - regra da v-h: **um minor por etapa** (`1.0.0` → `1.1.0` → `1.2.0` → `1.3.0` → `1.4.0`).
+2. Subir a versão em `package.json` e no título de versão do `documentacao.md`,
+   seguindo a regra de versionamento (ver §4 de `documentacao.md`):
+   - **MAJOR** (`1.0.0` → `2.0.0`): funcionalidade nova implementada.
+   - **MINOR** (`1.0.0` → `1.1.0`): funcionalidade existente retrabalhada, melhorada ou expandida.
+   - **PATCH** (`1.1.0` → `1.1.1`): correção de bugs.
+   - Formato sempre `x.y.z`. A regra vale daqui para frente: a 1.3.0 e a 1.4.0, já publicadas com tags, não são renumeradas — a próxima funcionalidade nova será a 2.0.0.
 3. Rodar os testes mínimos da seção 8.
 4. **Não commitar** até o usuário escrever `PODE COMMITAR`.
 5. Quando autorizado, o commit e a tag usam a versão documentada
    (ex.: `v1.0`). O `git push` sobe branch e tags.
 
-A versão atual do app é **1.4.0**. A versão 0.1 era o painel web em PHP,
+A versão atual do app é **1.4.1**. A versão 0.1 era o painel web em PHP,
 removido na 1.1.0 por ordem do Dawison; as versões 0.12/0.13 foram o desktop
 antes da v-h.
 
@@ -130,14 +134,14 @@ Regras:
 ## 5. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.4.0 (desktop/Electron, v-h)
+raiz/                        versão 1.4.1 (desktop/Electron, v-h)
 ├── AGENTS.md                instruções (este arquivo)
 ├── CONTRATO-VH.md           contrato de interfaces da v-h
 ├── documentacao.md          documentação vigente + histórico
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado, exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.4.0, scripts e build
+├── package.json             versão 1.4.1, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release

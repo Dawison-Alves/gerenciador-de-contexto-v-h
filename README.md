@@ -7,7 +7,7 @@ alterar o que é do humano alterar. É um app desktop em Electron, sem
 navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
 com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.4.0
+**Versão atual:** 1.4.1
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma

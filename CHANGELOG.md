@@ -1,5 +1,16 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.4.1 — 2026-12-09
+
+- Correção da fixture dos testes de padrões: `testes/padroes.test.js` e
+  `testes/nucleo-vh.test.js` copiavam o contexto vh-2 de um diretório fora do
+  repositório, que só existe na máquina de desenvolvimento — no GitHub
+  Actions o `npm test` falhava e o instalador nunca era gerado. Novo
+  `testes/fixture-veiculo.js` monta a fixture a partir do template do
+  próprio repositório (`modelo-contexto/`, formato vh-2 em branco) com o
+  conteúdo do projeto-veículo embutido; nenhum teste depende mais de
+  arquivos fora do repo.
+
 ## 1.4.0 — 2026-12-09
 
 - Instalador Windows (NSIS): `GerenciadorDeContextoVH-setup-1.4.0.exe`, com

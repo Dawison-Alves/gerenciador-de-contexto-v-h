@@ -1,6 +1,6 @@
 # Gerenciador de Contexto v-h — documentação
 
-> **Versão atual: 1.4.0** (desktop/Electron, v-h).
+> **Versão atual: 1.4.1** (desktop/Electron, v-h).
 > As regras do agente ficam em `AGENTS.md`. A v-h é só desktop; a versão
 > web 0.1 foi removida na 1.1.0.
 >
@@ -37,13 +37,13 @@ Este repositório reúne três sistemas independentes:
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.4.0** |
+| Versão | **1.4.1** |
 | Natureza | Desktop (Electron), instalável, leitura + **gerenciamento completo do contexto** |
-| Última etapa concluída | 1.4.0 — instalador Windows (NSIS) com atalho no menu Iniciar e desinstalador; aba Sobre com versão, log de alterações (`CHANGELOG.md`) e atualização automática pelo GitHub (`electron-updater`, sem `git pull`/`npm install`); versão portátil removida (só instalador); publicação automática por GitHub Actions (`.github/workflows/release.yml` gera o instalador na tag e anexa na Release) |
+| Última etapa concluída | 1.4.1 — correção (patch) da fixture dos testes: `testes/padroes.test.js` e `testes/nucleo-vh.test.js` copiavam o contexto vh-2 de um diretório fora do repositório; novo `testes/fixture-veiculo.js` monta a fixture a partir do template `modelo-contexto/` com o conteúdo do projeto-veículo embutido, e nenhum teste depende mais de arquivos fora do repo (o GitHub Actions falhava no `npm test` e o instalador da 1.4.0 nunca foi gerado) |
 | Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao), `npm run smoke`, smoke do app empacotado |
 | Próximo passo | **Fase 2**: `fs.watch`, memória de janela e atalho com ícone |
 | Bloqueios | Nenhum |
-| Commit | **Não publicado ainda** — a 1.4.0 (que inclui a 1.3.0) será publicada depois, em commit próprio, pelo navegador |
+| Commit | **Não publicado ainda** — a 1.4.1 será publicada depois, em commit próprio, pelo navegador, com re-disparo do GitHub Actions; a 1.4.0 já está publicada (Release `v1.4.0`) |
 
 O que já funciona:
 
@@ -161,21 +161,22 @@ formato:
 8. **Electron seguro.** `contextIsolation`, `sandbox`, `nodeIntegration` desligado,
    CSP restritiva e preload mínimo.
 9. **Documentação e versão andam juntas.** Toda etapa concluída atualiza este
-   documento e sobe um minor em `package.json` (regra da v-h: `1.0.0` →
-   `1.1.0` → …).
+   documento e sobe a versão em `package.json` conforme a regra de
+   versionamento (§4: MAJOR = funcionalidade nova, MINOR = funcionalidade
+   existente retrabalhada/melhorada/expandida, PATCH = correção de bug).
 10. **Commit só com `PODE COMMITAR`**, seguido de `git push` e tag da versão.
 
 ## 3. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.4.0 (desktop, v-h)
+raiz/                        versão 1.4.1 (desktop, v-h)
 ├── AGENTS.md                instruções do agente
 ├── CONTRATO-VH.md           contrato de interfaces da v-h (não apagar)
 ├── documentacao.md          este documento
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado e exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.4.0, scripts e build
+├── package.json             versão 1.4.1, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release
@@ -255,7 +256,11 @@ documento.
 - Versão 0.13: alteração manual de status + renomeação visível + rodapé.
 - **Versão 1.0.0 (v-h): contexto completo + instalação + projetos salvos.**
   Deriva da 0.13.0 e do formato vh-2.
-- **Cada etapa concluída sobe um minor**: `1.0.0` → `1.1.0` → `1.2.0` → `1.3.0` → `1.4.0`.
+- **Regra de versionamento (definida pelo Dawison em 2026-12-09, vale daqui para frente):**
+  - **MAJOR** (`1.0.0` → `2.0.0`): funcionalidade nova implementada.
+  - **MINOR** (`1.0.0` → `1.1.0`): funcionalidade existente retrabalhada, melhorada ou expandida.
+  - **PATCH** (`1.1.0` → `1.1.1`): correção de bugs.
+  - Formato sempre `x.y.z`. A 1.3.0 e a 1.4.0, já publicadas com tags, não são renumeradas; a próxima funcionalidade nova será a `2.0.0`.
 - O número aparece em `package.json`, neste documento, no `README.md` e na tag
   do Git.
 - A tag `v0.1` aponta para o commit da versão web original; a `v0.12` aponta
@@ -276,6 +281,7 @@ documento.
 | 1.2.0 | 2026-12-09 | **`build.bat` — gerar o executável em um clique (Windows):** duplo clique na raiz do repo verifica Node.js/npm (mensagem clara se faltar), roda `npm install`, `npm test` e `npm run dist:portable` em etapas numeradas `[1/4]`–`[4/4]`, para com erro e pausa se qualquer etapa falhar, e mostra o `.exe` gerado em `dist\` ao final. Sem porcentagem inventada: o progresso real vem dos logs do npm/electron-builder. Usa `call` antes de cada `npm` (sem ele o `.bat` encerraria) e `%~dp0` para rodar a partir da pasta do script. | `npm test` (59 testes); revisão linha a linha do `.bat` (o build em si não foi rodado aqui — alvo Windows) |
 | 1.3.0 | 2026-12-09 | **Biblioteca de padrões de projeto:** novo `nucleo/padroes.js` — a biblioteca vive em `dados/padroes/`, um `.md` por padrão, no mesmo formato do `padroes-projeto.md` (nome do padrão = nome do arquivo sem `.md`); listar, ler, criar, excluir, renomear (arquivo + tag), copiar (`<nome>-copia.md`) e criar/editar/excluir item por seção (cria a seção se preciso); nomes validados (sem `/`, `\`, `..`). **Tag de identificação:** primeira linha `<!-- padrão: <nome> -->`, só um comentário — não vira seção nem quebra o leitor; `lerContextoCompleto` devolve `padraoEmUso` (ou `null`, nunca inventa nome) e a revisão de `padroes-projeto.md`; o painel mostra "Padrão em uso" na aba Padrões, na aba Padrões e Mapa e na barra do estado. **Aplicar padrão:** copia o arquivo da biblioteca para `<projeto>/contexto/padroes-projeto.md` com a tag na primeira linha, só com `window.confirm` (a tela checa antes as referências a `padroes-projeto.md §N` no `decisoes.md` e avisa na confirmação e no resultado); gravação atômica com detecção de alteração externa (`gravador.gravarArquivoContexto`) e entrada no `log.md` do projeto ("Padrão <nome> aplicado pelo Gerenciador"); pode escolher o projeto aberto ou um projeto salvo. **Interface:** nova aba "Padrões" (9ª aba), com formulários embutidos (sem `window.prompt`). O formato vh-2 não muda: não há vh-3 e nada em `modelo-contexto/` foi tocado. | `npm test` (79 testes: 59 existentes + 20 `padroes`); `node --check` em todos os arquivos; teste funcional no Chromium com `window.painel` simulado (26 verificações: 9 abas, criar/ver/editar/renomear/copiar/excluir padrão, itens por seção, aplicar com `window.confirm` e aviso de §3, "Padrão em uso", `window.prompt` nunca chamado) |
 | 1.4.0 | 2026-12-09 | **Instalador Windows (NSIS) + aba Sobre com atualização automática pelo GitHub:** `electron-updater` (dependência de runtime) com provider GitHub (`Dawison-Alves/gerenciador-de-contexto-v-h`); `build.win.target` passa a ter `dir` + `nsis`; `build.nsis` com `oneClick: false` (escolher pasta, atalho no menu Iniciar, desinstalador, instalação por usuário sem admin), `artifactName` `GerenciadorDeContextoVH-setup-${version}.exe`; novo script `npm run dist:instalador`. **Atualização:** novo `electron/atualizador.js` (só funciona no app empacotado; em dev devolve erro claro) — `autoDownload: false`, download manual com progresso, `autoInstallOnAppQuit: true`, eventos repassados à tela por `atualizacao:estado`; novo `nucleo/atualizacao.js` (puro: `compararVersoes`, `ehAtualizacaoDisponivel`, `lerChangelog`); novos IPC `painel:sobre`, `painel:verificarAtualizacao`, `painel:instalarAtualizacao`. **Aba Sobre (10ª aba):** versão (`app.getVersion()`), log de alterações (`CHANGELOG.md` novo, empacotado em `build.files` e exibido como texto) e botões "Verificar atualizações" / "Instalar atualização e reiniciar" (só habilitado com download pronto); sem internet ou sem release, mensagem clara em pt-BR. **Publicação por Release:** subir o código no `main` e criar a tag `vX.Y.Z` — o GitHub Actions (`.github/workflows/release.yml`, runner `windows-latest`) roda `npm ci`, `npm test` e `npm run dist:instalador` (`--publish never`, para o electron-builder não criar a Release como rascunho) e anexa o instalador + `latest.yml` (+ `.blockmap`) na Release da tag, sem upload manual (repositório público: Actions gratuito). Sem assinatura de código: o SmartScreen avisa na primeira instalação. **Versão portátil removida nesta etapa, por ordem do Dawison:** sem script `dist:portable`, sem `build.portable`, sem `.exe` único; o `build.bat` passa a gerar o instalador (`npm run dist:instalador`) e o alvo `dir` (`npm run dist`) continua só para desenvolvimento e smoke tests. Nada em `modelo-contexto/` foi tocado e a biblioteca de padrões da 1.3.0 não muda. | `npm test` (88 testes: 79 existentes + 9 `atualizacao`); `node --check` em todos os arquivos; o primeiro build do instalador e o primeiro teste de atualização só podem ser feitos no PC Windows do Dawison (alvo win, sem Electron com display aqui) |
+| 1.4.1 | 2026-12-09 | **Correção (patch, não minor):** a fixture dos testes copiava o contexto vh-2 de `teste-sistema-contexto/vh-2/contexto`, diretório que só existe na máquina de desenvolvimento — no GitHub Actions o `npm test` falhava (os testes de `padroes.test.js` e de `nucleo-vh.test.js` dependiam dele) e o instalador da 1.4.0 nunca foi gerado nem anexado à Release. Novo `testes/fixture-veiculo.js`: monta a fixture a partir do template do próprio repositório (`modelo-contexto/`, formato vh-2 em branco) com o conteúdo do projeto-veículo embutido (decisões D1–D5, P-CPF, pendências P-001–P-003, log, mapa, padrões, telas/clientes.md); `testes/padroes.test.js` e `testes/nucleo-vh.test.js` passam a usar o helper. Duas linhas do conteúdo que citavam caminhos da máquina de desenvolvimento foram adaptadas para comandos genéricos (nenhum teste afirma o conteúdo delas). Nenhum teste depende mais de arquivos fora do repo. | `npm test` (88 testes) no repo original e em cópia limpa em /tmp (sem o diretório externo, com `node_modules` linkado); `node --check` nos arquivos alterados |
 
 > A tag `v1.0` marca o commit da v-h. A `v0.13` marca a alteração de status; a
 > `v0.12`, a reestruturação desktop; a `v0.1`, a versão web em PHP.
@@ -791,11 +797,11 @@ comandos já documentados neste repositório.
 ### Automatizados
 
 - `npm test`: testes do leitor (11) + do gravador (8) + `nucleo-vh` (40) +
-  `padroes` (20) + `atualizacao` (9) = 88 testes (funções novas da v-h, com fixture em
-  `testes/fixtures/projeto-vh/`, montada pelo próprio teste a partir do
-  contexto vh-2 — sem copiar arquivos de projeto real para o repo; os testes
-  de padrões usam diretórios temporários próprios; os testes de atualização
-  são puros — comparação de versão e leitura do CHANGELOG — sem Electron nem rede).
+  `padroes` (20) + `atualizacao` (9) = 88 testes (funções novas da v-h, com fixture autocontida em
+  `testes/fixture-veiculo.js`, montada pelo próprio teste a partir do template `modelo-contexto/`
+  (vh-2 em branco) com o conteúdo do projeto-veículo embutido — nenhum teste depende de arquivos
+  fora do repositório; os testes de atualização são puros — comparação de versão e leitura do
+  CHANGELOG — sem Electron nem rede).
 - `npm run smoke`: abre o Electron com depuração remota, espera a ponte
   `window.painel`, chama `ler` no fixture, confere título, versão, rodapé,
   contexto, ativas, dia e primeiro ID; copia o fixture para uma pasta
@@ -909,7 +915,7 @@ Ao concluir uma etapa:
 1. atualizar **Histórico de versões**;
 2. atualizar **Estado atual e próximo passo**;
 3. atualizar a seção técnica afetada;
-4. subir um minor em `package.json`;
+4. subir a versão em `package.json` (MAJOR, MINOR ou PATCH, conforme a regra de versionamento em §4);
 5. rodar os testes mínimos;
 6. aguardar `PODE COMMITAR` para commit + push + tag.
 

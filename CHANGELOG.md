@@ -1,5 +1,19 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.4.5 — 2026-12-09
+
+- **Publicação incompleta da 1.4.4:** a Release `v1.4.4` foi criada, mas o
+  GitHub Actions falhou no `npm test` (110 de 117 testes; 7 falharam:
+  `leitor.test.js` 1, `nucleo-vh.test.js` 3, `padroes.test.js` 3) porque o
+  `main` ainda tinha as versões antigas desses 3 arquivos de teste, que
+  afirmam o formato antigo de itens (strings simples), enquanto o
+  `nucleo/leitor.js` já publicado devolve o novo formato de entradas
+  agrupadas (objetos com `indice`/`linhas`/`texto`). Causa: o relatório da
+  1.4.4 não listou `testes/leitor.test.js`, `testes/nucleo-vh.test.js` e
+  `testes/padroes.test.js` como alterados — mas eles foram atualizados
+  localmente — e por isso ficaram fora do upload. Esta 1.4.5 publica os 3
+  arquivos de teste atualizados (só testes + versão; nenhum código muda).
+
 ## 1.4.4 — 2026-12-09
 
 - **Edição das seções `##` do contexto (reportado pelo Dawison ao testar a

@@ -480,6 +480,125 @@ function registrarIpc() {
         }
     });
 
+    ipcMain.handle('painel:editarSecao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(gravador, 'editarSecao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            if (!texto(pedido.arquivo).trim() || !texto(pedido.secao).trim()
+                || !Array.isArray(pedido.entradas)) {
+                return { ok: false, erro: 'Informe o arquivo, a seção e as entradas.' };
+            }
+            return {
+                ok: true,
+                dados: gravador.editarSecao(
+                    resolvida.contexto, texto(pedido.arquivo), texto(pedido.secao),
+                    {
+                        tituloNovo: pedido.tituloNovo === undefined ? undefined : texto(pedido.tituloNovo),
+                        entradas: pedido.entradas.map((item) => texto(item)),
+                    },
+                    { revisaoEsperada: revisaoDe(pedido) },
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:abrirDia', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(gravador, 'abrirDia');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            return {
+                ok: true,
+                dados: gravador.abrirDia(
+                    resolvida.contexto,
+                    {
+                        confirmacaoHumana: pedido.confirmacaoHumana === true,
+                        revisaoEsperada: revisaoDe(pedido),
+                    },
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:encerrarDia', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(gravador, 'encerrarDia');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            // A tela só envia confirmacaoHumana:true depois do window.confirm.
+            if (pedido.confirmacaoHumana !== true) {
+                return { ok: false, erro: 'Encerrar o dia exige confirmação humana.' };
+            }
+            return {
+                ok: true,
+                dados: gravador.encerrarDia(
+                    resolvida.contexto,
+                    {
+                        confirmacaoHumana: true,
+                        revisaoEsperada: revisaoDe(pedido),
+                        revisaoLog: pedido.revisaoLog && typeof pedido.revisaoLog === 'object'
+                            ? pedido.revisaoLog
+                            : null,
+                    },
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:editarSessao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(gravador, 'editarSessao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const campos = {};
+            for (const chave of ['ultima_atualizacao', 'dia_de_trabalho', 'jornada_iniciada_em', 'status_dia']) {
+                if (pedido[chave] !== undefined) {
+                    campos[chave] = pedido[chave] === null ? null : texto(pedido[chave]);
+                }
+            }
+            if (Object.keys(campos).length === 0) {
+                return { ok: false, erro: 'Informe ao menos um campo da sessão.' };
+            }
+            return {
+                ok: true,
+                dados: gravador.editarSessao(resolvida.contexto, campos, revisaoDe(pedido)),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
     ipcMain.handle('painel:versao', () => app.getVersion());
 
     /* ---------- Sobre e atualização automática (GitHub) ---------- */
@@ -693,6 +812,32 @@ function registrarIpc() {
                 ok: true,
                 dados: padroes.excluirItemPadrao(
                     dadosDir(), texto(pedido.padrao), texto(pedido.secao), pedido.indice,
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:editarSecaoPadrao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(padroes, 'editarSecaoPadrao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            if (!texto(pedido.padrao).trim() || !texto(pedido.secao).trim()
+                || !Array.isArray(pedido.entradas)) {
+                return { ok: false, erro: 'Informe o padrão, a seção e as entradas.' };
+            }
+            return {
+                ok: true,
+                dados: padroes.editarSecaoPadrao(
+                    dadosDir(), texto(pedido.padrao), texto(pedido.secao),
+                    {
+                        tituloNovo: pedido.tituloNovo === undefined ? undefined : texto(pedido.tituloNovo),
+                        entradas: pedido.entradas.map((entrada) => texto(entrada)),
+                    },
                 ),
             };
         } catch (erro) {

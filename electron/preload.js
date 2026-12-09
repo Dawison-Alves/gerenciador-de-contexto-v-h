@@ -53,6 +53,22 @@ contextBridge.exposeInMainWorld('painel', {
         'painel:editarStatusTela',
         { pasta, arquivo, status, revisao },
     ),
+    editarSecao: (pasta, arquivo, secao, alteracoes, revisao) => ipcRenderer.invoke(
+        'painel:editarSecao',
+        { pasta, arquivo, secao, ...alteracoes, revisao },
+    ),
+    abrirDia: (pasta, confirmacaoHumana, revisao) => ipcRenderer.invoke(
+        'painel:abrirDia',
+        { pasta, confirmacaoHumana, revisao },
+    ),
+    encerrarDia: (pasta, confirmacaoHumana, revisao, revisaoLog) => ipcRenderer.invoke(
+        'painel:encerrarDia',
+        { pasta, confirmacaoHumana, revisao, revisaoLog },
+    ),
+    editarSessao: (pasta, campos, revisao) => ipcRenderer.invoke(
+        'painel:editarSessao',
+        { pasta, ...campos, revisao },
+    ),
     listarPadroes: () => ipcRenderer.invoke('painel:listarPadroes'),
     lerPadrao: (nome) => ipcRenderer.invoke('painel:lerPadrao', nome),
     criarPadrao: (nome, conteudo) => ipcRenderer.invoke(
@@ -76,6 +92,10 @@ contextBridge.exposeInMainWorld('painel', {
     excluirItemPadrao: (padrao, secao, indice) => ipcRenderer.invoke(
         'painel:excluirItemPadrao',
         { padrao, secao, indice },
+    ),
+    editarSecaoPadrao: (padrao, secao, alteracoes) => ipcRenderer.invoke(
+        'painel:editarSecaoPadrao',
+        { padrao, secao, ...alteracoes },
     ),
     referenciasPadroes: (pasta) => ipcRenderer.invoke('painel:referenciasPadroes', pasta),
     aplicarPadrao: (padrao, projeto, confirmacaoHumana, revisao) => ipcRenderer.invoke(

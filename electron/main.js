@@ -238,7 +238,9 @@ function registrarIpc() {
             if (!raiz) {
                 return { ok: false, erro: 'Escolha a pasta destino da instalação.' };
             }
-            return { ok: true, dados: modelo.instalarContexto(raiz) };
+            // dadosDir() vai junto: a instalação semeia e copia o padrão base
+            // da biblioteca para o padroes-projeto.md do projeto novo.
+            return { ok: true, dados: modelo.instalarContexto(raiz, dadosDir()) };
         } catch (erro) {
             return { ok: false, erro: erro.message };
         }
@@ -534,6 +536,17 @@ function registrarIpc() {
             if (erroFuncao) {
                 return { ok: false, erro: erroFuncao };
             }
+            // Instalação limpa começa com a biblioteca vazia: semeia o padrão
+            // base antes de listar, para a aba nunca abrir vazia. Nunca
+            // sobrescreve o arquivo do padrão base existente; falha de semeadura não
+            // impede a listagem.
+            if (padroes && typeof padroes.semearPadraoBase === 'function') {
+                try {
+                    padroes.semearPadraoBase(dadosDir());
+                } catch {
+                    // Segue listando mesmo sem a semente.
+                }
+            }
             return { ok: true, dados: padroes.listarPadroes(dadosDir()) };
         } catch (erro) {
             return { ok: false, erro: erro.message };
@@ -777,6 +790,16 @@ if (!temInstanciaUnica) {
 
     app.whenReady().then(() => {
         registrarIpc();
+        // Primeira execução (ou biblioteca apagada): semeia o padrão base em
+        // dados/padroes/ sem sobrescrever nada. Falha aqui nunca impede o app
+        // de abrir.
+        if (padroes && typeof padroes.semearPadraoBase === 'function') {
+            try {
+                padroes.semearPadraoBase(dadosDir());
+            } catch {
+                // Segue sem a semente; a aba Padrões lista o que houver.
+            }
+        }
         criarJanela();
 
         app.on('activate', () => {

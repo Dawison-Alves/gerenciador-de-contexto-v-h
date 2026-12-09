@@ -5,6 +5,15 @@
  *
  * Template: `modelo-contexto/` na raiz do repositório.
  * Guia: `guia-projeto-vazio/Instalacaoambiente.md` na raiz do repositório.
+ * Padrão base: `biblioteca-padroes/Laravel sem Vite - Tailwind.md` (semente
+ * versionada) — a instalação copia o padrão base da biblioteca
+ * (`dados/padroes/Laravel sem Vite - Tailwind.md`, semeada na hora se
+ * preciso) para `<destino>/contexto/padroes-projeto.md`, com a tag
+ * `<!-- padrão: Laravel sem Vite - Tailwind -->`. O `padroes-projeto.md`
+ * NÃO mora mais no template. Caso extremo (sem biblioteca e sem semente):
+ * a instalação segue sem o `padroes-projeto.md` e devolve `padrao: null` —
+ * o projeto continua válido, só mostra "não identificado" até receber um
+ * padrão.
  *
  * Nunca sobrescreve: recusa se o destino já tiver `contexto/pendencias.md`
  * ou `Instalacaoambiente.md`.
@@ -12,6 +21,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const padroes = require('./padroes');
 
 const RAIZ_REPO = path.join(__dirname, '..');
 const PASTA_MODELO = path.join(RAIZ_REPO, 'modelo-contexto');
@@ -48,9 +58,16 @@ function modeloExiste() {
  * `<destino>/contexto/` e os demais arquivos do template (`AGENTS.md`, ...)
  * vão para a raiz do destino (sem sobrescrever os que já existirem).
  * Recusa se já existir `contexto/pendencias.md` (não sobrescrever).
- * @returns {{contexto: string}}
+ * Depois, copia o padrão base para `<destino>/contexto/padroes-projeto.md`
+ * com a tag: da biblioteca (`dadosDir/padroes/Laravel sem Vite - Tailwind.md`, semeada na hora se
+ * preciso) ou, sem `dadosDir` ou sem a biblioteca, da semente versionada
+ * `biblioteca-padroes/Laravel sem Vite - Tailwind.md`. Sem nenhuma das duas, instala sem o padrão
+ * (`padrao: null`) e não quebra. Nunca sobrescreve um `padroes-projeto.md`
+ * que já exista no destino.
+ * `opcoes.sementeBase` (só para testes) substitui o caminho da semente.
+ * @returns {{contexto: string, padrao: string|null}}
  */
-function instalarContexto(destinoRaiz) {
+function instalarContexto(destinoRaiz, dadosDir, opcoes) {
     const destino = validarDestino(destinoRaiz);
     if (!modeloExiste()) {
         throw new Error('Modelo de contexto não encontrado (pasta modelo-contexto/).');
@@ -75,7 +92,50 @@ function instalarContexto(destinoRaiz) {
         }
         fs.cpSync(origem, alvo, { recursive: true });
     }
-    return { contexto: contextoDestino };
+    const padrao = instalarPadraoBase(contextoDestino, dadosDir, opcoes);
+    return { contexto: contextoDestino, padrao };
+}
+
+/**
+ * Copia o padrão base para `<contextoDestino>/padroes-projeto.md` com a tag.
+ * Ordem: biblioteca (`dadosDir/padroes/Laravel sem Vite - Tailwind.md`, semeada antes) → semente
+ * versionada. Sem nenhuma das duas, ou se o arquivo já existir no destino,
+ * não escreve nada.
+ * @returns {string|null} `'Laravel sem Vite - Tailwind'` quando copiou, `null` caso contrário
+ */
+function instalarPadraoBase(contextoDestino, dadosDir, opcoes) {
+    const destino = path.join(contextoDestino, 'padroes-projeto.md');
+    if (fs.existsSync(destino)) {
+        return null; // nunca sobrescreve um padroes-projeto.md existente
+    }
+    let origem = null;
+    const dadosLimpo = String(dadosDir ?? '').trim();
+    if (dadosLimpo !== '') {
+        try {
+            padroes.semearPadraoBase(dadosLimpo);
+        } catch {
+            // Semeadura falhou: tenta a semente versionada abaixo.
+        }
+        const daBiblioteca = path.join(path.resolve(dadosLimpo), 'padroes', padroes.PADRAO_BASE + '.md');
+        if (fs.existsSync(daBiblioteca)) {
+            origem = daBiblioteca;
+        }
+    }
+    if (!origem) {
+        const opcoesObjeto = opcoes && typeof opcoes === 'object' ? opcoes : {};
+        const semente = opcoesObjeto.sementeBase
+            ? String(opcoesObjeto.sementeBase)
+            : padroes.caminhoSementeBase();
+        if (fs.existsSync(semente)) {
+            origem = semente;
+        }
+    }
+    if (!origem) {
+        return null;
+    }
+    const texto = padroes.comTag(fs.readFileSync(origem, 'utf8'), padroes.PADRAO_BASE);
+    fs.writeFileSync(destino, texto, { encoding: 'utf8' });
+    return padroes.PADRAO_BASE;
 }
 
 /**

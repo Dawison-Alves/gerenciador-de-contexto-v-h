@@ -7,6 +7,20 @@
  * formato do `padroes-projeto.md` (seções `##` + linhas). O nome do padrão é
  * o nome do arquivo sem `.md` (ex.: `dados/padroes/laravel.md` → `laravel`).
  *
+ * Padrão base: o arquivo versionado
+ * `biblioteca-padroes/Laravel sem Vite - Tailwind.md` (na raiz do
+ * repositório, com a tag `<!-- padrão: Laravel sem Vite - Tailwind -->`) é
+ * a semente da biblioteca. O nome tem espaços e hífen, mas a validação de
+ * nomes permite ambos, então a convenção "nome do padrão = nome do arquivo"
+ * é mantida: o arquivo se chama exatamente como o padrão.
+ * `semearPadraoBase(dadosDir)` copia a semente para
+ * `dados/padroes/Laravel sem Vite - Tailwind.md` na primeira execução — e
+ * nunca sobrescreve um arquivo que já exista (edições do usuário na
+ * biblioteca são preservadas). O `padroes-projeto.md` NÃO mora mais no
+ * template `modelo-contexto/`: a instalação de contexto limpo copia o
+ * padrão base da biblioteca (ou da semente, no caso extremo em que a
+ * biblioteca não o tem) para `<projeto>/contexto/padroes-projeto.md`.
+ *
  * Tag de identificação: primeira linha do arquivo, `<!-- padrão: <nome> -->`.
  * É só um comentário — não vira seção (linhas antes do primeiro `##` não são
  * lidas como seção pelo leitor) nem quebra o agente.
@@ -25,6 +39,38 @@ const gravador = require('./gravador');
 const LIMITE_TEXTO = 4096;
 const LIMITE_ARQUIVO = 100000;
 const REGEX_REFERENCIA_PADROES = /padroes-projeto\.md\s*§\s*\d+/gi;
+
+/** Nome do padrão base (semente versionada em `biblioteca-padroes/`). */
+const PADRAO_BASE = 'Laravel sem Vite - Tailwind';
+
+/** Caminho do arquivo versionado que semeia o padrão base da biblioteca. */
+function caminhoSementeBase() {
+    return path.join(__dirname, '..', 'biblioteca-padroes', PADRAO_BASE + '.md');
+}
+
+/**
+ * Semeia o padrão base na biblioteca: copia `biblioteca-padroes/Laravel sem Vite - Tailwind.md`
+ * para `<dadosDir>/padroes/Laravel sem Vite - Tailwind.md` quando ele ainda não existe.
+ * Nunca sobrescreve um arquivo do padrão base existente.
+ * @returns {boolean} `true` quando semeou agora; `false` quando já existia
+ *   ou quando a semente versionada não foi encontrada (neste caso não faz
+ *   nada — a instalação de contexto limpo segue sem o padrão base).
+ */
+function semearPadraoBase(dadosDir) {
+    const pasta = garantirPastaPadroes(dadosDir);
+    const destino = path.join(pasta, PADRAO_BASE + '.md');
+    if (fs.existsSync(destino)) {
+        return false;
+    }
+    let semente;
+    try {
+        semente = fs.readFileSync(caminhoSementeBase(), 'utf8');
+    } catch {
+        return false;
+    }
+    escreverAtomico(destino, comTag(semente, PADRAO_BASE));
+    return true;
+}
 
 function pastaPadroes(dadosDir) {
     const limpo = String(dadosDir ?? '').trim();
@@ -438,6 +484,10 @@ function aplicarPadrao(dadosDir, nome, projetoPasta, opcoes) {
 }
 
 module.exports = {
+    PADRAO_BASE,
+    caminhoSementeBase,
+    semearPadraoBase,
+    comTag,
     validarNomePadrao,
     listarPadroes,
     lerPadrao,

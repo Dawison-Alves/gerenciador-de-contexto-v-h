@@ -90,12 +90,12 @@ Este repositório reúne três sistemas independentes:
 
 - **Gerenciador de Contexto v-h** — este app (raiz: `electron/`, `nucleo/`,
   `tela/`, `modelo-contexto/`).
-- **Contexto** — modelo instalado nos projetos (`modelo-contexto/`; o modelo
-  antigo segue em `Insrucoes/Modelo Contexto/`).
+- **Contexto** — modelo instalado nos projetos (`modelo-contexto/`).
 - **Instalador de ambiente** — guia dos projetos
-  (`Insrucoes/Instalacaoambiente.md`).
+  (`guia-projeto-vazio/Instalacaoambiente.md`).
 
-`Insrucoes/` é produto dos outros dois sistemas, não instrução deste app.
+O guia de projeto vazio vive em `guia-projeto-vazio/` e o modelo em
+`modelo-contexto/`.
 
 ## Documentação
 

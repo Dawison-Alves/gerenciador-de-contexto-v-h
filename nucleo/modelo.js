@@ -4,7 +4,7 @@
  * Instalação do template de contexto vh-2 e do guia de projeto vazio.
  *
  * Template: `modelo-contexto/` na raiz do repositório.
- * Guia: `Insrucoes/Instalacaoambiente.md` na raiz do repositório.
+ * Guia: `guia-projeto-vazio/Instalacaoambiente.md` na raiz do repositório.
  *
  * Nunca sobrescreve: recusa se o destino já tiver `contexto/pendencias.md`
  * ou `Instalacaoambiente.md`.
@@ -15,7 +15,7 @@ const path = require('node:path');
 
 const RAIZ_REPO = path.join(__dirname, '..');
 const PASTA_MODELO = path.join(RAIZ_REPO, 'modelo-contexto');
-const GUIA_ORIGEM = path.join(RAIZ_REPO, 'Insrucoes', 'Instalacaoambiente.md');
+const GUIA_ORIGEM = path.join(RAIZ_REPO, 'guia-projeto-vazio', 'Instalacaoambiente.md');
 
 function ehPasta(caminho) {
     try {
@@ -79,14 +79,14 @@ function instalarContexto(destinoRaiz) {
 }
 
 /**
- * Copia `Insrucoes/Instalacaoambiente.md` para `<destino>/Instalacaoambiente.md`.
+ * Copia `guia-projeto-vazio/Instalacaoambiente.md` para `<destino>/Instalacaoambiente.md`.
  * Recusa se o arquivo já existir.
  * @returns {string} o caminho do arquivo instalado
  */
 function instalarGuia(destinoRaiz) {
     const destino = validarDestino(destinoRaiz);
     if (!fs.existsSync(GUIA_ORIGEM)) {
-        throw new Error('Guia de instalação não encontrado (Insrucoes/Instalacaoambiente.md).');
+        throw new Error('Guia de instalação não encontrado (guia-projeto-vazio/Instalacaoambiente.md).');
     }
     const guiaDestino = path.join(destino, 'Instalacaoambiente.md');
     if (fs.existsSync(guiaDestino)) {

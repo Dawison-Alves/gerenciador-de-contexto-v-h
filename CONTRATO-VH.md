@@ -37,7 +37,7 @@ Repositório de trabalho: `~/workspace/gerenciador-contexto-v-h/` (base 0.13 cop
 
 ## nucleo/modelo.js (novo)
 - `instalarContexto(destinoRaiz)` — copia `modelo-contexto/` (template vh-2 em branco, na raiz do repo) para `<destino>/contexto/`; recusa se já existir `contexto/pendencias.md` (não sobrescrever). Retorna `{contexto}`.
-- `instalarGuia(destinoRaiz)` — copia `Insrucoes/Instalacaoambiente.md` para `<destino>/Instalacaoambiente.md`; recusa se já existir. Retorna o caminho.
+- `instalarGuia(destinoRaiz)` — copia `guia-projeto-vazio/Instalacaoambiente.md` para `<destino>/Instalacaoambiente.md`; recusa se já existir. Retorna o caminho.
 - `modeloExiste()` → boolean (pasta `modelo-contexto/` presente).
 
 ## IPC (electron/main.js + preload.js) — nomes exatos

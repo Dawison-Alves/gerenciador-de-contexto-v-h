@@ -11,7 +11,7 @@
       "nucleo/**/*",
       "tela/**/*",
       "modelo-contexto/**/*",
-      "Insrucoes/Instalacaoambiente.md",
+      "guia-projeto-vazio/Instalacaoambiente.md",
       "favicon.ico",
       "package.json"
     ],

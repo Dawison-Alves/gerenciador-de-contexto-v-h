@@ -20,17 +20,14 @@ Este repositório reúne três sistemas independentes:
 
 | Sistema | Papel | Onde fica |
 |---|---|---|
-| **Contexto** | Modelo de contexto instalado nos projetos gerenciados | `modelo-contexto/` (formato vh-2 em branco; o modelo antigo segue em `Insrucoes/Modelo Contexto/`) |
-| **Instalador de ambiente** | Guia de instalação do ambiente dos projetos | `Insrucoes/Instalacaoambiente.md` |
+| **Contexto** | Modelo de contexto instalado nos projetos gerenciados | `modelo-contexto/` (formato vh-2 em branco) |
+| **Instalador de ambiente** | Guia de instalação do ambiente dos projetos | `guia-projeto-vazio/Instalacaoambiente.md` |
 | **Gerenciador de Contexto v-h** | Este app desktop (Electron) | raiz (`electron/`, `nucleo/`, `tela/`, `modelo-contexto/`) |
 
 - **Este documento e o `AGENTS.md` da raiz são do Gerenciador de Contexto v-h.**
-- O conteúdo de `Insrucoes/` é **produto dos outros dois sistemas**; não é
-  instrução nem documentação do Gerenciador. Em especial, o `AGENTS.md` dentro
-  de `Insrucoes/Modelo Contexto/` é o modelo antigo, e o `AGENTS.md` dentro de
-  `modelo-contexto/` é o modelo vigente — ambos são modelos a instalar em outros
-  projetos, não regras deste repositório.
-- **`Insrucoes/` só é alterado em tarefa expressa** dos projetos Contexto ou
+- O `AGENTS.md` dentro de `modelo-contexto/` é o modelo vigente — é o modelo
+  a instalar em outros projetos, não regra deste repositório.
+- **`guia-projeto-vazio/` só é alterado em tarefa expressa** do projeto
   Instalador de ambiente. A regra de precedência está no `AGENTS.md` da raiz.
 - **`modelo-contexto/` é o template que o instalador copia.** Ele é o formato
   vh-2 em branco: nenhuma função do contexto original pode ser perdida nele
@@ -42,7 +39,7 @@ Este repositório reúne três sistemas independentes:
 |---|---|
 | Versão | **1.1.0** |
 | Natureza | Desktop portátil (Electron), leitura + **gerenciamento completo do contexto** |
-| Última etapa concluída | 1.1 — remoção da pasta `old/` (versão 0.1 web/PHP) por ordem do Dawison; a v-h é só desktop |
+| Última etapa concluída | 1.1 — remoção das pastas `old/` (versão 0.1 web/PHP) e `Insrucoes/` por ordem do Dawison; `Instalacaoambiente.md` realocado para `guia-projeto-vazio/`; a v-h é só desktop |
 | Testes | `npm test` (leitor + gravador + nucleo-vh), `npm run smoke`, smoke do app empacotado e do `.exe` único |
 | Próximo passo | **Fase 2**: `fs.watch`, memória de janela, `.zip` da pasta portátil e atalho |
 | Bloqueios | Nenhum |
@@ -197,7 +194,8 @@ raiz/                        versão 1.1.0 (desktop, v-h)
 │       ├── telas/_modelo-tela.md  modelo de doc de tela
 │       ├── ferramentas/checar-sincronia.js  doc × código
 │       └── arquivo/.gitkeep  histórico rotacionado do log
-├── Insrucoes/               modelo de contexto antigo e guia de ambiente
+├── guia-projeto-vazio/      guia de instalação do ambiente dos projetos
+│   └── Instalacaoambiente.md
 ├── dist/                    build gerado (ignorado)
 └── node_modules/            dependências (ignorado)
 ```
@@ -248,7 +246,7 @@ documento.
 | 0.12.0 | 2026-12-05 | App desktop Electron portátil; porte do leitor para Node; janela, seletor nativo, IPC seguro, CSP, pasta `dados/`; build em pasta e `.exe` único; versão web 0.1 movida para fora da raiz; `AGENTS.md` + `documentacao.md`; README curto; versionamento por etapa. | 11 testes do leitor; smoke dev, empacotado e `.exe`; paridade PHP × Node; build `dir` e `portable` |
 | 0.13.0 | 2026-12-07 | **Gerenciador de Contexto**: alteração manual de status (Opção A) em `nucleo/gravador.js`, com gravação atômica e hash de alteração externa; IPC `painel:alterarStatus` e `painel:versao`; contadores por status; confirmação para concluído/descartado; rodapé com versão; renomeação visível, `appId`, artefatos e chave de `localStorage`; 8 testes do gravador; smoke passa a alterar status em cópia temporária. | `npm test` (19); `npm run smoke`; smoke do empacotado e do `.exe` único; `node --check` em todos os arquivos |
 | 1.0.0 | 2026-12-09 | **v-h**: leitura do contexto completo (`lerDecisoes`, `lerArmadilhas`, `lerLog`, `lerPadroes`, `lerTelas`, `lerMapa`, `lerContextoCompleto`); escrita em todos os arquivos do contexto (log com rotação, criar/editar pendência, capturar anotações, decisões, armadilhas, status de tela); projetos salvos (`nucleo/projetos.js`); instalação de contexto limpo vh-2 e guia de projeto vazio (`nucleo/modelo.js` + `modelo-contexto/`); 8 abas no painel; novos canais IPC; licença MIT; `appId` `br.com.gerenciadordecontexto.vh`. | `npm test` (59 testes: 19 existentes + 40 `nucleo-vh`); `npm run smoke`; smoke do empacotado e do `.exe` único; `node --check` em todos os arquivos |
-| 1.1.0 | 2026-12-09 | Pasta `old/` (versão 0.1 web/PHP) removida por ordem do Dawison em 2026-12-09; a v-h é só desktop. | `npm test` (59 testes); `node --check` em todos os arquivos |
+| 1.1.0 | 2026-12-09 | Pasta `old/` (versão 0.1 web/PHP) removida por ordem do Dawison em 2026-12-09; a v-h é só desktop. Pasta `Insrucoes/` removida na mesma etapa, também por ordem do Dawison; `Instalacaoambiente.md` realocado para `guia-projeto-vazio/`. | `npm test` (59 testes); `node --check` em todos os arquivos |
 
 > A tag `v1.0` marca o commit da v-h. A `v0.13` marca a alteração de status; a
 > `v0.12`, a reestruturação desktop; a `v0.1`, a versão web em PHP.
@@ -534,7 +532,7 @@ fixtures e no template vazio, com resultado **idêntico**.
   `removerProjeto`, `tocarProjeto` (atualiza `ultimoAcesso` e `ultimo`).
 - `nucleo/modelo.js`: `instalarContexto` copia `modelo-contexto/` para
   `<destino>/contexto/`; recusa se já existir `contexto/pendencias.md`.
-  `instalarGuia` copia `Insrucoes/Instalacaoambiente.md` para
+  `instalarGuia` copia `guia-projeto-vazio/Instalacaoambiente.md` para
   `<destino>/Instalacaoambiente.md`; recusa se já existir.
   `modeloExiste()` diz se a pasta `modelo-contexto/` está presente.
 
@@ -616,7 +614,7 @@ Concluído/descartado sempre com `window.confirm`.
 - `build.appId`: `br.com.gerenciadordecontexto.vh`.
 - `build.productName`: `Gerenciador de Contexto v-h`.
 - `build.files`: `electron/`, `nucleo/`, `tela/`, `modelo-contexto/`,
-  `Insrucoes/Instalacaoambiente.md`, `favicon.ico`, `package.json`.
+  `guia-projeto-vazio/Instalacaoambiente.md`, `favicon.ico`, `package.json`.
   O instalador precisa de `modelo-contexto/` e de `Instalacaoambiente.md` no
   pacote.
 - `build.win.target`: `dir` x64.
@@ -753,5 +751,3 @@ Verificar `git status`/`git log` e o código relevante.
   campos e log existem na 1.0.0; mover entre seções continua pendente.)
 - **Instalação de contexto**: política de backup do `AGENTS.md` ao instalar.
 - **Idioma**: documentação e interface só em pt-BR ou também em inglês?
-- **Modelo antigo em `Insrucoes/`**: manter, migrar ou remover, agora que o
-  modelo vigente é `modelo-contexto/`?

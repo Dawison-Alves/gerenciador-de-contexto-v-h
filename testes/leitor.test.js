@@ -10,7 +10,7 @@ const leitor = require('../nucleo/leitor');
 
 const FIXTURA = path.join(__dirname, 'fixtures', 'projeto');
 const CONTEXTO = path.join(FIXTURA, 'contexto');
-const MODELO = path.join(__dirname, '..', 'Insrucoes', 'Modelo Contexto', 'contexto');
+const MODELO = path.join(__dirname, '..', 'modelo-contexto', 'contexto');
 const REAL_FIXTURA = fs.realpathSync(FIXTURA);
 const REAL_CONTEXTO = fs.realpathSync(CONTEXTO);
 

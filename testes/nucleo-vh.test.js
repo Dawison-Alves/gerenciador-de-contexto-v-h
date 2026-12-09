@@ -654,7 +654,7 @@ test('instalarGuia copia o guia e recusa segunda instalação', () => {
         const caminhoGuia = modelo.instalarGuia(destino);
         assert.equal(caminhoGuia, path.join(destino, 'Instalacaoambiente.md'));
         assert.ok(fs.existsSync(caminhoGuia));
-        const origem = path.resolve(__dirname, '..', 'Insrucoes', 'Instalacaoambiente.md');
+        const origem = path.resolve(__dirname, '..', 'guia-projeto-vazio', 'Instalacaoambiente.md');
         assert.equal(fs.readFileSync(caminhoGuia, 'utf8'), fs.readFileSync(origem, 'utf8'));
         assert.throws(() => modelo.instalarGuia(destino), /Já existe um Instalacaoambiente/);
     } finally {

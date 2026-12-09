@@ -97,8 +97,8 @@ test('lerEstado lê o yaml e as anotações manuais', () => {
     assert.equal(e.yaml.jornada_iniciada_em, null);
     assert.equal(e.yaml.status_dia, 'aberto');
     assert.deepEqual(e.anotacoes, [
-        { id: 'P-010', texto: 'Melhorar busca' },
-        { id: null, texto: 'Ideia sem id' },
+        { id: 'P-010', texto: 'Melhorar busca', linhas: ['Melhorar busca'] },
+        { id: null, texto: 'Ideia sem id', linhas: ['Ideia sem id'] },
     ]);
 });
 

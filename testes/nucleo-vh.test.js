@@ -108,7 +108,7 @@ test('lerPadroes lê o texto e as seções com linhas', () => {
         assert.match(padroes.texto, /Padrões do projeto/);
         const secao0 = padroes.secoes.find((secao) => secao.titulo === '0. Ambiente e configuração');
         assert.ok(secao0);
-        assert.ok(secao0.linhas.some((linha) => linha.includes('America/Fortaleza')));
+        assert.ok(secao0.linhas.some((entrada) => entrada.texto.includes('America/Fortaleza')));
         assert.ok(padroes.secoes.length >= 10);
     } finally {
         limpar(raiz);
@@ -392,7 +392,7 @@ test('adicionarAnotacao anexa ao bloco antes dos traços', () => {
         gravador.adicionarAnotacao(contexto, 'Ideia nova de teste');
         const estado = leitor.lerEstado(caminho(contexto, 'estado-atual.md'));
         assert.equal(estado.anotacoes.length, 2);
-        assert.deepEqual(estado.anotacoes[1], { id: null, texto: 'Ideia nova de teste' });
+        assert.deepEqual(estado.anotacoes[1], { id: null, texto: 'Ideia nova de teste', linhas: ['Ideia nova de teste'] });
         const texto = fs.readFileSync(caminho(contexto, 'estado-atual.md'), 'utf8');
         assert.ok(texto.indexOf('- Ideia nova de teste') < texto.indexOf('## Funciona'));
     } finally {
@@ -417,7 +417,7 @@ test('capturarAnotacoes prefixa ID e cria a pendência correspondente', () => {
         const resultado = gravador.capturarAnotacoes(contexto);
         assert.deepEqual(resultado, { criadas: ['P-004'], paraAnalise: [] });
         const estado = leitor.lerEstado(caminho(contexto, 'estado-atual.md'));
-        assert.deepEqual(estado.anotacoes[1], { id: 'P-004', texto: 'Verificar máscara de outro DDD' });
+        assert.deepEqual(estado.anotacoes[1], { id: 'P-004', texto: 'Verificar máscara de outro DDD', linhas: ['Verificar máscara de outro DDD'] });
         const p = leitor.lerPendencias(caminho(contexto, 'pendencias.md'));
         assert.equal(p.ultimoId, 'P-004');
         const nova = p.ativas.find((item) => item.id === 'P-004');

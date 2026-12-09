@@ -122,7 +122,7 @@ test('lerPadrao lê as seções com a mesma interpretação do leitor', () => {
         assert.equal(lido.tag, 'laravel');
         assert.equal(lido.secoes.length, 2);
         assert.equal(lido.secoes[0].titulo, '1. Nomes');
-        assert.deepEqual(lido.secoes[0].linhas, ['Nomes em português.', 'Sem siglas obscuras.']);
+        assert.deepEqual(lido.secoes[0].linhas.map((entrada) => entrada.texto), ['Nomes em português.', 'Sem siglas obscuras.']);
         assert.throws(() => padroes.lerPadrao(dadosDir, 'inexistente'), /não encontrado/);
         assert.throws(() => padroes.lerPadrao(dadosDir, '../x'), /inválido/);
     } finally {
@@ -243,9 +243,9 @@ test('adicionarItemPadrao adiciona em seção existente e cria seção nova', ()
         const emNova = padroes.adicionarItemPadrao(dadosDir, 'laravel', '2. Dados', 'Dono único de leitura/escrita.');
         assert.deepEqual(emNova, { nome: 'laravel', secao: '2. Dados', indice: 0 });
         const lido = padroes.lerPadrao(dadosDir, 'laravel');
-        assert.deepEqual(lido.secoes[0].linhas, ['Nomes em português.', 'Sem siglas obscuras.']);
+        assert.deepEqual(lido.secoes[0].linhas.map((entrada) => entrada.texto), ['Nomes em português.', 'Sem siglas obscuras.']);
         assert.equal(lido.secoes[1].titulo, '2. Dados');
-        assert.deepEqual(lido.secoes[1].linhas, ['Dono único de leitura/escrita.']);
+        assert.deepEqual(lido.secoes[1].linhas.map((entrada) => entrada.texto), ['Dono único de leitura/escrita.']);
         assert.equal(lido.tag, 'laravel');
     } finally {
         limpar(dadosDir);
@@ -258,12 +258,12 @@ test('editarItemPadrao troca só o item e excluirItemPadrao remove só a linha',
         padroes.criarPadrao(dadosDir, 'laravel', '# Padrões\n\n## 1. Nomes\n\n- Nomes em português.\n- Sem siglas obscuras.\n\n## 2. Dados\n\n- Dono único.\n');
         padroes.editarItemPadrao(dadosDir, 'laravel', '1. Nomes', 0, 'Nomes claros em português.');
         let lido = padroes.lerPadrao(dadosDir, 'laravel');
-        assert.deepEqual(lido.secoes[0].linhas, ['Nomes claros em português.', 'Sem siglas obscuras.']);
-        assert.deepEqual(lido.secoes[1].linhas, ['Dono único.']);
+        assert.deepEqual(lido.secoes[0].linhas.map((entrada) => entrada.texto), ['Nomes claros em português.', 'Sem siglas obscuras.']);
+        assert.deepEqual(lido.secoes[1].linhas.map((entrada) => entrada.texto), ['Dono único.']);
         padroes.excluirItemPadrao(dadosDir, 'laravel', '1. Nomes', 1);
         lido = padroes.lerPadrao(dadosDir, 'laravel');
-        assert.deepEqual(lido.secoes[0].linhas, ['Nomes claros em português.']);
-        assert.deepEqual(lido.secoes[1].linhas, ['Dono único.']);
+        assert.deepEqual(lido.secoes[0].linhas.map((entrada) => entrada.texto), ['Nomes claros em português.']);
+        assert.deepEqual(lido.secoes[1].linhas.map((entrada) => entrada.texto), ['Dono único.']);
         assert.throws(
             () => padroes.editarItemPadrao(dadosDir, 'laravel', '1. Nomes', 5, 'X'),
             /não encontrado/,

@@ -1,6 +1,6 @@
 # Gerenciador de Contexto v-h — documentação
 
-> **Versão atual: 1.4.1** (desktop/Electron, v-h).
+> **Versão atual: 1.4.2** (desktop/Electron, v-h).
 > As regras do agente ficam em `AGENTS.md`. A v-h é só desktop; a versão
 > web 0.1 foi removida na 1.1.0.
 >
@@ -37,13 +37,13 @@ Este repositório reúne três sistemas independentes:
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.4.1** |
+| Versão | **1.4.2** |
 | Natureza | Desktop (Electron), instalável, leitura + **gerenciamento completo do contexto** |
-| Última etapa concluída | 1.4.1 — correção (patch) da fixture dos testes: `testes/padroes.test.js` e `testes/nucleo-vh.test.js` copiavam o contexto vh-2 de um diretório fora do repositório; novo `testes/fixture-veiculo.js` monta a fixture a partir do template `modelo-contexto/` com o conteúdo do projeto-veículo embutido, e nenhum teste depende mais de arquivos fora do repo (o GitHub Actions falhava no `npm test` e o instalador da 1.4.0 nunca foi gerado) |
-| Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao), `npm run smoke`, smoke do app empacotado |
+| Última etapa concluída | 1.4.2 — correção (patch) do padrão base: a semente versionada `biblioteca-padroes/Laravel sem Vite - Tailwind.md` é copiada para a biblioteca na primeira execução (sem sobrescrever), e a instalação de contexto limpo copia o padrão base para o `padroes-projeto.md` do projeto com a tag — o projeto instalado já abre como "Padrão em uso: Laravel sem Vite - Tailwind". O `padroes-projeto.md` saiu do `modelo-contexto/`. A aba "Padrões e Mapa" virou só "Mapa", logo antes da aba Sobre |
+| Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao + modelo + painel), `npm run smoke`, smoke do app empacotado |
 | Próximo passo | **Fase 2**: `fs.watch`, memória de janela e atalho com ícone |
 | Bloqueios | Nenhum |
-| Commit | **Não publicado ainda** — a 1.4.1 será publicada depois, em commit próprio, pelo navegador, com re-disparo do GitHub Actions; a 1.4.0 já está publicada (Release `v1.4.0`) |
+| Commit | **Não publicado ainda** — a 1.4.2 será publicada depois, em commit próprio, pelo navegador, com re-disparo do GitHub Actions; a 1.4.1 já está publicada (Release `v1.4.1`, com instalador) |
 
 O que já funciona:
 
@@ -59,12 +59,14 @@ O que já funciona:
 - **adicionar entradas ao log** (com rotação automática), **decisões**,
   **armadilhas** e **anotações**; editar o status de telas;
 - **instalar contexto limpo (vh-2)** e **guia de projeto vazio** em projetos
-  novos, sem sobrescrever contexto existente;
+  novos, sem sobrescrever contexto existente — a instalação copia o padrão
+  base da biblioteca para o `padroes-projeto.md` do projeto, com a tag;
 - **projetos salvos** em `dados/projetos.json`;
 - **biblioteca de padrões** em `dados/padroes/` (um `.md` por padrão), com
   identificação do padrão em uso pela tag `<!-- padrão: ... -->` e aplicação a
   um projeto com confirmação, registro no log e aviso de referências a
-  `padroes-projeto.md §N`;
+  `padroes-projeto.md §N`; o padrão base **"Laravel sem Vite - Tailwind"**
+  já vem semeado na primeira execução, então a biblioteca nunca começa vazia;
 - rodapé fixo com a versão em uso;
 - pasta `dados/` ao lado do executável ou em `%APPDATA%` (instalado);
 - build em pasta (`npm run dist`, desenvolvimento/smoke) e instalador
@@ -169,14 +171,14 @@ formato:
 ## 3. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.4.1 (desktop, v-h)
+raiz/                        versão 1.4.2 (desktop, v-h)
 ├── AGENTS.md                instruções do agente
 ├── CONTRATO-VH.md           contrato de interfaces da v-h (não apagar)
 ├── documentacao.md          este documento
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado e exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.4.1, scripts e build
+├── package.json             versão 1.4.2, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release
@@ -201,8 +203,12 @@ raiz/                        versão 1.4.1 (desktop, v-h)
 │   ├── nucleo-vh.test.js    testes das funções novas da v-h (node:test)
 │   ├── padroes.test.js      testes da biblioteca de padrões (node:test)
 │   ├── atualizacao.test.js  testes de comparação de versão e CHANGELOG (node:test)
+│   ├── modelo.test.js       testes da instalação de contexto limpo e do padrão base (node:test)
+│   ├── painel.test.js       testes da ordem e dos rótulos das abas (node:test, via vm)
 │   ├── smoke-electron.js    abre o app via CDP, testa e fecha
 │   └── fixtures/projeto/    projeto de exemplo com contexto
+├── biblioteca-padroes/      semente versionada do padrão base
+│   └── Laravel sem Vite - Tailwind.md  conteúdo genérico + tag (copiado para dados/padroes/ na 1ª execução)
 ├── modelo-contexto/         template vh-2 em branco (instalado em projetos novos)
 │   ├── AGENTS.md            regras do contexto (cópia da vh-2)
 │   └── contexto/
@@ -212,7 +218,6 @@ raiz/                        versão 1.4.1 (desktop, v-h)
 │       ├── log.md           sem entradas
 │       ├── decisoes.md      seções vazias
 │       ├── armadilhas.md    seções com exemplo genérico
-│       ├── padroes-projeto.md  defaults genéricos (sem stack)
 │       ├── telas/_modelo-tela.md  modelo de doc de tela
 │       ├── ferramentas/checar-sincronia.js  doc × código
 │       └── arquivo/.gitkeep  histórico rotacionado do log
@@ -240,11 +245,12 @@ documento.
 | Atualização automática (electron-updater, GitHub) | `electron/atualizador.js` |
 | Log de alterações exibido na aba Sobre | `CHANGELOG.md` |
 | Instalar template e guia | `nucleo/modelo.js` |
+| Semente versionada do padrão base | `biblioteca-padroes/Laravel sem Vite - Tailwind.md` |
 | Template vh-2 em branco | `modelo-contexto/` |
 | Estrutura da tela | `tela/index.html` |
 | Buscar via IPC, desenhar abas, cards, filtros, status, auto-refresh | `tela/painel.js` |
 | Aparência | `tela/painel.css` |
-| Testes do leitor, do gravador, das funções novas, da biblioteca de padrões e da atualização | `testes/leitor.test.js`, `testes/gravador.test.js`, `testes/nucleo-vh.test.js`, `testes/padroes.test.js`, `testes/atualizacao.test.js` |
+| Testes do leitor, do gravador, das funções novas, da biblioteca de padrões, da atualização, da instalação e das abas | `testes/leitor.test.js`, `testes/gravador.test.js`, `testes/nucleo-vh.test.js`, `testes/padroes.test.js`, `testes/atualizacao.test.js`, `testes/modelo.test.js`, `testes/painel.test.js` |
 | Teste de fumaça do Electron | `testes/smoke-electron.js` |
 
 ## 4. Versões
@@ -281,6 +287,7 @@ documento.
 | 1.2.0 | 2026-12-09 | **`build.bat` — gerar o executável em um clique (Windows):** duplo clique na raiz do repo verifica Node.js/npm (mensagem clara se faltar), roda `npm install`, `npm test` e `npm run dist:portable` em etapas numeradas `[1/4]`–`[4/4]`, para com erro e pausa se qualquer etapa falhar, e mostra o `.exe` gerado em `dist\` ao final. Sem porcentagem inventada: o progresso real vem dos logs do npm/electron-builder. Usa `call` antes de cada `npm` (sem ele o `.bat` encerraria) e `%~dp0` para rodar a partir da pasta do script. | `npm test` (59 testes); revisão linha a linha do `.bat` (o build em si não foi rodado aqui — alvo Windows) |
 | 1.3.0 | 2026-12-09 | **Biblioteca de padrões de projeto:** novo `nucleo/padroes.js` — a biblioteca vive em `dados/padroes/`, um `.md` por padrão, no mesmo formato do `padroes-projeto.md` (nome do padrão = nome do arquivo sem `.md`); listar, ler, criar, excluir, renomear (arquivo + tag), copiar (`<nome>-copia.md`) e criar/editar/excluir item por seção (cria a seção se preciso); nomes validados (sem `/`, `\`, `..`). **Tag de identificação:** primeira linha `<!-- padrão: <nome> -->`, só um comentário — não vira seção nem quebra o leitor; `lerContextoCompleto` devolve `padraoEmUso` (ou `null`, nunca inventa nome) e a revisão de `padroes-projeto.md`; o painel mostra "Padrão em uso" na aba Padrões, na aba Padrões e Mapa e na barra do estado. **Aplicar padrão:** copia o arquivo da biblioteca para `<projeto>/contexto/padroes-projeto.md` com a tag na primeira linha, só com `window.confirm` (a tela checa antes as referências a `padroes-projeto.md §N` no `decisoes.md` e avisa na confirmação e no resultado); gravação atômica com detecção de alteração externa (`gravador.gravarArquivoContexto`) e entrada no `log.md` do projeto ("Padrão <nome> aplicado pelo Gerenciador"); pode escolher o projeto aberto ou um projeto salvo. **Interface:** nova aba "Padrões" (9ª aba), com formulários embutidos (sem `window.prompt`). O formato vh-2 não muda: não há vh-3 e nada em `modelo-contexto/` foi tocado. | `npm test` (79 testes: 59 existentes + 20 `padroes`); `node --check` em todos os arquivos; teste funcional no Chromium com `window.painel` simulado (26 verificações: 9 abas, criar/ver/editar/renomear/copiar/excluir padrão, itens por seção, aplicar com `window.confirm` e aviso de §3, "Padrão em uso", `window.prompt` nunca chamado) |
 | 1.4.0 | 2026-12-09 | **Instalador Windows (NSIS) + aba Sobre com atualização automática pelo GitHub:** `electron-updater` (dependência de runtime) com provider GitHub (`Dawison-Alves/gerenciador-de-contexto-v-h`); `build.win.target` passa a ter `dir` + `nsis`; `build.nsis` com `oneClick: false` (escolher pasta, atalho no menu Iniciar, desinstalador, instalação por usuário sem admin), `artifactName` `GerenciadorDeContextoVH-setup-${version}.exe`; novo script `npm run dist:instalador`. **Atualização:** novo `electron/atualizador.js` (só funciona no app empacotado; em dev devolve erro claro) — `autoDownload: false`, download manual com progresso, `autoInstallOnAppQuit: true`, eventos repassados à tela por `atualizacao:estado`; novo `nucleo/atualizacao.js` (puro: `compararVersoes`, `ehAtualizacaoDisponivel`, `lerChangelog`); novos IPC `painel:sobre`, `painel:verificarAtualizacao`, `painel:instalarAtualizacao`. **Aba Sobre (10ª aba):** versão (`app.getVersion()`), log de alterações (`CHANGELOG.md` novo, empacotado em `build.files` e exibido como texto) e botões "Verificar atualizações" / "Instalar atualização e reiniciar" (só habilitado com download pronto); sem internet ou sem release, mensagem clara em pt-BR. **Publicação por Release:** subir o código no `main` e criar a tag `vX.Y.Z` — o GitHub Actions (`.github/workflows/release.yml`, runner `windows-latest`) roda `npm ci`, `npm test` e `npm run dist:instalador` (`--publish never`, para o electron-builder não criar a Release como rascunho) e anexa o instalador + `latest.yml` (+ `.blockmap`) na Release da tag, sem upload manual (repositório público: Actions gratuito). Sem assinatura de código: o SmartScreen avisa na primeira instalação. **Versão portátil removida nesta etapa, por ordem do Dawison:** sem script `dist:portable`, sem `build.portable`, sem `.exe` único; o `build.bat` passa a gerar o instalador (`npm run dist:instalador`) e o alvo `dir` (`npm run dist`) continua só para desenvolvimento e smoke tests. Nada em `modelo-contexto/` foi tocado e a biblioteca de padrões da 1.3.0 não muda. | `npm test` (88 testes: 79 existentes + 9 `atualizacao`); `node --check` em todos os arquivos; o primeiro build do instalador e o primeiro teste de atualização só podem ser feitos no PC Windows do Dawison (alvo win, sem Electron com display aqui) |
+| 1.4.2 | 2026-12-09 | **Correção (patch) do padrão base, reportada pelo Dawison ao testar a versão instalada:** o `padroes-projeto.md` do template não tinha a tag de identificação, então o app mostrava "não identificado" no projeto que ele mesmo instalava; e a biblioteca começava vazia numa instalação limpa (`dados/padroes/` não existe no instalador). Novo `biblioteca-padroes/Laravel sem Vite - Tailwind.md` (semente versionada, com a tag `<!-- padrão: Laravel sem Vite - Tailwind -->`, incluída em `build.files` para ir no instalador): `padroes.semearPadraoBase(dadosDir)` copia a semente para a biblioteca na primeira execução (na abertura do app e antes de listar; nunca sobrescreve), e `modelo.instalarContexto(destino, dadosDir)` copia o padrão base da biblioteca (ou da semente, no caso extremo) para `<projeto>/contexto/padroes-projeto.md` com a tag — o projeto instalado já abre como "Padrão em uso: Laravel sem Vite - Tailwind". Sem biblioteca e sem semente, a instalação segue sem o padrão (`padrao: null`) e não quebra. O `padroes-projeto.md` saiu do `modelo-contexto/`; o conteúdo genérico virou a semente (o nome só reflete a stack padrão: Laravel sem Vite/Tailwind). **Aba "Padrões e Mapa" virou só "Mapa"** (só a tabela de donos do `mapa.md`, sem a seção de padrões) e foi para logo antes da aba Sobre (`desenharPadroesMapa` → `desenharMapa`). Projetos antigos, sem tag, continuam "não identificado". | `npm test` (97 testes: 88 existentes + 3 `padroes` de semeadura/validação + 5 `modelo` + 1 `painel` de ordem/rótulos das abas) no repo original e em cópia limpa em /tmp (com `node_modules` linkado); `node --check` nos arquivos alterados |
 | 1.4.1 | 2026-12-09 | **Correção (patch, não minor):** a fixture dos testes copiava o contexto vh-2 de `teste-sistema-contexto/vh-2/contexto`, diretório que só existe na máquina de desenvolvimento — no GitHub Actions o `npm test` falhava (os testes de `padroes.test.js` e de `nucleo-vh.test.js` dependiam dele) e o instalador da 1.4.0 nunca foi gerado nem anexado à Release. Novo `testes/fixture-veiculo.js`: monta a fixture a partir do template do próprio repositório (`modelo-contexto/`, formato vh-2 em branco) com o conteúdo do projeto-veículo embutido (decisões D1–D5, P-CPF, pendências P-001–P-003, log, mapa, padrões, telas/clientes.md); `testes/padroes.test.js` e `testes/nucleo-vh.test.js` passam a usar o helper. Duas linhas do conteúdo que citavam caminhos da máquina de desenvolvimento foram adaptadas para comandos genéricos (nenhum teste afirma o conteúdo delas). Nenhum teste depende mais de arquivos fora do repo. | `npm test` (88 testes) no repo original e em cópia limpa em /tmp (sem o diretório externo, com `node_modules` linkado); `node --check` nos arquivos alterados |
 
 > A tag `v1.0` marca o commit da v-h. A `v0.13` marca a alteração de status; a
@@ -320,7 +327,10 @@ em `%APPDATA%\Gerenciador de Contexto` (instalado). Não há porta ou navegador.
 1. Aba **Instalar**.
 2. Escolha a pasta destino (raiz do projeto novo).
 3. **Instalar contexto limpo (vh-2)**: copia `modelo-contexto/` para
-   `<destino>/contexto/`. Recusado se já existir `contexto/pendencias.md`.
+   `<destino>/contexto/` e o padrão base da biblioteca
+   (**"Laravel sem Vite - Tailwind"**) para
+   `<destino>/contexto/padroes-projeto.md`, com a tag de identificação.
+   Recusado se já existir `contexto/pendencias.md`.
 4. **Instalar guia de projeto vazio**: copia `Instalacaoambiente.md` para a
    raiz do destino. Recusado se já existir.
 
@@ -568,7 +578,14 @@ fixtures e no template vazio, com resultado **idêntico**.
   `removerProjeto`, `tocarProjeto` (atualiza `ultimoAcesso` e `ultimo`).
 - `nucleo/modelo.js`: `instalarContexto` copia `modelo-contexto/` para
   `<destino>/contexto/`; recusa se já existir `contexto/pendencias.md`.
-  `instalarGuia` copia `guia-projeto-vazio/Instalacaoambiente.md` para
+  Depois copia o padrão base para `<destino>/contexto/padroes-projeto.md`
+  com a tag: da biblioteca (`dadosDir/padroes/Laravel sem Vite -
+  Tailwind.md`, semeada na hora se preciso) ou, sem `dadosDir` ou sem a
+  biblioteca, da semente versionada `biblioteca-padroes/Laravel sem Vite -
+  Tailwind.md`; sem nenhuma das duas, instala sem o padrão (`padrao: null`)
+  e não quebra. Nunca sobrescreve um `padroes-projeto.md` que já exista no
+  destino. Devolve `{ contexto, padrao }` (`padrao` é o nome do padrão ou
+  `null`). `instalarGuia` copia `guia-projeto-vazio/Instalacaoambiente.md` para
   `<destino>/Instalacaoambiente.md`; recusa se já existir.
   `modeloExiste()` diz se a pasta `modelo-contexto/` está presente.
 
@@ -601,6 +618,20 @@ conteúdo, o leitor não muda e não há vh-3.
   `excluirItemPadrao` (item = linha bullet de uma seção; cria a seção se
   preciso). A gravação é atômica (temporário + renomear), no padrão de
   `nucleo/projetos.js`.
+- **Padrão base (semente):** o arquivo versionado
+  `biblioteca-padroes/Laravel sem Vite - Tailwind.md` é a semente da
+  biblioteca. `semearPadraoBase(dadosDir)` (`nucleo/padroes.js`) copia a
+  semente para `dados/padroes/Laravel sem Vite - Tailwind.md` na primeira
+  execução — e nunca sobrescreve um arquivo que já exista. A semeadura roda
+  na abertura do app (`electron/main.js`) e antes de listar os padrões, então
+  uma instalação limpa nunca abre a aba Padrões vazia; se a semente não for
+  encontrada, a semeadura não faz nada e não quebra nada. O nome do padrão
+  base é **"Laravel sem Vite - Tailwind"** (só reflete a stack padrão do
+  Dawison: Laravel sem Vite/Tailwind; o conteúdo continua o genérico). A
+  validação de nomes permite espaços e hífen, então a convenção "nome do
+  padrão = nome do arquivo" vale para ele sem sanitização — o arquivo se
+  chama exatamente como o padrão, e a tag é
+  `<!-- padrão: Laravel sem Vite - Tailwind -->`.
 - **Aplicar padrão (`aplicarPadrao`):** copia o arquivo da biblioteca para
   `<projeto>/contexto/padroes-projeto.md` com a tag do padrão na primeira
   linha. Só com `confirmacaoHumana: true` (a tela pede `window.confirm` antes
@@ -627,8 +658,8 @@ conteúdo, o leitor não muda e não há vh-3.
 
 ### Abas
 
-Pendências | Estado e Log | Decisões | Armadilhas | Telas | Padrões e Mapa |
-Padrões | Projetos | Instalar | Sobre.
+Pendências | Estado e Log | Decisões | Armadilhas | Telas |
+Padrões | Projetos | Instalar | Mapa | Sobre.
 
 - **Pendências** (existente, manter): cards, filtros, contadores, alterar
   status, criar/editar pendência.
@@ -638,9 +669,10 @@ Padrões | Projetos | Instalar | Sobre.
   final).
 - **Armadilhas**: alertas por seção, adicionar armadilha.
 - **Telas**: docs de `telas/*.md` com status do frontmatter; editar status.
-- **Padrões e Mapa**: `padroes-projeto.md` por seção e tabela de donos do
-  `mapa.md`. Mostra também o padrão em uso (`Padrão em uso: <nome>` ou
-  "não identificado").
+- **Mapa**: só a tabela de donos do `mapa.md` (antes "Padrões e Mapa", que
+  também mostrava os padrões do projeto — removido na 1.4.2, porque os
+  padrões moram na aba Padrões e na barra do estado). Fica logo antes da aba
+  Sobre.
 - **Padrões**: biblioteca de padrões em `dados/padroes/` — padrão em uso no
   projeto aberto, lista da biblioteca (criar, renomear, copiar, excluir),
   visualização e edição dos itens por seção (com criação de seção) e aplicação
@@ -797,11 +829,13 @@ comandos já documentados neste repositório.
 ### Automatizados
 
 - `npm test`: testes do leitor (11) + do gravador (8) + `nucleo-vh` (40) +
-  `padroes` (20) + `atualizacao` (9) = 88 testes (funções novas da v-h, com fixture autocontida em
+  `padroes` (23) + `atualizacao` (9) + `modelo` (5) + `painel` (1) = 97 testes
+  (funções novas da v-h, com fixture autocontida em
   `testes/fixture-veiculo.js`, montada pelo próprio teste a partir do template `modelo-contexto/`
   (vh-2 em branco) com o conteúdo do projeto-veículo embutido — nenhum teste depende de arquivos
   fora do repositório; os testes de atualização são puros — comparação de versão e leitura do
-  CHANGELOG — sem Electron nem rede).
+  CHANGELOG — sem Electron nem rede; o teste de `painel` carrega `tela/painel.js` num contexto
+  `vm` sem DOM e confere a ordem e os rótulos das abas).
 - `npm run smoke`: abre o Electron com depuração remota, espera a ponte
   `window.painel`, chama `ler` no fixture, confere título, versão, rodapé,
   contexto, ativas, dia e primeiro ID; copia o fixture para uma pasta

@@ -1,5 +1,29 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.4.2 — 2026-12-09
+
+- Correção do padrão base (reportado pelo Dawison ao testar a versão
+  instalada): o `padroes-projeto.md` do template não tinha a tag de
+  identificação, então o app mostrava "não identificado" no projeto que ele
+  mesmo instalava; e a biblioteca começava vazia numa instalação limpa
+  (`dados/padroes/` não existe no instalador). Agora o padrão base se chama
+  **"Laravel sem Vite - Tailwind"** (o nome reflete a stack padrão dele;
+  espaços e hífen são válidos na validação de nomes, então a convenção
+  "nome do padrão = nome do arquivo" vale sem sanitização) e vive na
+  biblioteca: o arquivo versionado
+  `biblioteca-padroes/Laravel sem Vite - Tailwind.md` (com a tag
+  `<!-- padrão: Laravel sem Vite - Tailwind -->`) é a semente — o app a
+  copia para `dados/padroes/` na primeira execução, sem sobrescrever nada.
+  A instalação de contexto limpo copia o padrão base da biblioteca (ou da
+  semente, no caso extremo) para `<projeto>/contexto/padroes-projeto.md`
+  com a tag, e o projeto instalado já abre como
+  "Padrão em uso: Laravel sem Vite - Tailwind". O `padroes-projeto.md` saiu
+  do `modelo-contexto/` (o conteúdo genérico virou a semente); projetos
+  antigos, sem tag, continuam mostrando "não identificado".
+- Aba **"Padrões e Mapa"** virou só **"Mapa"** (só a tabela de donos do
+  `mapa.md`) e foi para logo antes da aba **Sobre**; os padrões do projeto
+  continuam na aba **Padrões** (biblioteca) e na barra do estado.
+
 ## 1.4.1 — 2026-12-09
 
 - Correção da fixture dos testes de padrões: `testes/padroes.test.js` e

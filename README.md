@@ -7,7 +7,7 @@ alterar o que é do humano alterar. É um app desktop em Electron, sem
 navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
 com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.4.1
+**Versão atual:** 1.4.2
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -26,14 +26,19 @@ função do contexto original foi perdida).
 - **Adicionar decisões, armadilhas e anotações**; editar o status de telas
   (`telas/*.md`).
 - **Instalar um contexto limpo (vh-2)** num projeto novo, a partir do template
-  em `modelo-contexto/` — nunca sobrescreve um contexto existente.
+  em `modelo-contexto/` — nunca sobrescreve um contexto existente. O padrão
+  base da biblioteca (**"Laravel sem Vite - Tailwind"**) é copiado para o
+  `padroes-projeto.md` do projeto, com a tag de identificação.
 - **Instalar o guia de projeto vazio** (`Instalacaoambiente.md`).
 - **Projetos salvos**: guarda os projetos que você usa em `dados/projetos.json`
   para abrir de novo sem procurar a pasta.
 - **Biblioteca de padrões**: guarda padrões de projeto em `dados/padroes/`
   (um `.md` por padrão) e aplica um deles ao `padroes-projeto.md` de um
   projeto, com confirmação e aviso se o `decisoes.md` referencia
-  `padroes-projeto.md §N`.
+  `padroes-projeto.md §N`. O padrão base, **"Laravel sem Vite - Tailwind"**,
+  já vem semeado na biblioteca na primeira execução (o arquivo versionado
+  `biblioteca-padroes/Laravel sem Vite - Tailwind.md` é a semente) — a
+  biblioteca nunca começa vazia numa instalação limpa.
 - **Aba Sobre**: mostra a versão, o log de alterações e um botão
   **Verificar atualizações**, que busca a versão nova no GitHub e atualiza
   direto do app (só funciona no app instalado).
@@ -117,8 +122,10 @@ Para publicar uma versão nova, não há upload manual de artefatos:
 
 O template instalado é o formato vh-2 em branco: `AGENTS.md` com as regras do
 contexto, `contexto/` com mapa, estado, pendências, log, decisões, armadilhas,
-padrões, modelo de tela, ferramenta de sincronia e pasta de arquivo. Preencha
-os `[DEFINIR]` do `mapa.md` e os padrões genéricos em `padroes-projeto.md`
+modelo de tela, ferramenta de sincronia e pasta de arquivo. O
+`padroes-projeto.md` vem do padrão base da biblioteca
+(**"Laravel sem Vite - Tailwind"**, com a tag de identificação) — ele não mora
+mais no template. Preencha os `[DEFINIR]` do `mapa.md` e ajuste o padrão
 conforme o projeto.
 
 ## Projetos salvos

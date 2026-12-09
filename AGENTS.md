@@ -105,7 +105,7 @@ Ao concluir uma etapa:
 5. Quando autorizado, o commit e a tag usam a versão documentada
    (ex.: `v1.0`). O `git push` sobe branch e tags.
 
-A versão atual do app é **1.4.1**. A versão 0.1 era o painel web em PHP,
+A versão atual do app é **1.4.2**. A versão 0.1 era o painel web em PHP,
 removido na 1.1.0 por ordem do Dawison; as versões 0.12/0.13 foram o desktop
 antes da v-h.
 
@@ -134,14 +134,14 @@ Regras:
 ## 5. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.4.1 (desktop/Electron, v-h)
+raiz/                        versão 1.4.2 (desktop/Electron, v-h)
 ├── AGENTS.md                instruções (este arquivo)
 ├── CONTRATO-VH.md           contrato de interfaces da v-h
 ├── documentacao.md          documentação vigente + histórico
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado, exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.4.1, scripts e build
+├── package.json             versão 1.4.2, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release
@@ -149,6 +149,7 @@ raiz/                        versão 1.4.1 (desktop/Electron, v-h)
 ├── nucleo/                  leitor puro + gravador atômico + projetos + padroes + atualizacao + modelo
 ├── tela/                    HTML, CSS e JS da janela
 ├── testes/                  testes do leitor/gravador/nucleo-vh e smoke do Electron
+├── biblioteca-padroes/      semente versionada do padrão base (Laravel sem Vite - Tailwind)
 ├── modelo-contexto/         template vh-2 em branco (AGENTS.md + contexto/)
 ├── guia-projeto-vazio/      guia de instalação do ambiente dos projetos
 │   └── Instalacaoambiente.md
@@ -169,6 +170,7 @@ Responsabilidades:
 | Atualização automática (comparar versão, ler CHANGELOG) | `nucleo/atualizacao.js` |
 | Atualização automática (electron-updater, GitHub) | `electron/atualizador.js` |
 | Instalar contexto limpo e guia de projeto vazio | `nucleo/modelo.js` |
+| Semente versionada do padrão base | `biblioteca-padroes/Laravel sem Vite - Tailwind.md` |
 | Template vh-2 em branco instalado em projetos novos | `modelo-contexto/` |
 | Estrutura da tela desktop | `tela/index.html` |
 | Lógica da tela desktop (10 abas) | `tela/painel.js` |
@@ -177,6 +179,8 @@ Responsabilidades:
 | Testes das funções novas da v-h | `testes/nucleo-vh.test.js` |
 | Testes da biblioteca de padrões | `testes/padroes.test.js` |
 | Testes da atualização automática | `testes/atualizacao.test.js` |
+| Testes da instalação e do padrão base | `testes/modelo.test.js` |
+| Testes da ordem e dos rótulos das abas | `testes/painel.test.js` |
 | Teste de fumaça do app | `testes/smoke-electron.js` |
 
 ## 6. Convenções de código
@@ -196,8 +200,9 @@ Responsabilidades:
   electron-updater); a rede do app se limita à verificação/download de
   atualizações, sempre por ação do usuário na aba Sobre — nunca automática
   em segundo plano sem ele pedir.
-- `nucleo/modelo.js` só copia o template; **nunca sobrescreve** um contexto
-  existente (recusa se já houver `contexto/pendencias.md`).
+- `nucleo/modelo.js` só copia o template e o padrão base; **nunca sobrescreve**
+  um contexto existente (recusa se já houver `contexto/pendencias.md`) nem um
+  `padroes-projeto.md` existente.
 - Falhar de forma visível: sem `catch` vazio que esconda erro real.
 - Segurança do Electron:
   - `contextIsolation: true`;
@@ -223,7 +228,7 @@ Responsabilidades:
 Na raiz, com as dependências instaladas:
 
 ```powershell
-npm test                 # leitor + gravador + nucleo-vh
+npm test                 # leitor + gravador + nucleo-vh + padroes + atualizacao + modelo + painel
 npm run smoke            # abre o app, testa o IPC e fecha sozinho
 node --check electron/main.js
 node --check electron/preload.js

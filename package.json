@@ -11,6 +11,7 @@
       "nucleo/**/*",
       "tela/**/*",
       "modelo-contexto/**/*",
+      "biblioteca-padroes/**/*",
       "guia-projeto-vazio/Instalacaoambiente.md",
       "CHANGELOG.md",
       "favicon.ico",
@@ -52,7 +53,7 @@
   "dependencies": {
     "electron-updater": "^6.8.11"
   },
-  "description": "Gerenciador de Contexto v-h — app desktop portátil para ler e gerenciar o contexto de projetos (pendencias, estado, log, decisoes, armadilhas, telas, padroes e mapa), instalar um contexto limpo em projetos novos e guardar projetos salvos",
+  "description": "Gerenciador de Contexto v-h — app desktop para ler e gerenciar o contexto de projetos (pendencias, estado, log, decisoes, armadilhas, telas, padroes e mapa), instalar um contexto limpo em projetos novos e guardar projetos salvos",
   "devDependencies": {
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0"
@@ -69,7 +70,7 @@
     "dist:instalador": "electron-builder --win nsis",
     "smoke": "node testes/smoke-electron.js",
     "start": "electron .",
-    "test": "node --test testes/leitor.test.js testes/gravador.test.js testes/nucleo-vh.test.js testes/padroes.test.js testes/atualizacao.test.js"
+    "test": "node --test testes/leitor.test.js testes/gravador.test.js testes/nucleo-vh.test.js testes/padroes.test.js testes/atualizacao.test.js testes/modelo.test.js testes/painel.test.js"
   },
-  "version": "1.4.1"
+  "version": "1.4.2"
 }

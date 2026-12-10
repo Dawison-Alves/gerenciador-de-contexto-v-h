@@ -563,7 +563,7 @@ test('editarStatusTela recusa caminho fora de telas e tela inexistente', () => {
 test('projetos: lista vazia sem arquivo, adicionar, tocar e remover', () => {
     const dadosDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-dados-'));
     try {
-        assert.deepEqual(projetos.carregarProjetos(dadosDir), { projetos: [], ultimo: null });
+        assert.deepEqual(projetos.carregarProjetos(dadosDir), { versao: 1, projetos: [], ultimo: null });
         const criado = projetos.adicionarProjeto(dadosDir, 'Cadastro de Clientes', '/tmp/projeto-teste');
         assert.equal(criado.nome, 'Cadastro de Clientes');
         assert.equal(criado.caminho, '/tmp/projeto-teste');
@@ -582,6 +582,33 @@ test('projetos: lista vazia sem arquivo, adicionar, tocar e remover', () => {
         assert.equal(lista.projetos.length, 1);
         assert.equal(lista.ultimo, '/tmp/projeto-teste');
         assert.equal(projetos.removerProjeto(dadosDir, '/tmp/outro'), false);
+    } finally {
+        limpar(dadosDir);
+    }
+});
+
+test('projetos: formato versionado (versao 1) e migração de formato antigo', () => {
+    const dadosDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-dados-'));
+    try {
+        // Formato antigo, sem `versao`: é lido como versão 1, sem perder nada.
+        fs.writeFileSync(path.join(dadosDir, 'projetos.json'), JSON.stringify({
+            projetos: [{ nome: 'Antigo', caminho: '/tmp/antigo', ultimoAcesso: null }],
+            ultimo: '/tmp/antigo',
+        }));
+        const lista = projetos.carregarProjetos(dadosDir);
+        assert.equal(lista.versao, 1);
+        assert.equal(lista.projetos.length, 1);
+        assert.equal(lista.projetos[0].nome, 'Antigo');
+        // Array solto (formato mais antigo ainda) também migra.
+        fs.writeFileSync(path.join(dadosDir, 'projetos.json'), JSON.stringify([
+            { nome: 'Só array', caminho: '/tmp/array' },
+        ]));
+        assert.equal(projetos.carregarProjetos(dadosDir).versao, 1);
+        // Quem grava, grava versionado: a atualização não perde os projetos.
+        projetos.adicionarProjeto(dadosDir, 'Novo', '/tmp/novo');
+        const bruto = JSON.parse(fs.readFileSync(path.join(dadosDir, 'projetos.json'), 'utf8'));
+        assert.equal(bruto.versao, 1);
+        assert.equal(bruto.projetos.length, 2);
     } finally {
         limpar(dadosDir);
     }

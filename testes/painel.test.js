@@ -35,6 +35,8 @@ function carregarPainel() {
         + '\n;globalThis.__desenharPadroesMapa = typeof desenharPadroesMapa;'
         + '\n;globalThis.__rotuloSecao = typeof rotuloSecao;'
         + '\n;globalThis.__abrirModalEditarSecaoPadrao = typeof abrirModalEditarSecaoPadrao;'
+        + '\n;globalThis.__abrirModalRenomearSecaoPadrao = typeof abrirModalRenomearSecaoPadrao;'
+        + '\n;globalThis.__abrirModalRenomearSecaoContexto = typeof abrirModalRenomearSecaoContexto;'
         + '\n;globalThis.__abrirModalEditarItemPadrao = typeof abrirModalEditarItemPadrao;'
         + '\n;globalThis.__abrirModal = typeof abrirModal;'
         + '\n;globalThis.__fecharModal = typeof fecharModal;'
@@ -46,7 +48,17 @@ function carregarPainel() {
         + '\n;globalThis.__excluirDecisao = typeof excluirDecisao;'
         + '\n;globalThis.__abrirModalNovaDecisao = typeof abrirModalNovaDecisao;'
         + '\n;globalThis.__mostrarToast = typeof mostrarToast;'
-        + '\n;globalThis.__configurarBotaoTopo = typeof configurarBotaoTopo;',
+        + '\n;globalThis.__configurarBotaoTopo = typeof configurarBotaoTopo;'
+        + '\n;globalThis.__resolverVariante = typeof resolverVariante;'
+        + '\n;globalThis.__calcularPosicaoAncora = typeof calcularPosicaoAncora;'
+        + '\n;globalThis.__desenharSeletorProjetos = typeof desenharSeletorProjetos;'
+        + '\n;globalThis.__configurarSeletorProjetos = typeof configurarSeletorProjetos;'
+        + '\n;globalThis.__salvarProjetoSilencioso = typeof salvarProjetoSilencioso;'
+        + '\n;globalThis.__nomePasta = typeof nomePasta;'
+        + '\n;globalThis.__acoesDaAbaSrc = acoesDaAba.toString();'
+        + '\n;globalThis.__abrirModalSrc = abrirModal.toString();'
+        + '\n;globalThis.__confirmarModalSrc = confirmarModal.toString();'
+        + '\n;globalThis.__MODO_PADRAO = MODO_PADRAO;',
         caixa,
     );
     // Os valores vêm de outro reino (vm): normaliza via JSON para o
@@ -58,6 +70,8 @@ function carregarPainel() {
         desenharPadroesMapa: caixa.__desenharPadroesMapa,
         rotuloSecao: caixa.__rotuloSecao,
         abrirModalEditarSecaoPadrao: caixa.__abrirModalEditarSecaoPadrao,
+        abrirModalRenomearSecaoPadrao: caixa.__abrirModalRenomearSecaoPadrao,
+        abrirModalRenomearSecaoContexto: caixa.__abrirModalRenomearSecaoContexto,
         abrirModalEditarItemPadrao: caixa.__abrirModalEditarItemPadrao,
         abrirModal: caixa.__abrirModal,
         fecharModal: caixa.__fecharModal,
@@ -70,14 +84,24 @@ function carregarPainel() {
         abrirModalNovaDecisao: caixa.__abrirModalNovaDecisao,
         mostrarToast: caixa.__mostrarToast,
         configurarBotaoTopo: caixa.__configurarBotaoTopo,
+        resolverVariante: caixa.__resolverVariante,
+        calcularPosicaoAncora: caixa.__calcularPosicaoAncora,
+        desenharSeletorProjetos: caixa.__desenharSeletorProjetos,
+        configurarSeletorProjetos: caixa.__configurarSeletorProjetos,
+        salvarProjetoSilencioso: caixa.__salvarProjetoSilencioso,
+        nomePasta: caixa.__nomePasta,
+        acoesDaAbaSrc: caixa.__acoesDaAbaSrc,
+        abrirModalSrc: caixa.__abrirModalSrc,
+        confirmarModalSrc: caixa.__confirmarModalSrc,
+        modoPadrao: caixa.__MODO_PADRAO,
     };
 }
 
-test('abas: Mapa logo antes de Sobre, sem "Padrões e Mapa"', () => {
+test('abas: Mapa logo antes de Sobre, sem "Padrões e Mapa" — e sem aba Projetos (1.6.1)', () => {
     const { fonte, abas, desenharMapa, desenharPadroesMapa } = carregarPainel();
     assert.deepEqual(
         abas.map((aba) => aba[1]),
-        ['Pendências', 'Estado e Log', 'Decisões', 'Armadilhas', 'Telas', 'Padrões', 'Projetos', 'Instalar', 'Mapa', 'Sobre'],
+        ['Pendências', 'Estado e Log', 'Decisões', 'Armadilhas', 'Telas', 'Padrões', 'Instalar', 'Mapa', 'Sobre'],
     );
     const indiceMapa = abas.findIndex((aba) => aba[0] === 'padroes');
     const indiceSobre = abas.findIndex((aba) => aba[0] === 'sobre');
@@ -86,36 +110,52 @@ test('abas: Mapa logo antes de Sobre, sem "Padrões e Mapa"', () => {
     assert.equal(desenharPadroesMapa, 'undefined');
     assert.equal(fonte.includes('Padrões e Mapa'), false);
     assert.equal(fonte.includes('desenharPadroesMapa'), false);
+    // A aba Projetos virou o seletor na sidebar: não há mais aba nem tela própria.
+    assert.equal(abas.some((aba) => aba[0] === 'projetos'), false);
+    assert.equal(fonte.includes('desenharProjetos'), false);
+    const html = fs.readFileSync(path.join(__dirname, '..', 'tela', 'index.html'), 'utf8');
+    assert.equal(html.includes('id="campo-projeto"'), true);
+    assert.equal(html.includes('id="btn-salvar-projeto"'), true);
+    assert.equal(html.includes('id="btn-remover-projeto"'), true);
 });
 
-test('seções: rótulo "Seção N — título" e edição da seção inteira na aba Padrões (em modal)', () => {
-    const { fonte, rotuloSecao, abrirModalEditarSecaoPadrao, abrirModalEditarItemPadrao } = carregarPainel();
+test('seções: rótulo "Seção N — título" e renomear seção (1.6.1: sem edição da seção inteira)', () => {
+    const { fonte, rotuloSecao, abrirModalRenomearSecaoPadrao, abrirModalEditarSecaoPadrao, abrirModalEditarItemPadrao } = carregarPainel();
     assert.equal(rotuloSecao, 'function');
-    assert.equal(abrirModalEditarSecaoPadrao, 'function');
+    assert.equal(abrirModalRenomearSecaoPadrao, 'function');
+    // A edição da seção inteira saiu: só renomear (título) — a edição é item a item.
+    assert.equal(abrirModalEditarSecaoPadrao, 'undefined');
+    assert.equal(fonte.includes('abrirModalEditarSecao'), false);
+    assert.equal(fonte.includes('Editar seção'), false);
+    assert.equal(fonte.includes('Renomear seção'), true);
     assert.equal(abrirModalEditarItemPadrao, 'function');
     // O rótulo usa "Seção" (nunca "sessão") para os blocos `##`.
     assert.equal(fonte.includes('Seção '), true);
-    assert.equal(fonte.includes('Editar seção'), true);
     // A lista de itens da seção usa o texto da entrada agrupada.
     assert.equal(fonte.includes('entrada.texto'), true);
     // A edição de item usa área de texto (a entrada pode ter várias linhas).
     assert.equal(fonte.includes('campoTextareaRotulado'), true);
-    // A edição da seção chama o IPC novo.
+    // O renomear chama o IPC com as entradas atuais (só o título muda).
     assert.equal(fonte.includes('editarSecaoPadrao'), true);
+    assert.equal(fonte.includes('entradas: (secao.linhas || []).map((entrada) => entrada.texto)'), true);
 });
 
-test('1.6.0: "Editar seção" abre em modal, não em formulário dentro da tela', () => {
-    const { fonte } = carregarPainel();
-    // A 1.5.0 abria o formulário logo abaixo do botão (botaoEditar.after);
-    // a 1.6.0 abre tudo em modal — nenhum formulário inline sobra.
-    assert.equal(fonte.includes('caixa.append(painel)'), false);
-    assert.equal(fonte.includes('botaoEditar.after(painel)'), false);
-    assert.equal(fonte.includes('scrollIntoView'), false);
-    assert.equal(fonte.includes('abrirModal('), true);
-    assert.equal(fonte.includes('abrirModalEditarSecaoPadrao'), true);
-    // Validação vazia e erro de gravação avisam em vez de silenciar.
-    assert.equal(fonte.includes("mostrarToast('Informe o título da seção e ao menos um item.', 'erro')"), true);
-    assert.equal(fonte.includes("mostrarToast('Seção \"' + tituloNovo.trim() + '\" salva.', 'ok')"), true);
+test('1.6.1: "Renomear seção" abre em modal ancorado, sem o formulário da seção inteira', () => {
+    const { fonte, abrirModalRenomearSecaoPadrao, abrirModalRenomearSecaoContexto } = carregarPainel();
+    assert.equal(abrirModalRenomearSecaoPadrao, 'function');
+    assert.equal(abrirModalRenomearSecaoContexto, 'function');
+    // O modal antigo (título + uma área de texto por item) quebrou o layout
+    // (campos cortados/sobrepostos): não sobra nenhum vestígio dele.
+    assert.equal(fonte.includes('abrirModalEditarSecao'), false);
+    assert.equal(fonte.includes('campo-editar-secao-titulo'), false);
+    assert.equal(fonte.includes("mostrarToast('Informe o título da seção e ao menos um item.', 'erro')"), false);
+    assert.equal(fonte.includes("mostrarToast('Seção \"' + tituloNovo.trim() + '\" salva.', 'ok')"), false);
+    // O renomear tem só o campo de título e avisa o nome novo por toast.
+    assert.equal(fonte.includes('campo-renomear-secao-titulo'), true);
+    assert.equal(fonte.includes('Seção renomeada para'), true);
+    assert.equal(fonte.includes("'Renomear seção'"), true);
+    // O renomear do contexto regrava as entradas atuais (só o título muda).
+    assert.equal(fonte.includes('editarSecao'), true);
 });
 
 test('1.6.0: nenhuma confirmação usa window.confirm nem window.prompt', () => {
@@ -169,7 +209,7 @@ test('1.6.0: decisões gerenciáveis como os padrões (adicionar, editar, exclui
     assert.equal(main.includes('painel:excluirDecisao'), true);
     assert.equal(fonte.includes("'Editar'"), true);
     assert.equal(fonte.includes("'Excluir'"), true);
-    assert.equal(fonte.includes('Editar seção'), true);
+    assert.equal(fonte.includes('Renomear seção'), true);
 });
 
 test('1.6.0: temas com 2 cores, padrão neutro e sem roxo', () => {
@@ -234,14 +274,20 @@ test('1.6.0: temaDerivado deriva card/texto/borda das 2 cores', () => {
     }
 });
 
-test('1.5.0: toast de confirmação/negação e botão voltar ao topo', () => {
+test('1.5.0/1.6.1: toast de confirmação/negação e botão voltar ao topo', () => {
     const { fonte, mostrarToast, configurarBotaoTopo } = carregarPainel();
     assert.equal(mostrarToast, 'function');
     assert.equal(configurarBotaoTopo, 'function');
+    // 1.6.1: nenhum aviso fixo no topo — `aposGravar` guarda a mensagem em
+    // `estado.aviso` e o `desenhar` mostra o toast uma só vez.
+    assert.equal(fonte.includes("estado.aviso = mensagem;"), true);
+    assert.equal(fonte.includes("mostrarToast(estado.aviso, estado.avisoTipo === 'erro' ? 'erro' : 'ok')"), true);
+    assert.equal(fonte.includes("el('div', 'alerta', estado.aviso)"), false);
     // O toast é chamado nas confirmações (gravação, padrão criado/aplicado)
-    // e nas negações (erro de gravação).
-    assert.equal(fonte.includes("mostrarToast(mensagem, 'ok')"), true);
-    assert.equal(fonte.includes("mostrarToast(erro.message, 'erro')"), true);
+    // e nas negações (erro de gravação) — via `estado.aviso`/`avisoTipo`,
+    // nunca direto no `catch` antes do `desenhar` (evita toast duplicado).
+    assert.equal(fonte.includes("mostrarToast(mensagem, 'ok')"), false);
+    assert.equal(fonte.includes("estado.avisoTipo = 'erro';"), true);
     // O botão de topo existe no HTML e só aparece depois de rolar.
     const html = fs.readFileSync(path.join(__dirname, '..', 'tela', 'index.html'), 'utf8');
     assert.equal(html.includes('id="btn-topo"'), true);
@@ -314,4 +360,213 @@ test('1.6.0: tokens neutros no CSS, sem o Filament escuro da 1.5.0', () => {
     assert.equal(css.includes('.barra-acoes'), true);
     assert.equal(css.includes('.modal-caixa'), true);
     assert.equal(css.includes('.modal-acoes'), true);
+});
+
+// ---------------------------------------------------------------- 1.6.1
+
+test('1.6.1: temas com variação clara e escura, modo padrão claro', () => {
+    const fonte = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.js'), 'utf8');
+    const caixa = {
+        document: {
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            addEventListener: () => {},
+            createElement: () => { throw new Error('sem DOM neste teste'); },
+            documentElement: { style: { setProperty: () => {} } },
+        },
+        window: {},
+        localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        setInterval: () => 0,
+        clearInterval: () => {},
+        console,
+    };
+    vm.createContext(caixa);
+    vm.runInContext(
+        fonte
+        + '\n;globalThis.__resolverVariante = resolverVariante;'
+        + '\n;globalThis.__TEMAS = TEMAS;'
+        + '\n;globalThis.__MODO_PADRAO = MODO_PADRAO;',
+        caixa,
+    );
+    assert.equal(caixa.__MODO_PADRAO, 'claro');
+    const temas = JSON.parse(JSON.stringify(caixa.__TEMAS));
+    for (const tema of temas) {
+        // Todo tema tem variação clara (primaria/fundo) e escura.
+        assert.match(tema.primaria, /^#[0-9a-f]{6}$/);
+        assert.match(tema.fundo, /^#[0-9a-f]{6}$/);
+        assert.equal(typeof tema.primariaEscuro === 'string' || tema.primariaEscuro === null, true);
+        assert.equal(typeof tema.fundoEscuro === 'string' || tema.fundoEscuro === null, true);
+    }
+    // A variação escura do Neutro é escura de verdade; a clara, clara.
+    const neutro = temas.find((t) => t.id === 'neutro');
+    assert.equal(caixa.__resolverVariante(neutro, 'escuro').fundo, '#1c1c1f');
+    assert.equal(caixa.__resolverVariante(neutro, 'claro').fundo, '#f4f4f5');
+    // O Personalizado, sem variação escura definida, deriva uma escura.
+    const personalizado = temas.find((t) => t.id === 'personalizado');
+    const escuroDerivado = JSON.parse(JSON.stringify(caixa.__resolverVariante(personalizado, 'escuro')));
+    assert.notEqual(escuroDerivado.fundo, personalizado.fundo);
+    // O seletor de modo existe no HTML.
+    const html = fs.readFileSync(path.join(__dirname, '..', 'tela', 'index.html'), 'utf8');
+    assert.equal(html.includes('id="campo-tema-modo"'), true);
+    assert.equal(html.includes('value="escuro"'), true);
+});
+
+test('1.6.1: tema salvo em arquivo (userData), não só no localStorage', () => {
+    const { fonte, aplicarTema } = carregarPainel();
+    assert.equal(aplicarTema, 'function');
+    // O arquivo dados/preferencias.json é a fonte que sobrevive a updates.
+    assert.equal(fonte.includes('salvarPreferencias'), true);
+    assert.equal(fonte.includes('preferencias()'), true);
+    // O localStorage continua como fallback imediato.
+    assert.equal(fonte.includes('CHAVE_TEMA'), true);
+    // O IPC e a ponte existem no processo principal.
+    const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.js'), 'utf8');
+    assert.equal(main.includes('painel:preferencias'), true);
+    assert.equal(main.includes('painel:salvarPreferencias'), true);
+    assert.equal(main.includes('nucleo/preferencias'), true);
+    const preload = fs.readFileSync(path.join(__dirname, '..', 'electron', 'preload.js'), 'utf8');
+    assert.equal(preload.includes('preferencias:'), true);
+    assert.equal(preload.includes('salvarPreferencias:'), true);
+    const prefs = fs.readFileSync(path.join(__dirname, '..', 'nucleo', 'preferencias.js'), 'utf8');
+    assert.equal(prefs.includes('preferencias.json'), true);
+    assert.equal(prefs.includes('VERSAO_PREFERENCIAS'), true);
+});
+
+test('1.6.1: botões "sec" com fundo preenchido (terceira cor neutra)', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.css'), 'utf8');
+    // Nenhum botão é fantasma: o secundário usa o neutro preenchido.
+    assert.equal(css.includes('button.sec {'), true);
+    assert.equal(css.includes('background: var(--sec-fundo)'), true);
+    assert.equal(css.includes('background: transparent; color: var(--azul)'), false);
+    // A terceira cor é derivada do fundo, nos dois modos.
+    const fonte = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.js'), 'utf8');
+    assert.equal(fonte.includes("'--sec-fundo'"), true);
+    assert.equal(css.includes('--sec-fundo: #e2e2e7'), true);
+});
+
+test('1.6.1: modal centralizado e toast um pouco abaixo do centro', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.css'), 'utf8');
+    assert.equal(css.includes('align-items: center;'), true);
+    assert.equal(css.includes('justify-content: center;'), true);
+    assert.equal(css.includes('align-items: flex-start;'), false);
+    // O toast fica um pouco abaixo do centro (58%), não no rodapé.
+    assert.equal(css.includes('top: 58%;'), true);
+    assert.equal(css.includes('bottom: 24px;'), false);
+});
+
+test('1.6.1: modal ancorado perto do botão (calcularPosicaoAncora)', () => {
+    const { fonte, calcularPosicaoAncora, abrirModalSrc, confirmarModalSrc } = carregarPainel();
+    assert.equal(calcularPosicaoAncora, 'function');
+    assert.equal(abrirModalSrc.includes('ancora'), true);
+    assert.equal(confirmarModalSrc.includes('ancora'), true);
+    // Abaixo do botão, alinhado à esquerda.
+    const caixa = {
+        document: {
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            addEventListener: () => {},
+            createElement: () => { throw new Error('sem DOM neste teste'); },
+        },
+        window: {},
+        localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        setInterval: () => 0,
+        clearInterval: () => {},
+        console,
+    };
+    vm.createContext(caixa);
+    vm.runInContext(
+        fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.js'), 'utf8')
+        + '\n;globalThis.__calcular = calcularPosicaoAncora;',
+        caixa,
+    );
+    const pos = JSON.parse(JSON.stringify(
+        caixa.__calcular({ left: 100, top: 200, bottom: 230, right: 300 }, 420, 300, 1280, 800),
+    ));
+    assert.equal(pos.esquerda, 100);
+    assert.equal(pos.topo, 238);
+    assert.equal(pos.largura, 420);
+    // Sem espaço embaixo, vai para cima do botão.
+    const posCima = JSON.parse(JSON.stringify(
+        caixa.__calcular({ left: 100, top: 700, bottom: 730, right: 300 }, 420, 300, 1280, 800),
+    ));
+    assert.equal(posCima.topo, 392);
+    // Sem sair da janela pela direita.
+    const posDireita = JSON.parse(JSON.stringify(
+        caixa.__calcular({ left: 1200, top: 100, bottom: 130, right: 1270 }, 420, 300, 1280, 800),
+    ));
+    assert.ok(posDireita.esquerda + posDireita.largura <= 1280 - 12);
+    // O CSS do ancorado existe; os botões do meio da tela passam a âncora.
+    const css = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.css'), 'utf8');
+    assert.equal(css.includes('.modal.ancorado'), true);
+    assert.equal(fonte.includes('editarPendencia(p, botaoEditar)'), true);
+    assert.equal(fonte.includes('abrirModalStatus(p, botao)'), true);
+    assert.equal(fonte.includes('abrirModalEditarDecisao(d, botaoEditar)'), true);
+    // Ações da barra do topo continuam centralizadas (sem âncora).
+    assert.equal(fonte.includes("abrirModal('Nova pendência', formNovaPendencia())"), true);
+});
+
+test('1.6.1: painéis de contagem são os botões de filtro das pendências', () => {
+    const { fonte } = carregarPainel();
+    // Não há mais botões de filtro separados.
+    assert.equal(fonte.includes('desenharFiltros'), false);
+    assert.equal(fonte.includes("el('div', 'filtros')"), false);
+    // O resumo desenha botões .num, um por tipo, com o filtro ativo marcado.
+    assert.equal(fonte.includes("el('button', 'num'"), true);
+    assert.equal(fonte.includes("'num' + (estado.filtro === filtro ? ' ativo' : '')"), true);
+    assert.equal(fonte.includes("estado.filtro = filtro;"), true);
+    // Todos os filtros continuam alcançáveis, incluindo anotação e todas.
+    assert.equal(fonte.includes("'anotacao'"), true);
+    assert.equal(fonte.includes("'todas'"), true);
+    const css = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.css'), 'utf8');
+    assert.equal(css.includes('.num.ativo'), true);
+    assert.equal(css.includes('.filtros'), false);
+});
+
+test('1.6.1: decisões ponto a ponto, sem edição do arquivo inteiro', () => {
+    const { fonte, abrirModalEditarDecisao, excluirDecisao, abrirModalNovaDecisao } = carregarPainel();
+    assert.equal(abrirModalNovaDecisao, 'function');
+    assert.equal(abrirModalEditarDecisao, 'function');
+    assert.equal(excluirDecisao, 'function');
+    // Não existe mais edição de seção/arquivo inteiro de decisões.
+    assert.equal(fonte.includes('abrirModalEditarSecaoDecisoes'), false);
+    assert.equal(fonte.includes('abrirModalEditarSecaoContexto'), false);
+    assert.equal(fonte.includes('editarDecisao'), true);
+    assert.equal(fonte.includes('excluirDecisao'), true);
+});
+
+test('1.6.1: telas simples em janela pequena, botões dentro dela', () => {
+    const { fonte, acoesDaAbaSrc } = carregarPainel();
+    // Instalar e Sobre não contribuem mais com a barra de ações do topo.
+    assert.equal(acoesDaAbaSrc.includes("case 'instalar'"), false);
+    assert.equal(acoesDaAbaSrc.includes("case 'sobre'"), false);
+    assert.equal(acoesDaAbaSrc.includes("case 'projetos'"), false);
+    // Instalar fica numa janela pequena e discreta no centro, com os botões dentro.
+    assert.equal(fonte.includes('janela-simples'), true);
+    assert.equal(fonte.includes("botaoAcao('Instalar contexto limpo (vh-2)'"), true);
+    assert.equal(fonte.includes("botaoAcao('Instalar guia de projeto vazio'"), true);
+    // Sobre tem os botões de atualização dentro da própria tela.
+    assert.equal(fonte.includes("botaoAcao('Verificar atualizações'"), true);
+    assert.equal(fonte.includes("botaoAcao('Instalar atualização e reiniciar'"), true);
+    const css = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.css'), 'utf8');
+    assert.equal(css.includes('.janela-simples'), true);
+    assert.equal(css.includes('.janela-acoes'), true);
+});
+
+test('1.6.1: pasta carregada já vira projeto salvo e aparece na sidebar', () => {
+    const { fonte, desenharSeletorProjetos, configurarSeletorProjetos, salvarProjetoSilencioso, nomePasta } = carregarPainel();
+    assert.equal(desenharSeletorProjetos, 'function');
+    assert.equal(configurarSeletorProjetos, 'function');
+    assert.equal(salvarProjetoSilencioso, 'function');
+    assert.equal(nomePasta, 'function');
+    // O carregar salva a pasta silenciosamente, uma vez por pasta.
+    assert.equal(fonte.includes('salvarProjetoSilencioso(dados.raiz)'), true);
+    assert.equal(fonte.includes('ultimoProjetoSalvo'), true);
+    assert.equal(fonte.includes('configurarSeletorProjetos()'), true);
+});
+
+test('1.6.1: listas longas com separação visual (balões)', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.css'), 'utf8');
+    assert.equal(css.includes('.lista-simples li {'), true);
+    assert.equal(css.includes('.log-lista li {'), true);
+    assert.equal(css.includes('border-radius: 8px;'), true);
 });

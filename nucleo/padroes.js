@@ -545,8 +545,8 @@ function referenciasPadroesProjeto(contextoDir) {
 /**
  * Aplica um padrão da biblioteca a um projeto: copia o arquivo para
  * `<projeto>/contexto/padroes-projeto.md` com a tag do padrão na primeira
- * linha. Só com `confirmacaoHumana: true` (a tela confirma com
- * `window.confirm` antes de chamar). Registra uma entrada no `log.md` do
+ * linha. Só com `confirmacaoHumana: true` (a tela confirma em modal
+ * antes de chamar). Registra uma entrada no `log.md` do
  * projeto e avisa se o `decisoes.md` referencia `padroes-projeto.md §N`.
  * @returns {{padrao: string, destino: string, avisoDecisoes: boolean, referencias: string[]}}
  */

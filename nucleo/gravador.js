@@ -1072,6 +1072,115 @@ function adicionarDecisao(contextoDir, texto, secao, opcoes) {
     return { id, secao: secaoAlvo, revisao: revisaoNova };
 }
 
+/**
+ * Localiza uma decisão em `decisoes.md` pelo ID (`D<n>` ou `P-<id>`).
+ * Devolve `{ inicio, fim, secao, proposta, propostaId }` (índices de linha
+ * da entrada inteira: bullet + continuações) ou `null` quando não acha.
+ */
+function localizarDecisao(linhas, id) {
+    const alvo = String(id ?? '').trim().toUpperCase();
+    let secao = null;
+    for (let i = 0; i < linhas.length; i++) {
+        const titulo = linhas[i].match(/^##\s+(.+)$/u);
+        if (titulo) {
+            secao = titulo[1].trim();
+            continue;
+        }
+        const bullet = linhas[i].match(/^(\s*[-*]\s+)(.+)$/u);
+        if (!bullet || bullet[2].trim() === '') {
+            continue;
+        }
+        const texto = bullet[2].trim();
+        const proposta = texto.match(/^P-([A-Za-z0-9]+)\s*\(proposta[^)]*\)\s*:?\s*([\s\S]*)$/iu);
+        const decisao = texto.match(/^D(\d+):\s*([\s\S]*)$/u);
+        let achado = null;
+        if (proposta && ('P-' + proposta[1].toUpperCase()) === alvo) {
+            achado = { proposta: true, propostaId: 'P-' + proposta[1].toUpperCase() };
+        } else if (decisao && ('D' + decisao[1]) === alvo) {
+            achado = { proposta: false, propostaId: null };
+        }
+        if (!achado) {
+            continue;
+        }
+        // Fim da entrada: continuações até linha em branco, novo bullet ou `##`.
+        let fim = i + 1;
+        while (fim < linhas.length && linhas[fim].trim() !== ''
+            && !/^\s*[-*]\s+\S/u.test(linhas[fim]) && !/^##\s+/u.test(linhas[fim])) {
+            fim++;
+        }
+        return { inicio: i, fim, secao, ...achado };
+    }
+    return null;
+}
+
+/**
+ * Edita o texto de uma decisão (`D<n>` ou proposta `P-<id>`) em
+ * `decisoes.md`, preservando o ID e o marcador de proposta. O texto pode
+ * ter várias linhas: a primeira vira o bullet, as demais, continuações
+ * indentadas (mesmo formato que `editarSecao` grava).
+ * @returns {{id: string, secao: string, revisao: object}}
+ */
+function editarDecisao(contextoDir, id, texto, opcoes) {
+    const idLimpo = String(id ?? '').trim().toUpperCase();
+    if (idLimpo === '') {
+        throw new Error('Informe o ID da decisão.');
+    }
+    const textoLimpo = validarTexto(texto, 'Texto da decisão');
+    const { revisaoEsperada } = extrairOpcoes(opcoes);
+    const caminho = path.join(pastaContexto(contextoDir), 'decisoes.md');
+    const arquivo = lerTexto(caminho, 'decisoes.md');
+    conferirRevisao(revisaoEsperada, arquivo.revisaoAtual, 'decisoes.md');
+
+    const localizada = localizarDecisao(arquivo.linhas, idLimpo);
+    if (!localizada) {
+        throw new Error('Decisão "' + idLimpo + '" não encontrada em decisoes.md.');
+    }
+    const linhasTexto = linhasEntradaSecao(textoLimpo);
+    if (!linhasTexto.length) {
+        throw new Error('Informe o texto da decisão.');
+    }
+    const primeira = localizada.proposta
+        ? '- ' + localizada.propostaId + ' (proposta, NÃO aprovada, não implementar): ' + escaparPipe(linhasTexto[0])
+        : '- ' + idLimpo + ': ' + escaparPipe(linhasTexto[0]);
+    const novas = [primeira];
+    linhasTexto.slice(1).forEach((continuacao) => novas.push('  ' + escaparPipe(continuacao)));
+    arquivo.linhas.splice(localizada.inicio, localizada.fim - localizada.inicio, ...novas);
+    const revisaoNova = gravarTexto(caminho, arquivo, juntar(arquivo));
+    return { id: idLimpo, secao: localizada.secao, revisao: revisaoNova };
+}
+
+/**
+ * Exclui uma decisão (`D<n>` ou proposta `P-<id>`) de `decisoes.md`,
+ * removendo a entrada inteira (bullet + continuações). Não apaga seções.
+ * @returns {{id: string, revisao: object}}
+ */
+function excluirDecisao(contextoDir, id, opcoes) {
+    const idLimpo = String(id ?? '').trim().toUpperCase();
+    if (idLimpo === '') {
+        throw new Error('Informe o ID da decisão.');
+    }
+    const { revisaoEsperada } = extrairOpcoes(opcoes);
+    const caminho = path.join(pastaContexto(contextoDir), 'decisoes.md');
+    const arquivo = lerTexto(caminho, 'decisoes.md');
+    conferirRevisao(revisaoEsperada, arquivo.revisaoAtual, 'decisoes.md');
+
+    const localizada = localizarDecisao(arquivo.linhas, idLimpo);
+    if (!localizada) {
+        throw new Error('Decisão "' + idLimpo + '" não encontrada em decisoes.md.');
+    }
+    arquivo.linhas.splice(localizada.inicio, localizada.fim - localizada.inicio);
+    // Sem a entrada, uma linha em branco órfã entre o título e a próxima
+    // entrada some junto, para não deixar duas em branco seguidas.
+    if (arquivo.linhas[localizada.inicio] !== undefined
+        && arquivo.linhas[localizada.inicio].trim() === ''
+        && (localizada.inicio === 0 || arquivo.linhas[localizada.inicio - 1].trim() === ''
+            || /^##\s+/u.test(arquivo.linhas[localizada.inicio - 1]))) {
+        arquivo.linhas.splice(localizada.inicio, 1);
+    }
+    const revisaoNova = gravarTexto(caminho, arquivo, juntar(arquivo));
+    return { id: idLimpo, revisao: revisaoNova };
+}
+
 /** Anexa um bullet na seção dada de `armadilhas.md`. */
 function adicionarArmadilha(contextoDir, texto, secao, opcoes) {
     const textoLimpo = validarTexto(texto, 'Texto da armadilha');
@@ -1459,6 +1568,8 @@ module.exports = {
     adicionarAnotacao,
     capturarAnotacoes,
     adicionarDecisao,
+    editarDecisao,
+    excluirDecisao,
     adicionarArmadilha,
     editarStatusTela,
     editarSecao,

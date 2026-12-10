@@ -7,7 +7,7 @@ alterar o que é do humano alterar. É um app desktop em Electron, sem
 navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
 com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.6.0
+**Versão atual:** 1.6.1
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -30,8 +30,23 @@ função do contexto original foi perdida).
   base da biblioteca (**"Laravel sem Vite - Tailwind"**) é copiado para o
   `padroes-projeto.md` do projeto, com a tag de identificação.
 - **Instalar o guia de projeto vazio** (`Instalacaoambiente.md`).
-- **Projetos salvos**: guarda os projetos que você usa em `dados/projetos.json`
-  para abrir de novo sem procurar a pasta.
+- **Projetos salvos**: a pasta carregada já é salva como projeto em
+  `dados/projetos.json` (formato versionado, `versao: 1`) e aparece no
+  seletor de projetos no topo da sidebar — trocar de projeto sem sair da
+  aba.
+- **Temas com variação clara e escura**: cada tema tem as duas variações; o
+  tema escolhido é salvo em `dados/preferencias.json` (sobrevive a
+  reinícios e atualizações) e no `localStorage` como fallback.
+- **Painéis de contagem clicáveis**: na aba Pendências, clicar num painel
+  de contagem filtra a lista por aquele tipo — não há mais botões de
+  filtro separados.
+- **Modais ancorados**: botões no meio da tela abrem uma caixinha discreta
+  perto do botão; ações da barra do topo abrem o modal centralizado. Todos
+  os avisos chegam por toast (um pouco abaixo do centro); nenhum aviso
+  fica fixo no topo da página.
+- **Renomear seção**: a seção de `decisoes.md`, `armadilhas.md` ou de um
+  padrão só é renomeada (título); a edição é item a item, na tela — o
+  modal antigo de edição da seção inteira foi removido.
 - **Biblioteca de padrões**: guarda padrões de projeto em `dados/padroes/`
   (um `.md` por padrão) e aplica um deles ao `padroes-projeto.md` de um
   projeto, com confirmação e aviso se o `decisoes.md` referencia

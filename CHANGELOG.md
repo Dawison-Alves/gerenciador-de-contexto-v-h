@@ -1,5 +1,22 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.6.1 — 2026-12-10
+
+- **Correção de feedback do Dawison sobre a 1.6.0 (PATCH — só correção de UI, nada de função nova):**
+- **Tema salvo de verdade:** o tema personalizado agora é guardado em `dados/preferencias.json` (via IPC, `nucleo/preferencias.js`), não só no `localStorage` — sobrevive a reinícios e a atualizações do app. O `localStorage` continua como fallback e migra para o arquivo quando ele não tem tema.
+- **Variação clara e escura por tema:** cada tema (Neutro, Azul, Verde, Âmbar e Personalizado) tem as duas variações, com seletor de modo (Claro/Escuro) na sidebar. O Personalizado deriva a variação escura das cores escolhidas.
+- **Botões "sec" com fundo preenchido:** adotada a terceira cor — os secundários passam a ter fundo preenchido neutro (`--sec-fundo`, derivado do fundo), em vez de fantasma; o primário continua com `--azul`. Mantém a hierarquia visual sem tudo gritar.
+- **Modais no centro; toasts um pouco abaixo do centro:** o modal centraliza de verdade (`align-items: center`); o toast sai do rodapé e vai para 58% da altura.
+- **Nenhum aviso fixo no topo:** todo aviso de ação vira toast (uma só vez, via `estado.aviso`/`avisoTipo` no `desenhar`) — saiu o `.alerta` fixo do topo das abas (ex.: o aviso de exclusão de padrão). Os alertas de estado dos dados (leitura incompleta, contagem inconsistente) continuam na tela, porque descrevem os dados atuais e não o resultado de uma ação.
+- **Decisões ponto a ponto:** adicionar, editar e excluir por item (já existiam na 1.6.0 e foram verificados); a edição da seção inteira de `decisoes.md` foi removida.
+- **"Editar seção" virou "Renomear seção":** o modal antigo (título + uma área de texto por item) quebrava o layout — campos cortados e sobrepostos, botões espalhados (fotos do Dawison). Agora só o título muda; as entradas atuais são regravadas como estão. Vale para `decisoes.md`, `armadilhas.md` e padrões. Consequência: armadilhas continuam sem edição por item na tela (só adicionar e renomear a seção) — edição por item de armadilha fica como próximo passo, porque o núcleo ainda não tem `editarArmadilha`/`excluirArmadilha`.
+- **Modais ancorados:** botões no meio da tela (editar/alterar status da pendência, editar/excluir decisão, trocar status da tela, editar/excluir item e renomear seção/excluir padrão, remover projeto) abrem uma caixinha discreta perto do botão clicado (fecha ao rolar); ações da barra do topo continuam no modal centralizado.
+- **Telas simples em janela pequena:** Instalar fica numa janela pequena e discreta no centro, com os botões dentro dela; Sobre tem os botões de atualização dentro da própria tela. Nada disso vai mais para a barra de ações do topo.
+- **Listas longas com separação visual:** cada item de lista (decisões, armadilhas, padrões, log) vira um balão (cartão) com borda e espaçamento.
+- **Painéis de contagem são a navegação:** na aba Pendências, os painéis de contagem (Ativas, Pendente, Parcial, Em análise, Anotação, Concluídas, Descartadas, Todas) são botões — clicar filtra a lista. Os botões de filtro separados foram removidos.
+- **Projetos na sidebar:** a aba Projetos não existe mais — virou um seletor compacto no topo da sidebar (projeto aberto + salvos, "＋ Salvar atual" e "✕ Remover"). A pasta carregada já é salva como projeto sozinha, sem modal, e aparece no seletor.
+- **Persistência entre updates:** `dados/projetos.json` e `dados/preferencias.json` têm formato versionado (`versao: 1`); o formato antigo (sem `versao`, ou array solto) é lido como versão 1 — a atualização 1.6.0 → 1.6.1 não perde projetos salvos nem o tema.
+
 ## 1.6.0 — 2026-12-10
 
 - **Retrabalho da UI (feedback do Dawison sobre a 1.5.0):** "quando eu falei que queria no estilo do filament, estava falando da estrutura da ui, não das cores. O roxo brilhante com o fundo mais escuro tornou o uso mais cansativo." Filament = estrutura, não cores: saiu o indigo/escuro da 1.5.0, entrou a estrutura.

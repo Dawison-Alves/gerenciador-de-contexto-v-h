@@ -4,8 +4,10 @@
  * Projetos salvos do Gerenciador de Contexto.
  *
  * Arquivo: `<dadosDir>/projetos.json`, formato:
- *   { projetos: [{ nome, caminho, ultimoAcesso }], ultimo: <caminho|null> }
- * Arquivo ausente = lista vazia. Gravação atômica (temporário + renomear).
+ *   { versao: 1, projetos: [{ nome, caminho, ultimoAcesso }], ultimo: <caminho|null> }
+ * Arquivo ausente = lista vazia. Formato antigo (sem `versao`, ou um array
+ * solto) é lido como versão 1 — a atualização 1.6.0 → 1.6.1 não perde os
+ * projetos salvos. Gravação atômica (temporário + renomear).
  */
 
 const fs = require('node:fs');
@@ -37,13 +39,16 @@ function escreverAtomico(caminho, texto) {
     }
 }
 
+const VERSAO_PROJETOS = 1;
+
 function normalizarLista(lista) {
     if (Array.isArray(lista)) {
-        return { projetos: lista, ultimo: null };
+        return { versao: VERSAO_PROJETOS, projetos: lista, ultimo: null };
     }
     const objeto = lista && typeof lista === 'object' ? lista : {};
     const projetos = Array.isArray(objeto.projetos) ? objeto.projetos : [];
     return {
+        versao: VERSAO_PROJETOS,
         projetos: projetos
             .filter((projeto) => projeto && typeof projeto.caminho === 'string')
             .map((projeto) => ({
@@ -63,7 +68,7 @@ function carregarProjetos(dadosDir) {
         bruto = fs.readFileSync(caminho, 'utf8');
     } catch (erro) {
         if (erro && erro.code === 'ENOENT') {
-            return { projetos: [], ultimo: null };
+            return { versao: VERSAO_PROJETOS, projetos: [], ultimo: null };
         }
         throw erro;
     }
@@ -142,6 +147,7 @@ function tocarProjeto(dadosDir, caminho) {
 }
 
 module.exports = {
+    VERSAO_PROJETOS,
     carregarProjetos,
     salvarProjetos,
     adicionarProjeto,

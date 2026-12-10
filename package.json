@@ -72,5 +72,5 @@
     "start": "electron .",
     "test": "node --test testes/leitor.test.js testes/gravador.test.js testes/nucleo-vh.test.js testes/padroes.test.js testes/atualizacao.test.js testes/modelo.test.js testes/painel.test.js testes/secoes.test.js"
   },
-  "version": "1.5.0"
+  "version": "1.6.0"
 }

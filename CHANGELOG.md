@@ -1,5 +1,17 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.6.0 — 2026-12-10
+
+- **Retrabalho da UI (feedback do Dawison sobre a 1.5.0):** "quando eu falei que queria no estilo do filament, estava falando da estrutura da ui, não das cores. O roxo brilhante com o fundo mais escuro tornou o uso mais cansativo." Filament = estrutura, não cores: saiu o indigo/escuro da 1.5.0, entrou a estrutura.
+- **Sidebar + barra de ações fixa no topo:** navegação principal na barra lateral esquerda (com seletor de tema); as opções de interação de cada aba ficam numa barra fixa no topo. Nenhum botão de interação no fim da página.
+- **Modais para toda interação:** criar/editar pendência, alterar status, anotação/log, decisão, armadilha, status de tela, criar/renomear padrão, adicionar item, criar seção, editar item/seção, aplicar padrão, salvar projeto e instalar abrem em modal (fecha com ✕, Esc ou clique fora).
+- **Confirmação em modal:** `confirmarModal` substitui todos os `window.confirm` (aplicar padrão, excluir padrão/item, remover projeto, concluir/descartar pendência).
+- **Toast em toda interação:** confirmação/negação por toast em todas as ações, não só em parte delas.
+- **Temas customizáveis de 2 cores:** cada tema tem só primária + fundo (Neutro, Azul, Verde, Âmbar e Personalizado com escolha de cores); o resto é derivado do fundo. Padrão: Neutro, claro — o Dawison ainda vai dizer qual cor fica melhor como padrão.
+- **Decisões gerenciáveis como os padrões:** adicionar, editar por item e excluir por item, mais "Editar seção" por grupo. Corrigido junto: `painel:adicionarDecisao` ignorava o flag `proposta` e salvava propostas como `D<n>`; `adicionarDecisao`/`adicionarArmadilha` usavam a revisão de `pendencias` em vez da própria.
+- **Git/GitHub: só notas na documentação (§15), nada implementado** — o Dawison quer estudar com calma antes.
+- O template `modelo-contexto/AGENTS.md` segue com `<!-- Versão do contexto: vh-2 -->` na primeira linha.
+
 ## 1.5.0 — 2026-12-09
 
 - **Redesenho da UI com o Filament escuro como referência (só `tela/painel.css`):** primária indigo (`#4f46e5` no claro, `#6366f1` no escuro), fundo `#09090b`, painel `#18181b` e borda `#27272a` no escuro; aba ativa com underline e anel de foco indigo. Sem sidebar, sem Tailwind/CDN, sem fonte externa.

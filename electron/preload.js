@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld('painel', {
         { pasta, id, status, revisao },
     ),
     projetos: () => ipcRenderer.invoke('painel:projetos'),
+    preferencias: () => ipcRenderer.invoke('painel:preferencias'),
+    salvarPreferencias: (tema) => ipcRenderer.invoke(
+        'painel:salvarPreferencias',
+        { tema },
+    ),
     salvarProjeto: (nome, caminho) => ipcRenderer.invoke(
         'painel:salvarProjeto',
         { nome, caminho },

@@ -19,6 +19,7 @@ function carregarModulo(caminhoRelativo) {
     }
 }
 const projetos = carregarModulo('../nucleo/projetos');
+const preferencias = carregarModulo('../nucleo/preferencias');
 const modelo = carregarModulo('../nucleo/modelo');
 const padroes = carregarModulo('../nucleo/padroes');
 const atualizacao = carregarModulo('../nucleo/atualizacao');
@@ -179,6 +180,34 @@ function registrarIpc() {
             const dados = leitor.lerContextoCompleto(resolvida.contexto);
             dados.lidoEm = leitor.agora();
             return { ok: true, dados };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:preferencias', () => {
+        try {
+            const erroFuncao = erroFuncaoAusente(preferencias, 'lerPreferencias');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            return { ok: true, dados: preferencias.lerPreferencias(dadosDir()) };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:salvarPreferencias', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(preferencias, 'salvarTema');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            if (!pedido.tema || typeof pedido.tema !== 'object') {
+                return { ok: false, erro: 'Informe o tema.' };
+            }
+            return { ok: true, dados: preferencias.salvarTema(dadosDir(), pedido.tema) };
         } catch (erro) {
             return { ok: false, erro: erro.message };
         }

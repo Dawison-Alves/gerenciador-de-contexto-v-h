@@ -337,7 +337,7 @@ function registrarIpc() {
             }
             if (typeof pedido.status === 'string' && pedido.status) {
                 // Concluído/descartado só com confirmação humana explícita (a tela
-                // só envia confirmacaoHumana:true depois do window.confirm).
+                // só envia confirmacaoHumana:true depois da confirmação em modal).
                 if ((pedido.status === 'concluido' || pedido.status === 'descartado')
                     && pedido.confirmacaoHumana !== true) {
                     return { ok: false, erro: 'Marcar como concluído ou descartado exige confirmação humana.' };
@@ -420,7 +420,63 @@ function registrarIpc() {
             return {
                 ok: true,
                 dados: gravador.adicionarDecisao(
-                    resolvida.contexto, texto(pedido.texto), secao, revisaoDe(pedido),
+                    resolvida.contexto, texto(pedido.texto), secao,
+                    {
+                        revisaoEsperada: revisaoDe(pedido),
+                        proposta: pedido.proposta === true,
+                    },
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:editarDecisao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(gravador, 'editarDecisao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            if (!texto(pedido.id).trim() || !texto(pedido.texto).trim()) {
+                return { ok: false, erro: 'Informe o ID e o texto da decisão.' };
+            }
+            return {
+                ok: true,
+                dados: gravador.editarDecisao(
+                    resolvida.contexto, texto(pedido.id), texto(pedido.texto),
+                    { revisaoEsperada: revisaoDe(pedido) },
+                ),
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:excluirDecisao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(gravador, 'excluirDecisao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            if (!texto(pedido.id).trim()) {
+                return { ok: false, erro: 'Informe o ID da decisão.' };
+            }
+            return {
+                ok: true,
+                dados: gravador.excluirDecisao(
+                    resolvida.contexto, texto(pedido.id),
+                    { revisaoEsperada: revisaoDe(pedido) },
                 ),
             };
         } catch (erro) {
@@ -548,7 +604,7 @@ function registrarIpc() {
             if (erro) {
                 return { ok: false, erro };
             }
-            // A tela só envia confirmacaoHumana:true depois do window.confirm.
+            // A tela só envia confirmacaoHumana:true depois da confirmação em modal.
             if (pedido.confirmacaoHumana !== true) {
                 return { ok: false, erro: 'Encerrar o dia exige confirmação humana.' };
             }
@@ -871,7 +927,7 @@ function registrarIpc() {
             if (!texto(pedido.padrao).trim() || !texto(pedido.projeto).trim()) {
                 return { ok: false, erro: 'Informe o padrão e o projeto.' };
             }
-            // A tela só envia confirmacaoHumana:true depois do window.confirm.
+            // A tela só envia confirmacaoHumana:true depois da confirmação em modal.
             if (pedido.confirmacaoHumana !== true) {
                 return { ok: false, erro: 'Aplicar um padrão ao projeto exige confirmação humana.' };
             }

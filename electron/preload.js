@@ -45,6 +45,14 @@ contextBridge.exposeInMainWorld('painel', {
         'painel:adicionarDecisao',
         { pasta, texto, secao, proposta, revisao },
     ),
+    editarDecisao: (pasta, id, texto, revisao) => ipcRenderer.invoke(
+        'painel:editarDecisao',
+        { pasta, id, texto, revisao },
+    ),
+    excluirDecisao: (pasta, id, revisao) => ipcRenderer.invoke(
+        'painel:excluirDecisao',
+        { pasta, id, revisao },
+    ),
     adicionarArmadilha: (pasta, texto, secao, revisao) => ipcRenderer.invoke(
         'painel:adicionarArmadilha',
         { pasta, texto, secao, revisao },

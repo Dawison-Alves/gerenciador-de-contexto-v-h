@@ -17,15 +17,28 @@
             <h1>Gerenciador de Contexto</h1>
             <span id="versao-mini" class="discreto"></span>
         </div>
+        <div class="lateral-projetos">
+            <label for="campo-projeto">Projeto</label>
+            <select id="campo-projeto" aria-label="Projeto aberto"></select>
+            <div class="lateral-projetos-acoes">
+                <button type="button" id="btn-salvar-projeto" class="sec">＋ Salvar atual</button>
+                <button type="button" id="btn-remover-projeto" class="sec">✕ Remover</button>
+            </div>
+        </div>
         <nav id="abas" class="abas" aria-label="Seções do gerenciador"></nav>
         <div class="lateral-tema">
             <label for="campo-tema">Tema</label>
             <select id="campo-tema" aria-label="Tema de cores"></select>
+            <label for="campo-tema-modo">Modo</label>
+            <select id="campo-tema-modo" aria-label="Modo claro ou escuro">
+                <option value="claro">Claro</option>
+                <option value="escuro">Escuro</option>
+            </select>
             <div id="tema-cores" class="tema-cores" hidden>
                 <label>Cor principal <input type="color" id="campo-tema-primaria" value="#475569"></label>
                 <label>Fundo <input type="color" id="campo-tema-fundo" value="#f4f4f5"></label>
             </div>
-            <span class="discreto">Cada tema tem só 2 cores: principal e fundo.</span>
+            <span class="discreto">Cada tema tem uma variação clara e uma escura.</span>
         </div>
     </aside>
 

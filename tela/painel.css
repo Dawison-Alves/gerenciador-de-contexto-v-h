@@ -10,6 +10,7 @@
     --suave: #667085;
     --borda: #e5e7eb;
     --azul: #475569;
+    --sec-fundo: #e2e2e7;
     --pendente: #b45309;
     --pendente-bg: #fef3c7;
     --parcial: #1d4ed8;
@@ -58,6 +59,28 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
 }
 
 .marca h1 { margin: 0; font-size: 1rem; line-height: 1.3; }
+
+/* Seletor de projetos na sidebar (1.6.1): a antiga aba Projetos virou um
+   menu compacto no topo da navegação — trocar de projeto sem sair da aba. */
+.lateral-projetos {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--borda);
+    font-size: .85rem;
+}
+.lateral-projetos select {
+    padding: 6px 8px;
+    border: 1px solid var(--borda);
+    border-radius: 6px;
+    background: var(--fundo);
+    color: var(--texto);
+    font: inherit;
+    max-width: 100%;
+}
+.lateral-projetos-acoes { display: flex; gap: 6px; }
+.lateral-projetos-acoes button { flex: 1; padding: 4px 8px; font-size: .82rem; }
 
 .abas { display: flex; flex-direction: column; gap: 2px; }
 .abas button {
@@ -140,7 +163,14 @@ button {
     font: inherit;
     cursor: pointer;
 }
-button.sec { background: transparent; color: var(--azul); }
+button.sec {
+    /* 1.6.1: botão secundário com fundo preenchido (terceira cor, neutra),
+       não mais fantasma: todo botão tem fundo; o primário usa --azul e o
+       secundário usa o neutro --sec-fundo, para não perder a hierarquia. */
+    background: var(--sec-fundo);
+    color: var(--texto);
+    border-color: var(--borda);
+}
 button:hover { filter: brightness(1.08); }
 button:disabled { opacity: .5; cursor: default; }
 
@@ -190,19 +220,14 @@ main { max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px; }
     border: 1px solid var(--borda);
     border-radius: 8px;
     padding: 10px 14px;
+    /* 1.6.1: o painel de contagem É o botão de navegação entre os tipos
+       de pendência — não há mais botões de filtro separados. */
+    cursor: pointer;
+    text-align: left;
 }
 .num .valor { font-size: 1.6rem; font-weight: 700; }
 .num .rotulo { color: var(--suave); font-size: .85rem; }
-
-.filtros { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.filtros button {
-    background: var(--card);
-    color: var(--texto);
-    border-color: var(--borda);
-    padding: 5px 12px;
-    font-size: .9rem;
-}
-.filtros button.ativo { background: var(--azul); color: #fff; border-color: var(--azul); }
+.num.ativo { border-color: var(--azul); box-shadow: inset 0 0 0 1px var(--azul); }
 
 .anotacoes {
     background: var(--card);
@@ -305,9 +330,9 @@ main { max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px; }
     inset: 0;
     z-index: 30;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: center;
-    padding: 8vh 16px 16px;
+    padding: 16px;
     background: rgba(0, 0, 0, .45);
 }
 .modal[hidden] { display: none; }
@@ -327,14 +352,24 @@ main { max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px; }
 .modal-topo button { padding: 4px 10px; }
 .modal-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
+/* Modal ancorado (1.6.1): botões no meio da tela abrem uma caixinha
+   discreta perto do botão clicado, não um modal grande centralizado.
+   A posição (left/top) vem de `abrirModal` via `calcularPosicaoAncora`. */
+.modal.ancorado { display: block; }
+.modal.ancorado .modal-caixa {
+    position: fixed;
+    width: min(420px, calc(100vw - 24px));
+    max-height: 70vh;
+}
+
 /* ---------- Toast e voltar ao topo ---------- */
 
 .toast {
     position: fixed;
     left: 50%;
-    bottom: 24px;
+    top: 58%;
     z-index: 40;
-    transform: translate(-50%, 20px);
+    transform: translate(-50%, calc(-50% + 12px));
     opacity: 0;
     pointer-events: none;
     transition: opacity .2s, transform .2s;
@@ -347,7 +382,7 @@ main { max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px; }
     border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
 }
-.toast.visivel { opacity: 1; transform: translate(-50%, 0); }
+.toast.visivel { opacity: 1; transform: translate(-50%, -50%); }
 .toast.erro { border-left-color: var(--alerta); }
 .toast.ok { border-left-color: var(--concluido); }
 
@@ -362,6 +397,22 @@ main { max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px; }
 }
 
 /* ---------- Seções e formulários ---------- */
+
+/* Janela simples (1.6.1): telas com poucas funções (ex.: Instalar) ficam
+   numa janela pequena e discreta no centro, com os botões dentro dela —
+   não na barra de ações do topo. */
+.janela-simples {
+    width: min(480px, 100%);
+    margin: 32px auto;
+    background: var(--card);
+    border: 1px solid var(--borda);
+    border-radius: 10px;
+    padding: 20px 22px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+}
+.janela-simples h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.janela-acoes { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.janela-acoes button { width: 100%; }
 
 .secao {
     background: var(--card);
@@ -410,10 +461,22 @@ main { max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px; }
     font: inherit;
 }
 
-.lista-simples { margin: 0; padding-left: 18px; }
-.lista-simples li { margin-bottom: 6px; }
-.log-lista { margin: 0; padding-left: 18px; }
-.log-lista li { margin-bottom: 6px; }
+/* Listas longas (1.6.1): cada item vira um balão (cartão) com separação
+   visual, em vez de uma lista corrida de marcadores. */
+.lista-simples { display: grid; gap: 8px; margin: 0; padding-left: 0; list-style: none; }
+.lista-simples li {
+    background: var(--card);
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    padding: 8px 12px;
+}
+.log-lista { display: grid; gap: 8px; margin: 0; padding-left: 0; list-style: none; }
+.log-lista li {
+    background: var(--card);
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    padding: 8px 12px;
+}
 .linha-padrao { margin: 2px 0; }
 .texto-md {
     white-space: pre-wrap;

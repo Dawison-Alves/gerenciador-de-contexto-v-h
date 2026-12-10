@@ -6,17 +6,21 @@
 const CHAVE_PASTA = 'gerenciador-contexto.pasta';
 const CHAVE_PASTA_ANTIGA = 'painel-contexto.pasta';
 const CHAVE_TEMA = 'gerenciador-contexto.tema';
-/* Temas (1.6.0): cada tema tem só 2 cores — principal e fundo. O resto
+/* Temas (1.6.0/1.6.1): cada tema tem só 2 cores — principal e fundo — e
+   duas variações, clara e escura (`primariaEscuro`/`fundoEscuro`). O resto
    (card, texto, borda) é derivado do fundo em `temaDerivado`. O padrão é
-   Neutro, claro e sem roxo: a estrutura é a do Filament, as cores não. */
+   Neutro, claro e sem roxo: a estrutura é a do Filament, as cores não.
+   O Personalizado não define a variação escura: ela é derivada das cores
+   que o usuário escolheu (escurece o fundo, clareia a principal). */
 const TEMAS = [
-    { id: 'neutro', nome: 'Neutro', primaria: '#475569', fundo: '#f4f4f5' },
-    { id: 'azul', nome: 'Azul', primaria: '#2563eb', fundo: '#eff6ff' },
-    { id: 'verde', nome: 'Verde', primaria: '#15803d', fundo: '#f0fdf4' },
-    { id: 'ambar', nome: 'Âmbar', primaria: '#b45309', fundo: '#fffbeb' },
-    { id: 'personalizado', nome: 'Personalizado', primaria: '#475569', fundo: '#f4f4f5' },
+    { id: 'neutro', nome: 'Neutro', primaria: '#475569', fundo: '#f4f4f5', primariaEscuro: '#94a3b8', fundoEscuro: '#1c1c1f' },
+    { id: 'azul', nome: 'Azul', primaria: '#2563eb', fundo: '#eff6ff', primariaEscuro: '#60a5fa', fundoEscuro: '#0f172a' },
+    { id: 'verde', nome: 'Verde', primaria: '#15803d', fundo: '#f0fdf4', primariaEscuro: '#4ade80', fundoEscuro: '#052e16' },
+    { id: 'ambar', nome: 'Âmbar', primaria: '#b45309', fundo: '#fffbeb', primariaEscuro: '#fbbf24', fundoEscuro: '#292524' },
+    { id: 'personalizado', nome: 'Personalizado', primaria: '#475569', fundo: '#f4f4f5', primariaEscuro: null, fundoEscuro: null },
 ];
 const TEMA_PADRAO = 'neutro';
+const MODO_PADRAO = 'claro';
 const STATUS_ATIVOS = ['pendente', 'parcial', 'analise'];
 const ROTULO_STATUS = {
     pendente: 'pendente',
@@ -39,7 +43,6 @@ const ABAS = [
     ['armadilhas', 'Armadilhas'],
     ['telas', 'Telas'],
     ['biblioteca', 'Padrões'],
-    ['projetos', 'Projetos'],
     ['instalar', 'Instalar'],
     ['padroes', 'Mapa'],
     ['sobre', 'Sobre'],
@@ -53,9 +56,10 @@ const estado = {
     aba: 'pendencias',
     timer: null,
     aviso: null,
+    avisoTipo: null,
     projetos: null,
+    ultimoProjetoSalvo: null,
     destinoInstalar: '',
-    resultadoInstalar: null,
     biblioteca: null,
     padraoSelecionado: null,
     padraoAberto: null,
@@ -108,10 +112,11 @@ function pastaAtual() {
     return estado.dados ? estado.dados.raiz : $('#campo-pasta').value.trim();
 }
 
-/** Depois de uma gravação: mostra a mensagem e recarrega mantendo o aviso. */
+/** Depois de uma gravação: guarda a mensagem e recarrega; o `desenhar`
+ * mostra a mensagem como toast (1.6.1: nenhum aviso fixo no topo). */
 async function aposGravar(mensagem) {
     estado.aviso = mensagem;
-    mostrarToast(mensagem, 'ok');
+    estado.avisoTipo = 'ok';
     await carregar(pastaAtual(), true);
 }
 
@@ -199,16 +204,37 @@ function temaDerivado(primaria, fundo) {
         '--texto': claro ? '#1c2024' : '#f4f4f5',
         '--suave': claro ? '#667085' : '#a1a1aa',
         '--borda': claro ? misturar(fundo, '#000000', 0.12) : misturar(fundo, '#ffffff', 0.16),
+        /* Terceira cor (1.6.1): fundo preenchido dos botões secundários. */
+        '--sec-fundo': claro ? misturar(fundo, '#000000', 0.1) : misturar(fundo, '#ffffff', 0.12),
     };
 }
 
-/** Aplica o tema (objeto {id, nome, primaria, fundo}) e guarda a escolha. */
-function aplicarTema(tema) {
+/** Variação clara/escura de um tema: as 2 cores da variação pedida.
+ * Sem variação escura definida (Personalizado), deriva das cores claras. */
+function resolverVariante(tema, modo) {
+    const base = tema || TEMAS[0];
+    if (modo === 'escuro') {
+        return {
+            primaria: base.primariaEscuro || misturar(base.primaria, '#ffffff', 0.35),
+            fundo: base.fundoEscuro || misturar(base.fundo, '#000000', 0.85),
+        };
+    }
+    return { primaria: base.primaria, fundo: base.fundo };
+}
+
+/** Aplica o tema (objeto {id, nome, primaria, fundo}) na variação
+ * (modo 'claro'|'escuro') e guarda a escolha.
+ * Guarda em dois lugares: no `localStorage` (imediato) e no arquivo
+ * `dados/preferencias.json` via IPC (1.6.1: sobrevive a reinícios e a
+ * atualizações do app, quando o `localStorage` é limpo). */
+function aplicarTema(tema, modo) {
     const resolvido = tema && tema.primaria && tema.fundo ? tema : TEMAS[0];
-    estado.tema = { id: resolvido.id, nome: resolvido.nome, primaria: resolvido.primaria, fundo: resolvido.fundo };
+    const modoFinal = modo === 'escuro' ? 'escuro' : 'claro';
+    const variante = resolverVariante(resolvido, modoFinal);
+    estado.tema = { id: resolvido.id, nome: resolvido.nome, primaria: resolvido.primaria, fundo: resolvido.fundo, modo: modoFinal };
     if (typeof document !== 'undefined' && document.documentElement
         && document.documentElement.style && document.documentElement.style.setProperty) {
-        const vars = temaDerivado(resolvido.primaria, resolvido.fundo);
+        const vars = temaDerivado(variante.primaria, variante.fundo);
         for (const [nome, valor] of Object.entries(vars)) {
             document.documentElement.style.setProperty(nome, valor);
         }
@@ -217,6 +243,12 @@ function aplicarTema(tema) {
         localStorage.setItem(CHAVE_TEMA, JSON.stringify(estado.tema));
     } catch {
         // Sem localStorage, o tema vale só nesta sessão.
+    }
+    if (typeof window !== 'undefined' && window.painel
+        && typeof window.painel.salvarPreferencias === 'function') {
+        window.painel.salvarPreferencias(estado.tema).catch(() => {
+            // Sem o arquivo, o localStorage continua valendo.
+        });
     }
     sincronizarControlesTema();
     return estado.tema;
@@ -231,9 +263,33 @@ function carregarTema() {
     }
     if (salvo && typeof salvo === 'object' && salvo.primaria && salvo.fundo) {
         const base = TEMAS.find((t) => t.id === salvo.id) || TEMAS[0];
-        return aplicarTema({ id: base.id, nome: base.nome, primaria: salvo.primaria, fundo: salvo.fundo });
+        aplicarTema({ id: base.id, nome: base.nome, primaria: salvo.primaria, fundo: salvo.fundo }, salvo.modo);
+    } else {
+        aplicarTema(TEMAS.find((t) => t.id === TEMA_PADRAO) || TEMAS[0], MODO_PADRAO);
     }
-    return aplicarTema(TEMAS.find((t) => t.id === TEMA_PADRAO) || TEMAS[0]);
+    /* O arquivo em `dados/` tem precedência sobre o localStorage (é ele
+       que sobrevive a atualizações). Se o arquivo não tem tema mas o
+       localStorage tem, migra o localStorage para o arquivo. */
+    if (typeof window !== 'undefined' && window.painel
+        && typeof window.painel.preferencias === 'function') {
+        window.painel.preferencias().then((resposta) => {
+            if (resposta && resposta.ok && resposta.dados && resposta.dados.tema) {
+                const temaArquivo = resposta.dados.tema;
+                const base = TEMAS.find((t) => t.id === temaArquivo.id) || TEMAS[0];
+                aplicarTema({
+                    id: base.id,
+                    nome: base.nome,
+                    primaria: temaArquivo.primaria || base.primaria,
+                    fundo: temaArquivo.fundo || base.fundo,
+                }, temaArquivo.modo);
+            } else if (salvo && salvo.primaria && salvo.fundo
+                && typeof window.painel.salvarPreferencias === 'function') {
+                window.painel.salvarPreferencias(estado.tema).catch(() => {});
+            }
+        }).catch(() => {
+            // Sem o arquivo, o localStorage continua valendo.
+        });
+    }
 }
 
 function sincronizarControlesTema() {
@@ -241,6 +297,7 @@ function sincronizarControlesTema() {
         return;
     }
     const seletor = document.querySelector('#campo-tema');
+    const modo = document.querySelector('#campo-tema-modo');
     const cores = document.querySelector('#tema-cores');
     const primaria = document.querySelector('#campo-tema-primaria');
     const fundo = document.querySelector('#campo-tema-fundo');
@@ -248,6 +305,9 @@ function sincronizarControlesTema() {
         return;
     }
     seletor.value = estado.tema.id;
+    if (modo) {
+        modo.value = estado.tema.modo || MODO_PADRAO;
+    }
     if (cores) {
         cores.hidden = estado.tema.id !== 'personalizado';
     }
@@ -275,16 +335,27 @@ function configurarTema() {
     }
     seletor.addEventListener('change', () => {
         const escolhido = TEMAS.find((t) => t.id === seletor.value) || TEMAS[0];
-        aplicarTema(escolhido);
+        aplicarTema(escolhido, estado.tema ? estado.tema.modo : MODO_PADRAO);
         mostrarToast('Tema "' + escolhido.nome + '" aplicado.', 'ok');
     });
+    const modo = document.querySelector('#campo-tema-modo');
+    if (modo) {
+        modo.addEventListener('change', () => {
+            const base = TEMAS.find((t) => t.id === (estado.tema ? estado.tema.id : TEMA_PADRAO)) || TEMAS[0];
+            const temaAtual = estado.tema && estado.tema.id === 'personalizado'
+                ? { id: 'personalizado', nome: 'Personalizado', primaria: estado.tema.primaria, fundo: estado.tema.fundo }
+                : base;
+            aplicarTema(temaAtual, modo.value);
+            mostrarToast('Modo ' + (modo.value === 'escuro' ? 'escuro' : 'claro') + ' aplicado.', 'ok');
+        });
+    }
     const primaria = document.querySelector('#campo-tema-primaria');
     const fundo = document.querySelector('#campo-tema-fundo');
     const aoMudarCor = () => {
         if (!primaria || !fundo) {
             return;
         }
-        aplicarTema({ id: 'personalizado', nome: 'Personalizado', primaria: primaria.value, fundo: fundo.value });
+        aplicarTema({ id: 'personalizado', nome: 'Personalizado', primaria: primaria.value, fundo: fundo.value }, estado.tema ? estado.tema.modo : MODO_PADRAO);
     };
     if (primaria) {
         primaria.addEventListener('change', aoMudarCor);
@@ -298,9 +369,30 @@ function configurarTema() {
 /* ---------- Modal (1.6.0): toda interação abre aqui ---------- */
 
 let resolverConfirmacao = null;
+let fecharAncoraAoRolar = null;
 
-/** Abre o modal com o título e o conteúdo (elemento). Fecha o anterior. */
-function abrirModal(titulo, conteudo) {
+/** Posição de um modal ancorado a um botão: logo abaixo dele, alinhado à
+ * esquerda, sem sair da janela (se não couber embaixo, vai para cima).
+ * Função pura, para testar sem DOM. */
+function calcularPosicaoAncora(ret, larguraCaixa, alturaCaixa, larguraJanela, alturaJanela) {
+    const margem = 12;
+    const largura = Math.min(larguraCaixa, larguraJanela - margem * 2);
+    const esquerda = Math.min(
+        Math.max(ret.left, margem),
+        Math.max(margem, larguraJanela - largura - margem),
+    );
+    let topo = ret.bottom + 8;
+    if (topo + alturaCaixa > alturaJanela - margem) {
+        topo = Math.max(margem, ret.top - alturaCaixa - 8);
+    }
+    return { esquerda: Math.round(esquerda), topo: Math.round(topo), largura: Math.round(largura) };
+}
+
+/** Abre o modal com o título e o conteúdo (elemento). Fecha o anterior.
+ * Sem `ancora`, abre centralizado (ponto 4). Com `ancora` (o botão
+ * clicado, no meio da tela), abre como uma caixinha discreta perto do
+ * botão (ponto 8). */
+function abrirModal(titulo, conteudo, ancora) {
     if (typeof document === 'undefined' || !document.querySelector) {
         return null;
     }
@@ -314,6 +406,29 @@ function abrirModal(titulo, conteudo) {
     tituloEl.textContent = titulo;
     conteudoEl.replaceChildren(conteudo);
     modal.hidden = false;
+    const caixa = modal.querySelector('.modal-caixa');
+    if (ancora && caixa && typeof ancora.getBoundingClientRect === 'function'
+        && typeof window !== 'undefined' && window.innerWidth) {
+        modal.classList.add('ancorado');
+        const ret = ancora.getBoundingClientRect();
+        const pos = calcularPosicaoAncora(
+            ret, caixa.offsetWidth || 420, caixa.offsetHeight || 300,
+            window.innerWidth, window.innerHeight,
+        );
+        caixa.style.left = pos.esquerda + 'px';
+        caixa.style.top = pos.topo + 'px';
+        caixa.style.width = pos.largura + 'px';
+        // O botão de origem sai do lugar se a página rolar: fecha.
+        if (typeof window.addEventListener === 'function') {
+            fecharAncoraAoRolar = () => fecharModal();
+            window.addEventListener('scroll', fecharAncoraAoRolar, true);
+        }
+    } else if (caixa) {
+        modal.classList.remove('ancorado');
+        caixa.style.left = '';
+        caixa.style.top = '';
+        caixa.style.width = '';
+    }
     const primeiro = conteudoEl.querySelector('input, textarea, select, button');
     if (primeiro && typeof primeiro.focus === 'function') {
         primeiro.focus();
@@ -328,10 +443,22 @@ function fecharModal(silencioso) {
     const modal = document.querySelector('#modal');
     if (modal) {
         modal.hidden = true;
+        modal.classList.remove('ancorado');
+        const caixa = modal.querySelector('.modal-caixa');
+        if (caixa) {
+            caixa.style.left = '';
+            caixa.style.top = '';
+            caixa.style.width = '';
+        }
         const conteudoEl = document.querySelector('#modal-conteudo');
         if (conteudoEl) {
             conteudoEl.replaceChildren();
         }
+    }
+    if (fecharAncoraAoRolar && typeof window !== 'undefined'
+        && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('scroll', fecharAncoraAoRolar, true);
+        fecharAncoraAoRolar = null;
     }
     if (!silencioso && resolverConfirmacao) {
         const resolver = resolverConfirmacao;
@@ -341,7 +468,7 @@ function fecharModal(silencioso) {
 }
 
 /** Confirmação em modal (substitui o confirm nativo, que não cabe na UI nova).
- * Resolve true no "Confirmar", false no "Cancelar", no ✕, no Esc ou no clique fora. */function confirmarModal(mensagem) {
+ * Resolve true no "Confirmar", false no "Cancelar", no ✕, no Esc ou no clique fora. */function confirmarModal(mensagem, ancora) {
     if (typeof document === 'undefined' || !document.querySelector) {
         return Promise.resolve(false);
     }
@@ -362,7 +489,7 @@ function fecharModal(silencioso) {
         botaoCancelar.addEventListener('click', () => fecharModal());
         botoes.append(botaoConfirmar, botaoCancelar);
         caixa.append(botoes);
-        abrirModal('Confirmar', caixa);
+        abrirModal('Confirmar', caixa, ancora);
     });
 }
 
@@ -423,17 +550,31 @@ async function carregar(pastaInformada, preservarAviso = false) {
         }
         if (!preservarAviso) {
             estado.aviso = null;
+            estado.avisoTipo = null;
         }
         localStorage.setItem(CHAVE_PASTA, pasta);
         localStorage.removeItem(CHAVE_PASTA_ANTIGA);
         $('#lido-em').textContent = 'Lido em ' + dados.lidoEm + ' — ' + dados.contexto;
         $('#btn-abrir-pasta').disabled = false;
+        /* A pasta carregada já vira projeto salvo (1.6.1): aparece no
+           seletor da sidebar sem precisar salvar à mão. Silencioso e só
+           uma vez por pasta (o auto-refresh de 10 s não regrava). */
+        if (dados.raiz && estado.ultimoProjetoSalvo !== dados.raiz) {
+            estado.ultimoProjetoSalvo = dados.raiz;
+            salvarProjetoSilencioso(dados.raiz);
+        }
         desenhar();
     } catch (erro) {
         estado.dados = null;
         estado.completo = false;
         estado.erroCompleto = null;
+        if (estado.aviso) {
+            // A gravação deu certo mas o recarregamento falhou: o aviso não
+            // passa pelo `desenhar` (que não roda aqui), então avisa direto.
+            mostrarToast(estado.aviso, estado.avisoTipo === 'erro' ? 'erro' : 'ok');
+        }
         estado.aviso = null;
+        estado.avisoTipo = null;
         $('#lido-em').textContent = '';
         $('#btn-abrir-pasta').disabled = true;
         conteudo.replaceChildren(el('div', 'erro', erro.message));
@@ -443,11 +584,16 @@ async function carregar(pastaInformada, preservarAviso = false) {
 function desenhar() {
     atualizarAbas();
     desenharBarraAcoes();
-    const conteudo = $('#conteudo');
-    if (estado.aba === 'projetos') {
-        conteudo.replaceChildren(...desenharProjetos());
-        return;
+    /* 1.6.1: nenhum aviso fixo no topo da página — todo aviso vira toast,
+       uma só vez. (Os alertas de estado dos dados — leitura incompleta e
+       contagem inconsistente — continuam na tela: descrevem os dados
+       atuais, não o resultado de uma ação.) */
+    if (estado.aviso) {
+        mostrarToast(estado.aviso, estado.avisoTipo === 'erro' ? 'erro' : 'ok');
+        estado.aviso = null;
+        estado.avisoTipo = null;
     }
+    const conteudo = $('#conteudo');
     if (estado.aba === 'biblioteca') {
         conteudo.replaceChildren(...desenharBiblioteca());
         return;
@@ -496,9 +642,6 @@ function atualizarAbas() {
 
 function trocarAba(aba) {
     estado.aba = aba;
-    if (aba === 'projetos') {
-        carregarProjetos();
-    }
     if (aba === 'biblioteca') {
         carregarBiblioteca();
     }
@@ -549,18 +692,9 @@ function acoesDaAba(aba) {
             }
             return acoes;
         }
-        case 'projetos':
-            return [{ rotulo: 'Salvar projeto atual', executar: abrirModalSalvarProjeto, desabilitado: !estado.dados }];
-        case 'instalar':
-            return [
-                { rotulo: 'Instalar contexto limpo (vh-2)', executar: () => abrirModalInstalar('contexto') },
-                { rotulo: 'Instalar guia de projeto vazio', executar: () => abrirModalInstalar('guia') },
-            ];
-        case 'sobre':
-            return [
-                { rotulo: 'Verificar atualizações', executar: verificarAtualizacao, desabilitado: estado.atualizacao.fase === 'verificando' || estado.atualizacao.fase === 'baixando' },
-                { rotulo: 'Instalar atualização e reiniciar', executar: instalarAtualizacao, desabilitado: estado.atualizacao.fase !== 'pronta' },
-            ];
+        /* 1.6.1: Instalar e Sobre são telas simples — os botões ficam
+           dentro da janela da própria tela, não na barra de ações. A aba
+           Projetos não existe mais: virou o seletor na sidebar. */
         default:
             return [];
     }
@@ -592,9 +726,6 @@ function desenharPendencias() {
     const { estado: est, pendencias } = estado.dados;
     const partes = [];
 
-    if (estado.aviso) {
-        partes.push(el('div', 'alerta', estado.aviso));
-    }
     partes.push(desenharEstado(est));
 
     if (pendencias.ativasDeclaradas !== null && pendencias.ativasDeclaradas !== pendencias.ativasCalculadas) {
@@ -604,7 +735,6 @@ function desenharPendencias() {
     }
 
     partes.push(desenharResumo(pendencias));
-    partes.push(desenharFiltros(pendencias));
 
     if (est.anotacoes && est.anotacoes.length) {
         partes.push(desenharAnotacoes(est.anotacoes));
@@ -638,48 +768,35 @@ function desenharEstado(est) {
     return caixa;
 }
 
+/** Resumo (1.6.1): os painéis de contagem SÃO a navegação entre os tipos
+ * de pendência — clicar num painel filtra a lista. Não há mais botões de
+ * filtro separados. */
 function desenharResumo(p) {
     const grade = el('div', 'resumo');
     const todas = [...p.ativas, ...p.concluidas, ...p.descartadas];
     const contar = (status) => todas.filter((item) => item.status === status).length;
     const itens = [
-        ['Ativas', p.ativasCalculadas],
-        ['Pendente', contar('pendente')],
-        ['Parcial', contar('parcial')],
-        ['Em análise', contar('analise')],
-        ['Concluídas', contar('concluido')],
-        ['Descartadas', contar('descartado')],
+        ['Ativas', p.ativasCalculadas, 'ativas'],
+        ['Pendente', contar('pendente'), 'pendente'],
+        ['Parcial', contar('parcial'), 'parcial'],
+        ['Em análise', contar('analise'), 'analise'],
+        ['Anotação', todas.filter((item) => item.origem.startsWith('anotacao')).length, 'anotacao'],
+        ['Concluídas', contar('concluido'), 'concluido'],
+        ['Descartadas', contar('descartado'), 'descartado'],
+        ['Todas', todas.length, 'todas'],
     ];
-    for (const [rotulo, valor] of itens) {
-        const caixa = el('div', 'num');
+    for (const [rotulo, valor, filtro] of itens) {
+        const caixa = el('button', 'num' + (estado.filtro === filtro ? ' ativo' : ''));
+        caixa.type = 'button';
+        caixa.setAttribute('aria-pressed', estado.filtro === filtro ? 'true' : 'false');
         caixa.append(el('div', 'valor', String(valor)), el('div', 'rotulo', rotulo));
+        caixa.addEventListener('click', () => {
+            estado.filtro = filtro;
+            desenhar();
+        });
         grade.append(caixa);
     }
     return grade;
-}
-
-function desenharFiltros(p) {
-    const barra = el('div', 'filtros');
-    const opcoes = [
-        ['ativas', 'Ativas'],
-        ['pendente', 'Pendente'],
-        ['parcial', 'Parcial'],
-        ['analise', 'Em análise'],
-        ['anotacao', 'Origem: anotação'],
-        ['concluido', 'Concluídas'],
-        ['descartado', 'Descartadas'],
-        ['todas', 'Todas'],
-    ];
-    for (const [valor, rotulo] of opcoes) {
-        const botao = el('button', valor === estado.filtro ? 'ativo' : '', rotulo);
-        botao.type = 'button';
-        botao.addEventListener('click', () => {
-            estado.filtro = valor;
-            desenhar();
-        });
-        barra.append(botao);
-    }
-    return barra;
 }
 
 function desenharAnotacoes(anotacoes) {
@@ -741,11 +858,11 @@ function desenharCard(p) {
     if (estaNasAtivas(p)) {
         const botaoEditar = el('button', 'btn-status sec', 'Editar');
         botaoEditar.type = 'button';
-        botaoEditar.addEventListener('click', () => editarPendencia(p));
+        botaoEditar.addEventListener('click', () => editarPendencia(p, botaoEditar));
         cab.append(botaoEditar);
         const botao = el('button', 'btn-status sec', 'Alterar status');
         botao.type = 'button';
-        botao.addEventListener('click', () => abrirModalStatus(p));
+        botao.addEventListener('click', () => abrirModalStatus(p, botao));
         cab.append(botao);
     } else {
         cab.append(el('span', 'discreto', 'status fixado pela seção'));
@@ -769,8 +886,8 @@ function estaNasAtivas(p) {
     return Boolean(estado.dados && estado.dados.pendencias.ativas.includes(p));
 }
 
-/** Status da pendência em modal (antes era um painel dentro do cartão). */
-function abrirModalStatus(p) {
+/** Status da pendência em modal ancorado ao botão (antes era um painel dentro do cartão). */
+function abrirModalStatus(p, ancora) {
     const caixa = el('div');
     caixa.append(el('p', null, 'Novo status para ' + p.id + ':'));
     const botoes = el('div', 'modal-acoes');
@@ -784,7 +901,7 @@ function abrirModalStatus(p) {
         botoes.append(opcao);
     }
     caixa.append(botoes);
-    abrirModal('Alterar status', caixa);
+    abrirModal('Alterar status', caixa, ancora);
 }
 
 async function aplicarStatus(p, novoStatus, botoes) {
@@ -819,6 +936,7 @@ async function aplicarStatus(p, novoStatus, botoes) {
         await carregar(pasta, true);
     } catch (erro) {
         estado.aviso = erro.message;
+        estado.avisoTipo = 'erro';
         desenhar();
     }
 }
@@ -918,15 +1036,15 @@ function formNovaPendencia() {
             await aposGravar('Pendência ' + id + ' criada.');
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
     return form;
 }
 
-/* Edição em modal (1.6.0; antes era um formulário dentro do cartão). */
-function editarPendencia(p) {
+/* Edição em modal ancorado ao botão (1.6.0; antes era um formulário dentro do cartão). */
+function editarPendencia(p, ancora) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
@@ -974,20 +1092,17 @@ function editarPendencia(p) {
             await aposGravar('Pendência ' + p.id + ' atualizada.');
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
-    abrirModal('Editar pendência ' + p.id, form);
+    abrirModal('Editar pendência ' + p.id, form, ancora);
 }
 
 /* ---------- Aba Estado e Log ---------- */
 
 function desenharEstadoLog() {
     const partes = [];
-    if (estado.aviso) {
-        partes.push(el('div', 'alerta', estado.aviso));
-    }
     const aviso = avisoCompleto();
     if (aviso) {
         partes.push(aviso);
@@ -1056,7 +1171,7 @@ function abrirModalNovaAnotacao() {
             await aposGravar('Anotação adicionada.');
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
@@ -1094,7 +1209,7 @@ function abrirModalNovoLog() {
             await aposGravar('Entrada adicionada ao log.' + total + rot);
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
@@ -1113,6 +1228,7 @@ async function capturarAnotacoes() {
         await aposGravar('Anotações capturadas. Criadas: ' + criadas + '. Para análise: ' + analise + '.');
     } catch (erro) {
         estado.aviso = erro.message;
+        estado.avisoTipo = 'erro';
         desenhar();
     }
 }
@@ -1121,9 +1237,6 @@ async function capturarAnotacoes() {
 
 function desenharDecisoes() {
     const partes = [];
-    if (estado.aviso) {
-        partes.push(el('div', 'alerta', estado.aviso));
-    }
     const aviso = avisoCompleto();
     if (aviso) {
         partes.push(aviso);
@@ -1138,18 +1251,29 @@ function desenharDecisoes() {
 }
 
 /** Um grupo de decisões (uma seção do arquivo ou as propostas): lista com
- * Editar/Excluir por item e botão "Editar seção" no cabeçalho. */
+ * Editar/Excluir por item e botão "Renomear seção" no cabeçalho. A edição
+ * é ponto a ponto (1.6.1): a seção inteira não é mais editada de uma vez. */
 function desenharGrupoDecisoes(titulo, lista, vazio) {
     const caixa = el('section', 'secao');
     const cab = el('div', 'secao-cab');
     cab.append(el('h2', null, titulo));
     if (lista.length) {
-        const botaoSecao = el('button', 'btn-status sec', 'Editar seção');
+        const botaoSecao = el('button', 'btn-status sec', 'Renomear seção');
         botaoSecao.type = 'button';
-        botaoSecao.addEventListener('click', () => abrirModalEditarSecaoDecisoes(
+        botaoSecao.addEventListener('click', () => abrirModalRenomearSecaoContexto(
+            'decisoes.md',
             titulo === 'Propostas não aprovadas' ? 'Propostas não aprovadas' : (lista[0].secao || titulo),
-            lista,
-        ));        cab.append(botaoSecao);
+            lista.map((d) => {
+                const id = d.id || d.propostaId;
+                if (d.proposta) {
+                    return id + ' (proposta, NÃO aprovada, não implementar): ' + (d.texto || '');
+                }
+                return id ? id + ': ' + (d.texto || '') : (d.texto || '');
+            }),
+            'decisoes',
+            botaoSecao,
+        ));
+        cab.append(botaoSecao);
     }
     caixa.append(cab);
     caixa.append(desenharListaDecisoes(lista, vazio));
@@ -1178,14 +1302,14 @@ function desenharListaDecisoes(lista, vazio) {
             const botoes = el('span', 'acoes-linha');
             const botaoEditar = el('button', 'btn-status sec', 'Editar');
             botaoEditar.type = 'button';
-            botaoEditar.addEventListener('click', () => abrirModalEditarDecisao(d));
+            botaoEditar.addEventListener('click', () => abrirModalEditarDecisao(d, botaoEditar));
             const botaoExcluir = el('button', 'btn-status sec', 'Excluir');
             botaoExcluir.type = 'button';
-            botaoExcluir.addEventListener('click', () => excluirDecisao(d));
+            botaoExcluir.addEventListener('click', () => excluirDecisao(d, botaoExcluir));
             botoes.append(botaoEditar, botaoExcluir);
             li.append(botoes);
         } else {
-            li.append(el('span', 'discreto', ' (sem ID — edite pela seção)'));
+            li.append(el('span', 'discreto', ' (sem ID — renomeie a seção para corrigir)'));
         }
         ul.append(li);
     }
@@ -1232,14 +1356,14 @@ function abrirModalNovaDecisao() {
             await aposGravar('Decisão adicionada.');
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
     abrirModal('Adicionar decisão', form);
 }
 
-function abrirModalEditarDecisao(d) {
+function abrirModalEditarDecisao(d, ancora) {
     const id = d.id || d.propostaId;
     const form = document.createElement('form');
     form.className = 'formulario';
@@ -1268,16 +1392,16 @@ function abrirModalEditarDecisao(d) {
             await aposGravar('Decisão ' + id + ' atualizada.');
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
-    abrirModal('Editar decisão ' + id, form);
+    abrirModal('Editar decisão ' + id, form, ancora);
 }
 
-async function excluirDecisao(d) {
+async function excluirDecisao(d, ancora) {
     const id = d.id || d.propostaId;
-    if (!(await confirmarModal('Excluir a decisão ' + id + '?\n\n' + (d.texto || '')))) {
+    if (!(await confirmarModal('Excluir a decisão ' + id + '?\n\n' + (d.texto || ''), ancora))) {
         return;
     }
     try {
@@ -1290,55 +1414,22 @@ async function excluirDecisao(d) {
         await aposGravar('Decisão ' + id + ' excluída.');
     } catch (erro) {
         estado.aviso = erro.message;
-        mostrarToast(erro.message, 'erro');
+        estado.avisoTipo = 'erro';
         desenhar();
     }
 }
 
-/** Edição da seção inteira de decisoes.md em modal (núcleo já existia). */
-function abrirModalEditarSecaoDecisoes(secao, itens) {
-    abrirModalEditarSecaoContexto('decisoes.md', secao, itens.map((d) => {
-        const id = d.id || d.propostaId;
-        if (d.proposta) {
-            return id + ' (proposta, NÃO aprovada, não implementar): ' + (d.texto || '');
-        }
-        return id ? id + ': ' + (d.texto || '') : (d.texto || '');
-    }), 'decisoes');
-}
-
-/** Edição da seção inteira de decisoes.md ou armadilhas.md em modal. */
-function abrirModalEditarSecaoContexto(arquivo, secao, entradas, chaveRevisao) {
+/** Renomear a seção de decisoes.md ou armadilhas.md (1.6.1): só o título
+ * muda — as entradas atuais são regravadas como estão. O modal antigo
+ * editava a seção inteira (título + uma área de texto por item) e quebrava
+ * o layout (campos cortados e sobrepostos, botões espalhados); a edição
+ * passa a ser item a item, na tela, e a seção só é renomeada. */
+function abrirModalRenomearSecaoContexto(arquivo, secao, entradas, chaveRevisao, ancora) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
-    form.append(campoRotulado('campo-editar-secao-titulo', 'Título da seção', secao || ''));
-    const listaItens = el('div', 'campo');
-    listaItens.append(el('label', null, 'Itens da seção (um por área de texto; cada item pode ter várias linhas)'));
-    const areas = [];
-    const adicionarArea = (valor) => {
-        const linhaArea = el('div', 'campo');
-        const area = document.createElement('textarea');
-        area.rows = 3;
-        area.value = valor || '';
-        const botaoRemover = el('button', 'btn-status sec', 'Remover item');
-        botaoRemover.type = 'button';
-        botaoRemover.addEventListener('click', () => {
-            const i = areas.indexOf(area);
-            if (i >= 0) {
-                areas.splice(i, 1);
-            }
-            linhaArea.remove();
-        });
-        linhaArea.append(area, botaoRemover);
-        listaItens.append(linhaArea);
-        areas.push(area);
-    };
-    (entradas || []).forEach((entrada) => adicionarArea(entrada));
-    const botaoAdicionar = el('button', 'btn-status sec', 'Adicionar item');
-    botaoAdicionar.type = 'button';
-    botaoAdicionar.addEventListener('click', () => adicionarArea(''));
-    form.append(listaItens, botaoAdicionar);
-    const botaoSalvar = el('button', null, 'Salvar seção');
+    form.append(campoRotulado('campo-renomear-secao-titulo', 'Título da seção', secao || ''));
+    const botaoSalvar = el('button', null, 'Renomear seção');
     botaoSalvar.type = 'submit';
     const botaoCancelar = el('button', 'sec', 'Cancelar');
     botaoCancelar.type = 'button';
@@ -1346,40 +1437,34 @@ function abrirModalEditarSecaoContexto(arquivo, secao, entradas, chaveRevisao) {
     form.append(botaoSalvar, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const tituloNovo = form.querySelector('#campo-editar-secao-titulo').value;
-        const entradasNovas = areas.map((area) => area.value).filter((valor) => valor.trim() !== '');
-        if (tituloNovo.trim() === '' || entradasNovas.length === 0) {
-            mostrarToast('Informe o título da seção e ao menos um item.', 'erro');
+        const tituloNovo = form.querySelector('#campo-renomear-secao-titulo').value;
+        if (tituloNovo.trim() === '' || tituloNovo.trim() === secao) {
             return;
         }
         try {
             const resposta = await window.painel.editarSecao(
                 pastaAtual(), arquivo, secao,
-                { tituloNovo: tituloNovo.trim(), entradas: entradasNovas },
+                { tituloNovo: tituloNovo.trim(), entradas: entradas || [] },
                 revisaoDe(chaveRevisao || 'decisoes'),
             );
             if (!resposta || !resposta.ok) {
-                throw new Error((resposta && resposta.erro) || 'Falha ao editar a seção.');
+                throw new Error((resposta && resposta.erro) || 'Falha ao renomear a seção.');
             }
             fecharModal(true);
-            mostrarToast('Seção "' + tituloNovo.trim() + '" salva.', 'ok');
-            await carregar(pastaAtual(), true);
+            await aposGravar('Seção renomeada para "' + tituloNovo.trim() + '".');
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
-    abrirModal('Editar seção — ' + secao, form);
+    abrirModal('Renomear seção', form, ancora);
 }
 
 /* ---------- Aba Armadilhas ---------- */
 
 function desenharArmadilhas() {
     const partes = [];
-    if (estado.aviso) {
-        partes.push(el('div', 'alerta', estado.aviso));
-    }
     const aviso = avisoCompleto();
     if (aviso) {
         partes.push(aviso);
@@ -1400,10 +1485,11 @@ function desenharArmadilhas() {
         const caixa = el('section', 'secao');
         const cab = el('div', 'secao-cab');
         cab.append(el('h2', null, secao));
-        const botaoSecao = el('button', 'btn-status sec', 'Editar seção');
+        const botaoSecao = el('button', 'btn-status sec', 'Renomear seção');
         botaoSecao.type = 'button';
-        botaoSecao.addEventListener('click', () => abrirModalEditarSecaoContexto(
+        botaoSecao.addEventListener('click', () => abrirModalRenomearSecaoContexto(
             'armadilhas.md', secao, itens.map((a) => a.texto || ''), 'armadilhas',
+            botaoSecao,
         ));
         cab.append(botaoSecao);
         caixa.append(cab);
@@ -1450,7 +1536,7 @@ function abrirModalNovaArmadilha() {
             await aposGravar('Armadilha adicionada.');
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
@@ -1461,9 +1547,6 @@ function abrirModalNovaArmadilha() {
 
 function desenharTelas() {
     const partes = [];
-    if (estado.aviso) {
-        partes.push(el('div', 'alerta', estado.aviso));
-    }
     const aviso = avisoCompleto();
     if (aviso) {
         partes.push(aviso);
@@ -1489,7 +1572,7 @@ function desenharTelas() {
         }
         const botao = el('button', 'btn-status sec', 'Trocar status');
         botao.type = 'button';
-        botao.addEventListener('click', () => abrirModalStatusTela(tela));
+        botao.addEventListener('click', () => abrirModalStatusTela(tela, botao));
         card.append(botao);
         lista.append(card);
     }
@@ -1497,8 +1580,8 @@ function desenharTelas() {
     return partes;
 }
 
-/* Troca de status da tela em modal (1.6.0; antes era um formulário dentro do cartão). */
-function abrirModalStatusTela(tela) {
+/* Troca de status da tela em modal ancorado ao botão (1.6.0; antes era um formulário dentro do cartão). */
+function abrirModalStatusTela(tela, ancora) {
     const atual = (tela.yaml && tela.yaml.status) || '';
     const form = document.createElement('form');
     form.className = 'formulario';
@@ -1527,20 +1610,17 @@ function abrirModalStatusTela(tela) {
             await aposGravar('Status da tela ' + (tela.nome || tela.arquivo) + ' alterado para ' + novo.trim() + '.');
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
-    abrirModal('Trocar status — ' + (tela.nome || tela.arquivo), form);
+    abrirModal('Trocar status — ' + (tela.nome || tela.arquivo), form, ancora);
 }
 
 /* ---------- Aba Mapa (só o mapa do projeto) ---------- */
 
 function desenharMapa() {
     const partes = [];
-    if (estado.aviso) {
-        partes.push(el('div', 'alerta', estado.aviso));
-    }
     const aviso = avisoCompleto();
     if (aviso) {
         partes.push(aviso);
@@ -1618,9 +1698,6 @@ async function recarregarBiblioteca(selecionar) {
 
 function desenharBiblioteca() {
     const partes = [];
-    if (estado.aviso) {
-        partes.push(el('div', 'alerta', estado.aviso));
-    }
 
     const caixaUso = el('section', 'secao');
     caixaUso.append(el('h2', null, 'Padrão em uso no projeto aberto'));
@@ -1667,13 +1744,13 @@ function desenharBiblioteca() {
             });
             const botaoRenomear = el('button', 'btn-status sec', 'Renomear');
             botaoRenomear.type = 'button';
-            botaoRenomear.addEventListener('click', () => abrirModalRenomearPadrao(padrao.nome));
+            botaoRenomear.addEventListener('click', () => abrirModalRenomearPadrao(padrao.nome, botaoRenomear));
             const botaoCopiar = el('button', 'btn-status sec', 'Copiar');
             botaoCopiar.type = 'button';
             botaoCopiar.addEventListener('click', () => copiarPadrao(padrao.nome));
             const botaoExcluir = el('button', 'btn-status sec', 'Excluir');
             botaoExcluir.type = 'button';
-            botaoExcluir.addEventListener('click', () => excluirPadrao(padrao.nome));
+            botaoExcluir.addEventListener('click', () => excluirPadrao(padrao.nome, botaoExcluir));
             botoes.append(botaoVer, botaoRenomear, botaoCopiar, botaoExcluir);
             li.append(botoes);
             ul.append(li);
@@ -1714,12 +1791,11 @@ function abrirModalNovoPadrao() {
                 throw new Error((resposta && resposta.erro) || 'Falha ao criar o padrão.');
             }
             estado.aviso = 'Padrão "' + (resposta.dados && resposta.dados.nome ? resposta.dados.nome : nome.trim()) + '" criado.';
-            mostrarToast(estado.aviso, 'ok');
             fecharModal(true);
             await recarregarBiblioteca(nome.trim());
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
@@ -1727,7 +1803,7 @@ function abrirModalNovoPadrao() {
 }
 
 /* Renomear em modal (1.6.0; antes era um formulário dentro da linha). */
-function abrirModalRenomearPadrao(nome) {
+function abrirModalRenomearPadrao(nome, ancora) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
@@ -1750,16 +1826,15 @@ function abrirModalRenomearPadrao(nome) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao renomear o padrão.');
             }
             estado.aviso = 'Padrão renomeado para "' + novo.trim() + '" (arquivo e tag atualizados).';
-            mostrarToast(estado.aviso, 'ok');
             fecharModal(true);
             await recarregarBiblioteca(novo.trim());
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
-    abrirModal('Renomear padrão', form);
+    abrirModal('Renomear padrão', form, ancora);
 }
 
 async function copiarPadrao(nome) {
@@ -1769,16 +1844,16 @@ async function copiarPadrao(nome) {
             throw new Error((resposta && resposta.erro) || 'Falha ao copiar o padrão.');
         }
         estado.aviso = 'Padrão "' + nome + '" copiado como "' + resposta.dados.para + '".';
-        mostrarToast(estado.aviso, 'ok');
         await recarregarBiblioteca(resposta.dados.para);
     } catch (erro) {
         estado.aviso = erro.message;
+        estado.avisoTipo = 'erro';
         desenhar();
     }
 }
 
-async function excluirPadrao(nome) {
-    if (!(await confirmarModal('Excluir o padrão "' + nome + '" da biblioteca? O arquivo será apagado.'))) {
+async function excluirPadrao(nome, ancora) {
+    if (!(await confirmarModal('Excluir o padrão "' + nome + '" da biblioteca? O arquivo será apagado.', ancora))) {
         return;
     }
     try {
@@ -1792,10 +1867,10 @@ async function excluirPadrao(nome) {
             estado.padraoSelecionado = null;
         }
         estado.aviso = 'Padrão "' + nome + '" excluído da biblioteca.';
-        mostrarToast(estado.aviso, 'ok');
         desenhar();
     } catch (erro) {
         estado.aviso = erro.message;
+        estado.avisoTipo = 'erro';
         desenhar();
     }
 }
@@ -1813,9 +1888,9 @@ function desenharPadraoAberto() {
     }
     for (const secao of padrao.secoes || []) {
         caixa.append(el('h3', null, rotuloSecao(secao.titulo || '')));
-        const botaoEditarSecao = el('button', 'btn-status sec', 'Editar seção');
+        const botaoEditarSecao = el('button', 'btn-status sec', 'Renomear seção');
         botaoEditarSecao.type = 'button';
-        botaoEditarSecao.addEventListener('click', () => abrirModalEditarSecaoPadrao(secao));
+        botaoEditarSecao.addEventListener('click', () => abrirModalRenomearSecaoPadrao(secao, botaoEditarSecao));
         caixa.append(botaoEditarSecao);
         if (!secao.linhas || !secao.linhas.length) {
             caixa.append(el('p', 'discreto', 'Sem itens.'));
@@ -1827,10 +1902,10 @@ function desenharPadraoAberto() {
                 const botoes = el('span', 'acoes-linha');
                 const botaoEditar = el('button', 'btn-status sec', 'Editar');
                 botaoEditar.type = 'button';
-                botaoEditar.addEventListener('click', () => abrirModalEditarItemPadrao(secao.titulo, indice, entrada.texto));
+                botaoEditar.addEventListener('click', () => abrirModalEditarItemPadrao(secao.titulo, indice, entrada.texto, botaoEditar));
                 const botaoExcluir = el('button', 'btn-status sec', 'Excluir');
                 botaoExcluir.type = 'button';
-                botaoExcluir.addEventListener('click', () => excluirItemPadrao(secao.titulo, indice, entrada.texto));
+                botaoExcluir.addEventListener('click', () => excluirItemPadrao(secao.titulo, indice, entrada.texto, botaoExcluir));
                 botoes.append(botaoEditar, botaoExcluir);
                 li.append(botoes);
                 ul.append(li);
@@ -1846,7 +1921,7 @@ function desenharPadraoAberto() {
 /* Edição de item em modal (1.6.0; antes era um formulário dentro da linha).
    O item é a entrada inteira: a área de texto aceita várias linhas e a
    edição regrava a entrada com as continuações, sem perdê-las. */
-function abrirModalEditarItemPadrao(secao, indice, textoAtual) {
+function abrirModalEditarItemPadrao(secao, indice, textoAtual, ancora) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
@@ -1875,48 +1950,24 @@ function abrirModalEditarItemPadrao(secao, indice, textoAtual) {
             await recarregarBiblioteca(estado.padraoAberto.nome);
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
-    abrirModal('Editar item', form);
+    abrirModal('Editar item', form, ancora);
 }
 
-/* Edição da seção inteira em modal (1.6.0; antes era um formulário dentro
-   da tela): título + uma área de texto por item; salvar grava a seção de
-   uma vez, com as linhas agrupadas dentro de cada item. */
-function abrirModalEditarSecaoPadrao(secao) {
+/* Renomear a seção do padrão (1.6.1): só o título muda — os itens atuais
+   são regravados como estão. O modal antigo editava a seção inteira
+   (título + uma área de texto por item) e quebrava o layout (campos
+   cortados e sobrepostos, botões espalhados — ver as fotos do Dawison);
+   a edição passa a ser item a item, na tela, e a seção só é renomeada. */
+function abrirModalRenomearSecaoPadrao(secao, ancora) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
-    form.append(campoRotulado('campo-editar-secao-titulo', 'Título da seção', secao.titulo || ''));
-    const listaItens = el('div', 'campo');
-    listaItens.append(el('label', null, 'Itens da seção (um por área de texto; cada item pode ter várias linhas)'));
-    const areas = [];
-    const adicionarArea = (valor) => {
-        const linhaArea = el('div', 'campo');
-        const area = document.createElement('textarea');
-        area.rows = 3;
-        area.value = valor || '';
-        const botaoRemover = el('button', 'btn-status sec', 'Remover item');
-        botaoRemover.type = 'button';
-        botaoRemover.addEventListener('click', () => {
-            const i = areas.indexOf(area);
-            if (i >= 0) {
-                areas.splice(i, 1);
-            }
-            linhaArea.remove();
-        });
-        linhaArea.append(area, botaoRemover);
-        listaItens.append(linhaArea);
-        areas.push(area);
-    };
-    (secao.linhas || []).forEach((entrada) => adicionarArea(entrada.texto));
-    const botaoAdicionar = el('button', 'btn-status sec', 'Adicionar item');
-    botaoAdicionar.type = 'button';
-    botaoAdicionar.addEventListener('click', () => adicionarArea(''));
-    form.append(listaItens, botaoAdicionar);
-    const botaoSalvar = el('button', null, 'Salvar seção');
+    form.append(campoRotulado('campo-renomear-secao-titulo', 'Título da seção', secao.titulo || ''));
+    const botaoSalvar = el('button', null, 'Renomear seção');
     botaoSalvar.type = 'submit';
     const botaoCancelar = el('button', 'sec', 'Cancelar');
     botaoCancelar.type = 'button';
@@ -1924,30 +1975,32 @@ function abrirModalEditarSecaoPadrao(secao) {
     form.append(botaoSalvar, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const tituloNovo = form.querySelector('#campo-editar-secao-titulo').value;
-        const entradas = areas.map((area) => area.value).filter((valor) => valor.trim() !== '');
-        if (tituloNovo.trim() === '' || entradas.length === 0) {
-            mostrarToast('Informe o título da seção e ao menos um item.', 'erro');
+        const tituloNovo = form.querySelector('#campo-renomear-secao-titulo').value;
+        if (tituloNovo.trim() === '' || tituloNovo.trim() === secao.titulo) {
             return;
         }
         try {
             const resposta = await window.painel.editarSecaoPadrao(
                 estado.padraoAberto.nome, secao.titulo,
-                { tituloNovo: tituloNovo.trim(), entradas },
+                {
+                    tituloNovo: tituloNovo.trim(),
+                    entradas: (secao.linhas || []).map((entrada) => entrada.texto),
+                },
             );
             if (!resposta || !resposta.ok) {
-                throw new Error((resposta && resposta.erro) || 'Falha ao editar a seção.');
+                throw new Error((resposta && resposta.erro) || 'Falha ao renomear a seção.');
             }
-            mostrarToast('Seção "' + tituloNovo.trim() + '" salva.', 'ok');
+            estado.aviso = 'Seção renomeada para "' + tituloNovo.trim() + '".';
+            estado.avisoTipo = 'ok';
             fecharModal(true);
             await recarregarBiblioteca(estado.padraoAberto.nome);
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
-    abrirModal('Editar seção — ' + (secao.titulo || ''), form);
+    abrirModal('Renomear seção', form, ancora);
 }
 
 /** Adicionar item a uma seção do padrão aberto, em modal pela barra de ações. */
@@ -1989,7 +2042,7 @@ function abrirModalNovoItemPadrao() {
             await recarregarBiblioteca(padrao.nome);
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
@@ -2036,15 +2089,15 @@ function abrirModalNovaSecaoPadrao() {
             await recarregarBiblioteca(padrao.nome);
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
     abrirModal('Criar seção', form);
 }
 
-async function excluirItemPadrao(secao, indice, texto) {
-    if (!(await confirmarModal('Excluir este item do padrão "' + estado.padraoAberto.nome + '"?\n\n' + texto))) {
+async function excluirItemPadrao(secao, indice, texto, ancora) {
+    if (!(await confirmarModal('Excluir este item do padrão "' + estado.padraoAberto.nome + '"?\n\n' + texto, ancora))) {
         return;
     }
     try {
@@ -2057,6 +2110,7 @@ async function excluirItemPadrao(secao, indice, texto) {
         await recarregarBiblioteca(estado.padraoAberto.nome);
     } catch (erro) {
         estado.aviso = erro.message;
+        estado.avisoTipo = 'erro';
         desenhar();
     }
 }
@@ -2126,7 +2180,7 @@ function formAplicarPadrao(padrao) {
 async function aplicarPadraoSelecionado(nome, projetoAlvo) {
     if (!projetoAlvo) {
         estado.aviso = 'Escolha o projeto para aplicar o padrão.';
-        mostrarToast(estado.aviso, 'erro');
+        estado.avisoTipo = 'erro';
         desenhar();
         return;
     }
@@ -2163,7 +2217,7 @@ async function aplicarPadraoSelecionado(nome, projetoAlvo) {
                 + ' — confira os ponteiros para padroes-projeto.md.';
         }
         estado.aviso = aviso;
-        mostrarToast(aviso, 'ok');
+        estado.avisoTipo = 'ok';
         if (ehAberto) {
             await carregar(projetoAlvo, true);
         } else {
@@ -2171,12 +2225,22 @@ async function aplicarPadraoSelecionado(nome, projetoAlvo) {
         }
     } catch (erro) {
         estado.aviso = erro.message;
-        mostrarToast(erro.message, 'erro');
+        estado.avisoTipo = 'erro';
         desenhar();
     }
 }
 
-/* ---------- Aba Projetos ---------- */
+/* ---------- Projetos: seletor na sidebar (1.6.1) ---------- */
+
+/* A antiga aba Projetos virou um menu compacto no topo da sidebar: um
+   seletor com os projetos salvos. A pasta carregada já é salva como
+   projeto sozinha (ver `salvarProjetoSilencioso`, chamado no `carregar`);
+   o seletor só troca o projeto aberto. */
+
+function nomePasta(caminho) {
+    const partes = String(caminho || '').split(/[\\/]/).filter(Boolean);
+    return partes.length ? partes[partes.length - 1] : String(caminho || '');
+}
 
 async function carregarProjetos() {
     try {
@@ -2188,61 +2252,112 @@ async function carregarProjetos() {
     } catch (erro) {
         estado.projetos = { projetos: [], erro: erro.message };
     }
-    if (estado.aba === 'projetos') {
-        desenhar();
-    }
+    desenharSeletorProjetos();
 }
 
-function desenharProjetos() {
-    const partes = [];
-    if (estado.aviso) {
-        partes.push(el('div', 'alerta', estado.aviso));
-    }
-    const caixa = el('section', 'secao');
-    caixa.append(el('h2', null, 'Projetos salvos'));
-    const lista = estado.projetos && estado.projetos.projetos ? estado.projetos.projetos : [];
-    if (estado.projetos && estado.projetos.erro) {
-        caixa.append(el('div', 'alerta', estado.projetos.erro));
-    } else if (!estado.projetos) {
-        caixa.append(el('p', 'discreto', 'Carregando…'));
-    } else if (!lista.length) {
-        caixa.append(el('p', 'discreto', 'Nenhum projeto salvo. Abra um projeto e use "Salvar projeto atual".'));
-    } else {
-        const ul = el('ul', 'lista-simples');
-        for (const projeto of lista) {
-            const li = el('li');
-            li.append(el('strong', null, projeto.nome || '(sem nome)'));
-            li.append(document.createTextNode(' — ' + (projeto.caminho || '')));
-            if (projeto.ultimoAcesso) {
-                li.append(el('span', 'discreto', ' (último acesso: ' + projeto.ultimoAcesso + ')'));
-            }
-            const botoes = el('span', 'acoes-linha');
-            const botaoAbrir = el('button', 'btn-status sec', 'Abrir');
-            botaoAbrir.type = 'button';
-            botaoAbrir.addEventListener('click', async () => {
-                $('#campo-pasta').value = projeto.caminho;
-                estado.aba = 'pendencias';
-                await carregar(projeto.caminho);
-            });
-            const botaoRemover = el('button', 'btn-status sec', 'Remover');
-            botaoRemover.type = 'button';
-            botaoRemover.addEventListener('click', () => removerProjeto(projeto));
-            botoes.append(botaoAbrir, botaoRemover);
-            li.append(botoes);
-            ul.append(li);
+/** Salva a pasta carregada como projeto, sem modal e sem toast: é o que
+ * faz o seletor da sidebar já trazer a pasta que acabou de ser aberta. */
+async function salvarProjetoSilencioso(caminho) {
+    try {
+        if (typeof window === 'undefined' || !window.painel
+            || typeof window.painel.salvarProjeto !== 'function') {
+            return;
         }
-        caixa.append(ul);
+        const resposta = await window.painel.salvarProjeto(nomePasta(caminho), caminho);
+        if (resposta && resposta.ok) {
+            estado.projetos = resposta.dados;
+            desenharSeletorProjetos();
+        }
+    } catch {
+        // O projeto continua usável sem estar na lista.
     }
-    partes.push(caixa);
-    return partes;
 }
 
-/** Salvar projeto atual em modal, pela barra de ações no topo (1.6.0). */
-function abrirModalSalvarProjeto() {
-    if (!estado.dados) {
+function desenharSeletorProjetos() {
+    if (typeof document === 'undefined' || !document.querySelector) {
         return;
     }
-    const padrao = estado.dados.raiz.split(/[\\/]/).filter(Boolean).pop() || '';
+    const seletor = document.querySelector('#campo-projeto');
+    if (!seletor) {
+        return;
+    }
+    const lista = estado.projetos && Array.isArray(estado.projetos.projetos)
+        ? estado.projetos.projetos
+        : [];
+    const atual = estado.dados ? estado.dados.raiz : null;
+    seletor.replaceChildren();
+    const vistos = new Set();
+    const adicionarOpcao = (valor, rotulo) => {
+        if (!valor || vistos.has(valor)) {
+            return;
+        }
+        vistos.add(valor);
+        const opcao = document.createElement('option');
+        opcao.value = valor;
+        opcao.textContent = rotulo;
+        if (valor === atual) {
+            opcao.selected = true;
+        }
+        seletor.append(opcao);
+    };
+    if (atual) {
+        const salvo = lista.find((projeto) => projeto.caminho === atual);
+        adicionarOpcao(atual, (salvo ? salvo.nome : nomePasta(atual)) + ' (aberto)');
+    }
+    for (const projeto of lista) {
+        adicionarOpcao(projeto.caminho, projeto.nome || projeto.caminho);
+    }
+    if (!seletor.options.length) {
+        const opcao = document.createElement('option');
+        opcao.value = '';
+        opcao.textContent = 'Nenhum projeto salvo';
+        seletor.append(opcao);
+    }
+}
+
+function configurarSeletorProjetos() {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return;
+    }
+    const seletor = document.querySelector('#campo-projeto');
+    if (seletor) {
+        seletor.addEventListener('change', async () => {
+            const caminho = seletor.value;
+            if (!caminho) {
+                return;
+            }
+            $('#campo-pasta').value = caminho;
+            estado.aba = 'pendencias';
+            await carregar(caminho);
+        });
+    }
+    const botaoSalvar = document.querySelector('#btn-salvar-projeto');
+    if (botaoSalvar) {
+        botaoSalvar.addEventListener('click', () => abrirModalSalvarProjeto(botaoSalvar));
+    }
+    const botaoRemover = document.querySelector('#btn-remover-projeto');
+    if (botaoRemover) {
+        botaoRemover.addEventListener('click', async () => {
+            const caminho = seletor ? seletor.value : '';
+            const projeto = (estado.projetos && estado.projetos.projetos
+                ? estado.projetos.projetos : []).find((item) => item.caminho === caminho);
+            if (projeto) {
+                await removerProjeto(projeto, botaoRemover);
+            }
+        });
+    }
+    carregarProjetos();
+}
+
+/** Salvar projeto atual em modal ancorado ao botão da sidebar (1.6.0: era
+ * pela barra de ações da antiga aba Projetos). Também serve para renomear
+ * o projeto aberto: o nome novo sobrescreve o salvo. */
+function abrirModalSalvarProjeto(ancora) {
+    if (!estado.dados) {
+        mostrarToast('Carregue um projeto primeiro.', 'erro');
+        return;
+    }
+    const padrao = nomePasta(estado.dados.raiz);
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
@@ -2257,7 +2372,7 @@ function abrirModalSalvarProjeto() {
         e.preventDefault();
         await salvarProjetoAtual(form.querySelector('#campo-nome-projeto').value);
     });
-    abrirModal('Salvar projeto atual', form);
+    abrirModal('Salvar projeto atual', form, ancora);
 }
 
 async function salvarProjetoAtual(nome) {
@@ -2275,18 +2390,19 @@ async function salvarProjetoAtual(nome) {
         }
         estado.projetos = resposta.dados;
         estado.aviso = 'Projeto "' + nome.trim() + '" salvo.';
-        mostrarToast(estado.aviso, 'ok');
+        estado.avisoTipo = 'ok';
         fecharModal(true);
+        desenharSeletorProjetos();
         desenhar();
     } catch (erro) {
         estado.aviso = erro.message;
-        mostrarToast(erro.message, 'erro');
+        estado.avisoTipo = 'erro';
         desenhar();
     }
 }
 
-async function removerProjeto(projeto) {
-    if (!(await confirmarModal('Remover o projeto "' + (projeto.nome || projeto.caminho) + '" da lista? Os arquivos não são apagados.'))) {
+async function removerProjeto(projeto, ancora) {
+    if (!(await confirmarModal('Remover o projeto "' + (projeto.nome || projeto.caminho) + '" da lista? Os arquivos não são apagados.', ancora))) {
         return;
     }
     try {
@@ -2296,32 +2412,33 @@ async function removerProjeto(projeto) {
         }
         estado.projetos = resposta.dados;
         estado.aviso = 'Projeto removido da lista.';
+        estado.avisoTipo = 'ok';
+        desenharSeletorProjetos();
         desenhar();
     } catch (erro) {
         estado.aviso = erro.message;
+        estado.avisoTipo = 'erro';
         desenhar();
     }
 }
 
 /* ---------- Aba Instalar ---------- */
 
+/** Instalar numa janela pequena e discreta no centro (1.6.1), com os
+ * botões dentro da janela — não na barra de ações do topo. */
 function desenharInstalar() {
     const partes = [];
-    if (estado.aviso) {
-        partes.push(el('div', 'alerta', estado.aviso));
-    }
-    if (estado.resultadoInstalar) {
-        partes.push(el('div', estado.resultadoInstalar.ok ? 'secao' : 'alerta',
-            estado.resultadoInstalar.texto));
-    }
-    const caixa = el('section', 'secao');
+    const caixa = el('div', 'janela-simples');
     caixa.append(el('h2', null, 'Instalar em uma pasta'));
     caixa.append(el('p', 'discreto',
         'Escolha a pasta destino (a raiz do projeto). O contexto limpo vai para '
         + '<destino>/contexto/ e o guia para <destino>/Instalacaoambiente.md. '
         + 'O padrão base da biblioteca é copiado para <destino>/contexto/padroes-projeto.md. '
-        + 'Nada é sobrescrito: se já existir, a instalação é recusada. '
-        + 'Use os botões na barra de ações no topo para instalar.'));
+        + 'Nada é sobrescrito: se já existir, a instalação é recusada.'));
+    const acoes = el('div', 'janela-acoes');
+    acoes.append(botaoAcao('Instalar contexto limpo (vh-2)', () => abrirModalInstalar('contexto')));
+    acoes.append(botaoAcao('Instalar guia de projeto vazio', () => abrirModalInstalar('guia')));
+    caixa.append(acoes);
     partes.push(caixa);
     return partes;
 }
@@ -2343,7 +2460,7 @@ function abrirModalInstalar(tipo) {
             form.querySelector('#campo-destino-instalar').value = escolhida;
         } catch (erro) {
             estado.aviso = erro.message;
-            mostrarToast(erro.message, 'erro');
+            estado.avisoTipo = 'erro';
             desenhar();
         }
     });
@@ -2366,7 +2483,7 @@ async function instalar(tipo, destinoInformado) {
         ? destinoInformado
         : ($('#campo-destino-instalar') ? $('#campo-destino-instalar').value : estado.destinoInstalar)).trim();
     if (!destino) {
-        estado.resultadoInstalar = { ok: false, texto: 'Escolha a pasta destino antes de instalar.' };
+        mostrarToast('Escolha a pasta destino antes de instalar.', 'erro');
         fecharModal(true);
         desenhar();
         return;
@@ -2387,10 +2504,8 @@ async function instalar(tipo, destinoInformado) {
         } else if (tipo === 'contexto') {
             texto += ' Sem padrão base (biblioteca e semente ausentes): o projeto mostra "não identificado" até receber um padrão.';
         }
-        estado.resultadoInstalar = { ok: true, texto };
         mostrarToast(texto, 'ok');
     } catch (erro) {
-        estado.resultadoInstalar = { ok: false, texto: erro.message };
         mostrarToast(erro.message, 'erro');
     }
     fecharModal(true);
@@ -2493,8 +2608,15 @@ function desenharSobre() {
     const caixaAtualizacao = el('section', 'secao');
     caixaAtualizacao.append(el('h2', null, 'Atualização'));
     caixaAtualizacao.append(el('p', null, textoEstadoAtualizacao()));
+    /* 1.6.1: os botões ficam dentro da janela da tela, não na barra de ações. */
+    const acoesAtualizacao = el('div', 'modal-acoes');
+    acoesAtualizacao.append(
+        botaoAcao('Verificar atualizações', verificarAtualizacao, estado.atualizacao.fase === 'verificando' || estado.atualizacao.fase === 'baixando'),
+        botaoAcao('Instalar atualização e reiniciar', instalarAtualizacao, estado.atualizacao.fase !== 'pronta'),
+    );
+    caixaAtualizacao.append(acoesAtualizacao);
     if (estado.atualizacao.fase === 'pronta') {
-        caixaAtualizacao.append(el('p', 'discreto', 'Use "Instalar atualização e reiniciar" na barra de ações no topo. O app fecha e instala a versão nova.'));
+        caixaAtualizacao.append(el('p', 'discreto', 'Use "Instalar atualização e reiniciar" acima. O app fecha e instala a versão nova.'));
     }
     partes.push(caixaAtualizacao);
 
@@ -2551,6 +2673,7 @@ document.addEventListener('DOMContentLoaded', () => {
     configurarBotaoTopo();
     configurarModal();
     configurarTema();
+    configurarSeletorProjetos();
     $('#form-pasta').addEventListener('submit', (e) => {
         e.preventDefault();
         carregar();

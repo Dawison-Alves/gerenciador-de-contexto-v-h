@@ -1,48 +1,27 @@
-/* Tokens Filament (1.5.0): primária indigo, fundo cinza-100 no claro e
-   zinc-950 no escuro; o tema escuro do Filament é a referência. */
+/* Tokens (1.6.0): o tema é escolhido na tela — cada tema tem só 2 cores
+   (principal e fundo). O padrão é Neutro, claro e sem roxo: a estrutura é
+   a do Filament (sidebar, barra de ações fixa no topo, cards), as cores
+   não. `aplicarTema` (painel.js) sobrescreve estas variáveis. */
 :root {
-    color-scheme: light dark;
-    --fundo: #f3f4f6;
+    color-scheme: light;
+    --fundo: #f4f4f5;
     --card: #ffffff;
     --texto: #1c2024;
     --suave: #667085;
     --borda: #e5e7eb;
-    --azul: #4f46e5;
+    --azul: #475569;
     --pendente: #b45309;
     --pendente-bg: #fef3c7;
     --parcial: #1d4ed8;
     --parcial-bg: #dbeafe;
-    --analise: #7e22ce;
-    --analise-bg: #f3e8ff;
+    --analise: #0f766e;
+    --analise-bg: #ccfbf1;
     --concluido: #15803d;
     --concluido-bg: #dcfce7;
     --descartado: #52525b;
     --descartado-bg: #e4e4e7;
     --alerta-bg: #fee2e2;
     --alerta: #b91c1c;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root {
-        --fundo: #09090b;
-        --card: #18181b;
-        --texto: #f4f4f5;
-        --suave: #a1a1aa;
-        --borda: #27272a;
-        --azul: #6366f1;
-        --pendente: #fbbf24;
-        --pendente-bg: #3b2a08;
-        --parcial: #93c5fd;
-        --parcial-bg: #172554;
-        --analise: #d8b4fe;
-        --analise-bg: #3b0764;
-        --concluido: #86efac;
-        --concluido-bg: #052e16;
-        --descartado: #d4d4d8;
-        --descartado-bg: #3f3f46;
-        --alerta-bg: #450a0a;
-        --alerta: #fca5a5;
-    }
 }
 
 * { box-sizing: border-box; }
@@ -60,6 +39,78 @@ body {
 
 code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
 
+/* ---------- Estrutura Filament: sidebar + conteúdo ---------- */
+
+.app { display: flex; min-height: 100vh; align-items: stretch; }
+
+.lateral {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    flex: 0 0 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 12px;
+    background: var(--card);
+    border-right: 1px solid var(--borda);
+    overflow-y: auto;
+}
+
+.marca h1 { margin: 0; font-size: 1rem; line-height: 1.3; }
+
+.abas { display: flex; flex-direction: column; gap: 2px; }
+.abas button {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    color: var(--texto);
+    border: 1px solid transparent;
+    padding: 8px 12px;
+    font-size: .92rem;
+}
+.abas button:hover { background: var(--fundo); }
+.abas button.ativo {
+    background: var(--fundo);
+    color: var(--azul);
+    border-color: var(--borda);
+    box-shadow: inset 3px 0 0 var(--azul);
+    font-weight: 600;
+}
+
+.lateral-tema {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--borda);
+    font-size: .85rem;
+}
+.lateral-tema select {
+    padding: 6px 8px;
+    border: 1px solid var(--borda);
+    border-radius: 6px;
+    background: var(--fundo);
+    color: var(--texto);
+    font: inherit;
+}
+.tema-cores { display: flex; flex-direction: column; gap: 6px; }
+.tema-cores label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tema-cores input[type="color"] {
+    width: 40px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--borda);
+    border-radius: 6px;
+    background: var(--card);
+    cursor: pointer;
+}
+
+.principal { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ---------- Topo fixo: pasta + ações da seção ---------- */
+
 .topo {
     position: sticky;
     top: 0;
@@ -68,8 +119,6 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
     border-bottom: 1px solid var(--borda);
     padding: 12px 20px;
 }
-
-.topo h1 { margin: 0 0 8px; font-size: 1.1rem; }
 
 .pasta { display: flex; gap: 8px; }
 .pasta input[type="text"] {
@@ -93,12 +142,25 @@ button {
 }
 button.sec { background: transparent; color: var(--azul); }
 button:hover { filter: brightness(1.08); }
+button:disabled { opacity: .5; cursor: default; }
 
 .barra-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; font-size: .9rem; }
 .barra-auto #lido-em { margin-left: auto; }
 .discreto { color: var(--suave); font-size: .85rem; }
 
-main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+/* Barra de ações da seção: todos os botões de interação ficam aqui,
+   no topo, nunca no fim da página. */
+.barra-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--borda);
+}
+.barra-acoes:empty { display: none; }
+
+main { max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px; }
 .vazio { color: var(--suave); text-align: center; margin-top: 60px; }
 
 .erro, .alerta {
@@ -236,37 +298,42 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px; }
 .selo.anotacao { background: var(--analise-bg); color: var(--analise); }
 .selo.pri { background: var(--fundo); color: var(--texto); border: 1px solid var(--borda); }
 
-/* ---------- Abas (v-h) ---------- */
+/* ---------- Modal (1.6.0): toda interação abre aqui ---------- */
 
-.abas {
+.modal {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 12px 20px 0;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 8vh 16px 16px;
+    background: rgba(0, 0, 0, .45);
 }
-.abas button {
+.modal[hidden] { display: none; }
+.modal-caixa {
+    width: min(640px, 100%);
+    max-height: 84vh;
+    overflow-y: auto;
     background: var(--card);
     color: var(--texto);
-    border-color: var(--borda);
-    padding: 6px 14px;
-    font-size: .9rem;
+    border: 1px solid var(--borda);
+    border-radius: 10px;
+    padding: 16px 18px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .3);
 }
-.abas button.ativo {
-    background: var(--card);
-    color: var(--azul);
-    border-color: var(--borda);
-    box-shadow: inset 0 -2px 0 var(--azul);
-}
+.modal-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.modal-topo h2 { margin: 0; font-size: 1.05rem; }
+.modal-topo button { padding: 4px 10px; }
+.modal-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
-/* ---------- Toast e voltar ao topo (1.5.0) ---------- */
+/* ---------- Toast e voltar ao topo ---------- */
 
 .toast {
     position: fixed;
     left: 50%;
     bottom: 24px;
-    z-index: 20;
+    z-index: 40;
     transform: translate(-50%, 20px);
     opacity: 0;
     pointer-events: none;
@@ -294,7 +361,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px; }
     box-shadow: 0 4px 12px rgba(0, 0, 0, .25);
 }
 
-/* ---------- Seções e formulários (v-h) ---------- */
+/* ---------- Seções e formulários ---------- */
 
 .secao {
     background: var(--card);
@@ -306,6 +373,9 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px; }
 .secao h2 { margin: 0 0 8px; font-size: 1rem; }
 .secao h3 { margin: 12px 0 4px; font-size: .95rem; }
 .secao .anotacoes { border: 0; padding: 0; margin-bottom: 8px; }
+.secao-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.secao-cab h2, .secao-cab h3 { flex: 1; margin: 0; }
+.secao-cab button { margin-left: auto; }
 
 .formulario { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .campo { display: flex; flex-direction: column; gap: 3px; min-width: 160px; flex: 1; }
@@ -363,7 +433,18 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px; }
 
 .acoes-linha { display: inline-flex; gap: 6px; margin-left: 10px; }
 
-@media (max-width: 600px) {
+@media (max-width: 700px) {
+    .app { flex-direction: column; }
+    .lateral {
+        position: static;
+        height: auto;
+        flex: none;
+        border-right: 0;
+        border-bottom: 1px solid var(--borda);
+    }
+    .abas { flex-direction: row; flex-wrap: wrap; }
+    .abas button { width: auto; }
+    .lateral-tema { margin-top: 0; }
     .pasta { flex-wrap: wrap; }
     .pasta input[type="text"] { flex-basis: 100%; }
 }

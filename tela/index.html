@@ -11,31 +11,60 @@
     <link rel="stylesheet" href="painel.css">
 </head>
 <body>
-<header class="topo">
-    <h1>Gerenciador de Contexto</h1>
-    <form id="form-pasta" class="pasta" autocomplete="off">
-        <input id="campo-pasta" type="text" spellcheck="false"
-               placeholder="Pasta do projeto ou do contexto (ex.: C:\projetos\meu-projeto)">
-        <button type="button" id="btn-procurar" class="sec">Procurar…</button>
-        <button type="submit">Carregar</button>
-    </form>
-    <div class="barra-auto">
-        <label><input type="checkbox" id="auto"> Atualizar sozinho (10 s)</label>
-        <button type="button" id="btn-atualizar" class="sec">Atualizar agora</button>
-        <button type="button" id="btn-abrir-pasta" class="sec" disabled>Abrir pasta</button>
-        <span id="lido-em" class="discreto"></span>
+<div class="app">
+    <aside class="lateral" aria-label="Navegação principal">
+        <div class="marca">
+            <h1>Gerenciador de Contexto</h1>
+            <span id="versao-mini" class="discreto"></span>
+        </div>
+        <nav id="abas" class="abas" aria-label="Seções do gerenciador"></nav>
+        <div class="lateral-tema">
+            <label for="campo-tema">Tema</label>
+            <select id="campo-tema" aria-label="Tema de cores"></select>
+            <div id="tema-cores" class="tema-cores" hidden>
+                <label>Cor principal <input type="color" id="campo-tema-primaria" value="#475569"></label>
+                <label>Fundo <input type="color" id="campo-tema-fundo" value="#f4f4f5"></label>
+            </div>
+            <span class="discreto">Cada tema tem só 2 cores: principal e fundo.</span>
+        </div>
+    </aside>
+
+    <div class="principal">
+        <header class="topo">
+            <form id="form-pasta" class="pasta" autocomplete="off">
+                <input id="campo-pasta" type="text" spellcheck="false"
+                       placeholder="Pasta do projeto ou do contexto (ex.: C:\projetos\meu-projeto)">
+                <button type="button" id="btn-procurar" class="sec">Procurar…</button>
+                <button type="submit">Carregar</button>
+            </form>
+            <div class="barra-auto">
+                <label><input type="checkbox" id="auto"> Atualizar sozinho (10 s)</label>
+                <button type="button" id="btn-atualizar" class="sec">Atualizar agora</button>
+                <button type="button" id="btn-abrir-pasta" class="sec" disabled>Abrir pasta</button>
+                <span id="lido-em" class="discreto"></span>
+            </div>
+            <div id="barra-acoes" class="barra-acoes" aria-label="Ações da seção"></div>
+        </header>
+
+        <main id="conteudo">
+            <p class="vazio">Informe a pasta e clique em <strong>Carregar</strong>. O Gerenciador lê
+                <code>pendencias.md</code> e <code>estado-atual.md</code>; as gravações acontecem
+                só quando você usa os botões da barra de ações, no topo.</p>
+        </main>
+
+        <footer id="versao" class="versao" aria-live="polite"></footer>
     </div>
-</header>
+</div>
 
-<nav id="abas" class="abas" aria-label="Seções do gerenciador"></nav>
-
-<main id="conteudo">
-    <p class="vazio">Informe a pasta e clique em <strong>Carregar</strong>. O Gerenciador lê
-        <code>pendencias.md</code> e <code>estado-atual.md</code>; as gravações acontecem
-        só quando você usa os formulários e botões das abas.</p>
-</main>
-
-<footer id="versao" class="versao" aria-live="polite"></footer>
+<div id="modal" class="modal" hidden>
+    <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+        <div class="modal-topo">
+            <h2 id="modal-titulo"></h2>
+            <button type="button" id="modal-fechar" class="sec" aria-label="Fechar">✕</button>
+        </div>
+        <div id="modal-conteudo"></div>
+    </div>
+</div>
 
 <button type="button" id="btn-topo" class="btn-topo" hidden>↑ Topo</button>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

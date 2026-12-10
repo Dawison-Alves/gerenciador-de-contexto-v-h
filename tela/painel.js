@@ -5,6 +5,18 @@
 
 const CHAVE_PASTA = 'gerenciador-contexto.pasta';
 const CHAVE_PASTA_ANTIGA = 'painel-contexto.pasta';
+const CHAVE_TEMA = 'gerenciador-contexto.tema';
+/* Temas (1.6.0): cada tema tem só 2 cores — principal e fundo. O resto
+   (card, texto, borda) é derivado do fundo em `temaDerivado`. O padrão é
+   Neutro, claro e sem roxo: a estrutura é a do Filament, as cores não. */
+const TEMAS = [
+    { id: 'neutro', nome: 'Neutro', primaria: '#475569', fundo: '#f4f4f5' },
+    { id: 'azul', nome: 'Azul', primaria: '#2563eb', fundo: '#eff6ff' },
+    { id: 'verde', nome: 'Verde', primaria: '#15803d', fundo: '#f0fdf4' },
+    { id: 'ambar', nome: 'Âmbar', primaria: '#b45309', fundo: '#fffbeb' },
+    { id: 'personalizado', nome: 'Personalizado', primaria: '#475569', fundo: '#f4f4f5' },
+];
+const TEMA_PADRAO = 'neutro';
 const STATUS_ATIVOS = ['pendente', 'parcial', 'analise'];
 const ROTULO_STATUS = {
     pendente: 'pendente',
@@ -49,6 +61,7 @@ const estado = {
     padraoAberto: null,
     sobre: null,
     atualizacao: { fase: 'ocioso', versao: null, progresso: 0, erro: null },
+    tema: null,
 };
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -142,6 +155,242 @@ function configurarBotaoTopo() {
     atualizar();
 }
 
+/* ---------- Temas: 2 cores por tema (1.6.0) ---------- */
+
+/** '#rrggbb' → [r, g, b] (0–255); entrada inválida vira cinza. */
+function hexParaRgb(hex) {
+    const limpo = String(hex || '').trim().replace(/^#/, '');
+    const valido = /^[0-9a-fA-F]{6}$/.test(limpo) ? limpo : '475569';
+    return [
+        Number.parseInt(valido.slice(0, 2), 16),
+        Number.parseInt(valido.slice(2, 4), 16),
+        Number.parseInt(valido.slice(4, 6), 16),
+    ];
+}
+
+function rgbParaHex(rgb) {
+    return '#' + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v)))
+        .toString(16).padStart(2, '0')).join('');
+}
+
+/** Mistura duas cores: peso 0 = cor A, 1 = cor B. */
+function misturar(corA, corB, peso) {
+    const a = hexParaRgb(corA);
+    const b = hexParaRgb(corB);
+    return rgbParaHex(a.map((v, i) => v + (b[i] - v) * peso));
+}
+
+/** Luminância relativa (0 = preto, 1 = branco) para decidir texto claro/escuro. */
+function luminancia(hex) {
+    const [r, g, b] = hexParaRgb(hex).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Deriva todas as variáveis do tema a partir das 2 cores (primária + fundo). */
+function temaDerivado(primaria, fundo) {
+    const claro = luminancia(fundo) > 0.4;
+    return {
+        '--azul': primaria,
+        '--fundo': fundo,
+        '--card': claro ? misturar(fundo, '#ffffff', 0.6) : misturar(fundo, '#ffffff', 0.08),
+        '--texto': claro ? '#1c2024' : '#f4f4f5',
+        '--suave': claro ? '#667085' : '#a1a1aa',
+        '--borda': claro ? misturar(fundo, '#000000', 0.12) : misturar(fundo, '#ffffff', 0.16),
+    };
+}
+
+/** Aplica o tema (objeto {id, nome, primaria, fundo}) e guarda a escolha. */
+function aplicarTema(tema) {
+    const resolvido = tema && tema.primaria && tema.fundo ? tema : TEMAS[0];
+    estado.tema = { id: resolvido.id, nome: resolvido.nome, primaria: resolvido.primaria, fundo: resolvido.fundo };
+    if (typeof document !== 'undefined' && document.documentElement
+        && document.documentElement.style && document.documentElement.style.setProperty) {
+        const vars = temaDerivado(resolvido.primaria, resolvido.fundo);
+        for (const [nome, valor] of Object.entries(vars)) {
+            document.documentElement.style.setProperty(nome, valor);
+        }
+    }
+    try {
+        localStorage.setItem(CHAVE_TEMA, JSON.stringify(estado.tema));
+    } catch {
+        // Sem localStorage, o tema vale só nesta sessão.
+    }
+    sincronizarControlesTema();
+    return estado.tema;
+}
+
+function carregarTema() {
+    let salvo = null;
+    try {
+        salvo = JSON.parse(localStorage.getItem(CHAVE_TEMA) || 'null');
+    } catch {
+        salvo = null;
+    }
+    if (salvo && typeof salvo === 'object' && salvo.primaria && salvo.fundo) {
+        const base = TEMAS.find((t) => t.id === salvo.id) || TEMAS[0];
+        return aplicarTema({ id: base.id, nome: base.nome, primaria: salvo.primaria, fundo: salvo.fundo });
+    }
+    return aplicarTema(TEMAS.find((t) => t.id === TEMA_PADRAO) || TEMAS[0]);
+}
+
+function sincronizarControlesTema() {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return;
+    }
+    const seletor = document.querySelector('#campo-tema');
+    const cores = document.querySelector('#tema-cores');
+    const primaria = document.querySelector('#campo-tema-primaria');
+    const fundo = document.querySelector('#campo-tema-fundo');
+    if (!seletor || !estado.tema) {
+        return;
+    }
+    seletor.value = estado.tema.id;
+    if (cores) {
+        cores.hidden = estado.tema.id !== 'personalizado';
+    }
+    if (primaria) {
+        primaria.value = estado.tema.primaria;
+    }
+    if (fundo) {
+        fundo.value = estado.tema.fundo;
+    }
+}
+
+function configurarTema() {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return;
+    }
+    const seletor = document.querySelector('#campo-tema');
+    if (!seletor) {
+        return;
+    }
+    for (const tema of TEMAS) {
+        const opcao = document.createElement('option');
+        opcao.value = tema.id;
+        opcao.textContent = tema.nome;
+        seletor.append(opcao);
+    }
+    seletor.addEventListener('change', () => {
+        const escolhido = TEMAS.find((t) => t.id === seletor.value) || TEMAS[0];
+        aplicarTema(escolhido);
+        mostrarToast('Tema "' + escolhido.nome + '" aplicado.', 'ok');
+    });
+    const primaria = document.querySelector('#campo-tema-primaria');
+    const fundo = document.querySelector('#campo-tema-fundo');
+    const aoMudarCor = () => {
+        if (!primaria || !fundo) {
+            return;
+        }
+        aplicarTema({ id: 'personalizado', nome: 'Personalizado', primaria: primaria.value, fundo: fundo.value });
+    };
+    if (primaria) {
+        primaria.addEventListener('change', aoMudarCor);
+    }
+    if (fundo) {
+        fundo.addEventListener('change', aoMudarCor);
+    }
+    carregarTema();
+}
+
+/* ---------- Modal (1.6.0): toda interação abre aqui ---------- */
+
+let resolverConfirmacao = null;
+
+/** Abre o modal com o título e o conteúdo (elemento). Fecha o anterior. */
+function abrirModal(titulo, conteudo) {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return null;
+    }
+    fecharModal(true);
+    const modal = document.querySelector('#modal');
+    const tituloEl = document.querySelector('#modal-titulo');
+    const conteudoEl = document.querySelector('#modal-conteudo');
+    if (!modal || !tituloEl || !conteudoEl) {
+        return null;
+    }
+    tituloEl.textContent = titulo;
+    conteudoEl.replaceChildren(conteudo);
+    modal.hidden = false;
+    const primeiro = conteudoEl.querySelector('input, textarea, select, button');
+    if (primeiro && typeof primeiro.focus === 'function') {
+        primeiro.focus();
+    }
+    return modal;
+}
+
+function fecharModal(silencioso) {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return;
+    }
+    const modal = document.querySelector('#modal');
+    if (modal) {
+        modal.hidden = true;
+        const conteudoEl = document.querySelector('#modal-conteudo');
+        if (conteudoEl) {
+            conteudoEl.replaceChildren();
+        }
+    }
+    if (!silencioso && resolverConfirmacao) {
+        const resolver = resolverConfirmacao;
+        resolverConfirmacao = null;
+        resolver(false);
+    }
+}
+
+/** Confirmação em modal (substitui o confirm nativo, que não cabe na UI nova).
+ * Resolve true no "Confirmar", false no "Cancelar", no ✕, no Esc ou no clique fora. */function confirmarModal(mensagem) {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return Promise.resolve(false);
+    }
+    return new Promise((resolver) => {
+        resolverConfirmacao = resolver;
+        const caixa = el('div');
+        caixa.append(el('p', null, mensagem));
+        const botoes = el('div', 'modal-acoes');
+        const botaoConfirmar = el('button', null, 'Confirmar');
+        botaoConfirmar.type = 'button';
+        botaoConfirmar.addEventListener('click', () => {
+            resolverConfirmacao = null;
+            fecharModal(true);
+            resolver(true);
+        });
+        const botaoCancelar = el('button', 'sec', 'Cancelar');
+        botaoCancelar.type = 'button';
+        botaoCancelar.addEventListener('click', () => fecharModal());
+        botoes.append(botaoConfirmar, botaoCancelar);
+        caixa.append(botoes);
+        abrirModal('Confirmar', caixa);
+    });
+}
+
+function configurarModal() {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return;
+    }
+    const modal = document.querySelector('#modal');
+    const fechar = document.querySelector('#modal-fechar');
+    if (fechar) {
+        fechar.addEventListener('click', () => fecharModal());
+    }
+    if (modal) {
+        modal.addEventListener('click', (evento) => {
+            if (evento.target === modal) {
+                fecharModal();
+            }
+        });
+    }
+    if (typeof document.addEventListener === 'function') {
+        document.addEventListener('keydown', (evento) => {
+            if (evento.key === 'Escape') {
+                fecharModal();
+            }
+        });
+    }
+}
+
 /* ---------- Carregar e desenhar ---------- */
 
 async function carregar(pastaInformada, preservarAviso = false) {
@@ -193,6 +442,7 @@ async function carregar(pastaInformada, preservarAviso = false) {
 
 function desenhar() {
     atualizarAbas();
+    desenharBarraAcoes();
     const conteudo = $('#conteudo');
     if (estado.aba === 'projetos') {
         conteudo.replaceChildren(...desenharProjetos());
@@ -258,6 +508,75 @@ function trocarAba(aba) {
     desenhar();
 }
 
+/* ---------- Barra de ações (1.6.0): tudo no topo, nada no fim ---------- */
+
+/** Um botão da barra de ações: rótulo, o que faz e se começa desabilitado. */
+function botaoAcao(rotulo, aoClicar, desabilitado) {
+    const botao = el('button', null, rotulo);
+    botao.type = 'button';
+    if (desabilitado) {
+        botao.disabled = true;
+    }
+    botao.addEventListener('click', aoClicar);
+    return botao;
+}
+
+/** Ações da aba atual: cada uma abre um modal (nunca um formulário no fim da página). */
+function acoesDaAba(aba) {
+    const anotacoes = (estado.dados && estado.dados.estado && estado.dados.estado.anotacoes) || [];
+    const temSemId = anotacoes.some((a) => !a.id);
+    switch (aba) {
+        case 'pendencias':
+            return [{ rotulo: 'Nova pendência', executar: abrirModalNovaPendencia }];
+        case 'estado':
+            return [
+                { rotulo: 'Adicionar anotação', executar: abrirModalNovaAnotacao },
+                { rotulo: 'Adicionar entrada no log', executar: abrirModalNovoLog },
+                { rotulo: 'Capturar anotações sem ID', executar: capturarAnotacoes, desabilitado: !temSemId },
+            ];
+        case 'decisoes':
+            return [{ rotulo: 'Adicionar decisão', executar: abrirModalNovaDecisao }];
+        case 'armadilhas':
+            return [{ rotulo: 'Adicionar armadilha', executar: abrirModalNovaArmadilha }];
+        case 'biblioteca': {
+            const acoes = [{ rotulo: 'Criar padrão', executar: abrirModalNovoPadrao }];
+            if (estado.padraoAberto) {
+                acoes.push(
+                    { rotulo: 'Adicionar item', executar: abrirModalNovoItemPadrao },
+                    { rotulo: 'Criar seção', executar: abrirModalNovaSecaoPadrao },
+                    { rotulo: 'Aplicar padrão', executar: abrirModalAplicarPadrao },
+                );
+            }
+            return acoes;
+        }
+        case 'projetos':
+            return [{ rotulo: 'Salvar projeto atual', executar: abrirModalSalvarProjeto, desabilitado: !estado.dados }];
+        case 'instalar':
+            return [
+                { rotulo: 'Instalar contexto limpo (vh-2)', executar: () => abrirModalInstalar('contexto') },
+                { rotulo: 'Instalar guia de projeto vazio', executar: () => abrirModalInstalar('guia') },
+            ];
+        case 'sobre':
+            return [
+                { rotulo: 'Verificar atualizações', executar: verificarAtualizacao, desabilitado: estado.atualizacao.fase === 'verificando' || estado.atualizacao.fase === 'baixando' },
+                { rotulo: 'Instalar atualização e reiniciar', executar: instalarAtualizacao, desabilitado: estado.atualizacao.fase !== 'pronta' },
+            ];
+        default:
+            return [];
+    }
+}
+
+function desenharBarraAcoes() {
+    const barra = $('#barra-acoes');
+    if (!barra) {
+        return;
+    }
+    barra.replaceChildren();
+    for (const acao of acoesDaAba(estado.aba)) {
+        barra.append(botaoAcao(acao.rotulo, acao.executar, acao.desabilitado));
+    }
+}
+
 function avisoCompleto() {
     if (estado.completo) {
         return null;
@@ -291,7 +610,6 @@ function desenharPendencias() {
         partes.push(desenharAnotacoes(est.anotacoes));
     }
 
-    partes.push(desenharFormNovaPendencia());
     partes.push(desenharLista(pendencias));
     return partes;
 }
@@ -423,11 +741,11 @@ function desenharCard(p) {
     if (estaNasAtivas(p)) {
         const botaoEditar = el('button', 'btn-status sec', 'Editar');
         botaoEditar.type = 'button';
-        botaoEditar.addEventListener('click', () => editarPendencia(card, p));
+        botaoEditar.addEventListener('click', () => editarPendencia(p));
         cab.append(botaoEditar);
         const botao = el('button', 'btn-status sec', 'Alterar status');
         botao.type = 'button';
-        botao.addEventListener('click', () => alternarPainelStatus(card, p));
+        botao.addEventListener('click', () => abrirModalStatus(p));
         cab.append(botao);
     } else {
         cab.append(el('span', 'discreto', 'status fixado pela seção'));
@@ -451,41 +769,40 @@ function estaNasAtivas(p) {
     return Boolean(estado.dados && estado.dados.pendencias.ativas.includes(p));
 }
 
-function alternarPainelStatus(card, p) {
-    const aberto = card.querySelector('.status-painel');
-    if (aberto) {
-        aberto.remove();
-        return;
-    }
-    const painel = el('div', 'status-painel');
-    painel.append(el('span', 'discreto', 'Novo status:'));
+/** Status da pendência em modal (antes era um painel dentro do cartão). */
+function abrirModalStatus(p) {
+    const caixa = el('div');
+    caixa.append(el('p', null, 'Novo status para ' + p.id + ':'));
+    const botoes = el('div', 'modal-acoes');
     for (const [valor, rotulo] of OPCOES_STATUS) {
-        const opcao = el('button', 'status-opcao' + (valor === p.status ? ' atual' : ''), rotulo);
+        const opcao = el('button', valor === p.status ? 'sec' : '', rotulo);
         opcao.type = 'button';
         if (valor === p.status) {
             opcao.disabled = true;
         }
-        opcao.addEventListener('click', () => aplicarStatus(p, valor, painel));
-        painel.append(opcao);
+        opcao.addEventListener('click', () => aplicarStatus(p, valor, botoes));
+        botoes.append(opcao);
     }
-    card.append(painel);
+    caixa.append(botoes);
+    abrirModal('Alterar status', caixa);
 }
 
-async function aplicarStatus(p, novoStatus, painel) {
+async function aplicarStatus(p, novoStatus, botoes) {
     if (novoStatus === p.status) {
         return;
     }
     const rotulo = ROTULO_STATUS[novoStatus] || novoStatus;
     if ((novoStatus === 'concluido' || novoStatus === 'descartado')
-        && !window.confirm('Marcar ' + p.id + ' como ' + rotulo + '?')) {
+        && !(await confirmarModal('Marcar ' + p.id + ' como ' + rotulo + '?'))) {
         return;
     }
 
     const pasta = estado.dados.raiz;
-    painel.querySelectorAll('button').forEach((botao) => {
-        botao.disabled = true;
-    });
-    painel.append(el('span', 'discreto', 'Salvando…'));
+    if (botoes) {
+        botoes.querySelectorAll('button').forEach((botao) => {
+            botao.disabled = true;
+        });
+    }
 
     try {
         const resposta = await window.painel.alterarStatus(
@@ -498,6 +815,7 @@ async function aplicarStatus(p, novoStatus, painel) {
             throw new Error((resposta && resposta.erro) || 'Falha ao alterar o status.');
         }
         estado.aviso = resposta.dados && resposta.dados.aviso ? resposta.dados.aviso : null;
+        fecharModal(true);
         await carregar(pasta, true);
     } catch (erro) {
         estado.aviso = erro.message;
@@ -559,9 +877,12 @@ function campoSelectRotulado(id, rotulo, opcoes, valorSelecionado) {
     return caixa;
 }
 
-function desenharFormNovaPendencia() {
-    const caixa = el('section', 'secao');
-    caixa.append(el('h2', null, 'Nova pendência'));
+/** Nova pendência em modal, pela barra de ações no topo (1.6.0). */
+function abrirModalNovaPendencia() {
+    abrirModal('Nova pendência', formNovaPendencia());
+}
+
+function formNovaPendencia() {
     const form = document.createElement('form');
     form.id = 'form-nova-pendencia';
     form.className = 'formulario';
@@ -575,40 +896,37 @@ function desenharFormNovaPendencia() {
     );
     const botao = el('button', null, 'Criar pendência');
     botao.type = 'submit';
-    form.append(botao);
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botao, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
             const resposta = await window.painel.criarPendencia(pastaAtual(), {
-                titulo: $('#campo-nova-titulo').value,
-                motivo: $('#campo-nova-motivo').value,
-                pri: $('#campo-nova-pri').value,
-                origem: $('#campo-nova-origem').value,
-                dono: $('#campo-nova-dono').value,
+                titulo: form.querySelector('#campo-nova-titulo').value,
+                motivo: form.querySelector('#campo-nova-motivo').value,
+                pri: form.querySelector('#campo-nova-pri').value,
+                origem: form.querySelector('#campo-nova-origem').value,
+                dono: form.querySelector('#campo-nova-dono').value,
             }, revisaoDe('pendencias'));
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao criar a pendência.');
             }
             const id = resposta.dados && resposta.dados.id ? resposta.dados.id : 'nova pendência';
+            fecharModal(true);
             await aposGravar('Pendência ' + id + ' criada.');
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
-    caixa.append(form);
-    return caixa;
+    return form;
 }
 
-/* Edição em formulário dentro do cartão (window.prompt não existe no
-   Electron: retorna null e o botão não fazia nada). */
-function editarPendencia(card, p) {
-    const aberto = card.querySelector('.edicao-painel');
-    if (aberto) {
-        aberto.remove();
-        return;
-    }
-    const painel = el('div', 'edicao-painel');
+/* Edição em modal (1.6.0; antes era um formulário dentro do cartão). */
+function editarPendencia(p) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
@@ -620,9 +938,9 @@ function editarPendencia(card, p) {
     );
     const botaoSalvar = el('button', null, 'Salvar edição');
     botaoSalvar.type = 'submit';
-    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
     botaoCancelar.type = 'button';
-    botaoCancelar.addEventListener('click', () => painel.remove());
+    botaoCancelar.addEventListener('click', () => fecharModal());
     form.append(botaoSalvar, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -632,7 +950,7 @@ function editarPendencia(card, p) {
         const novoStatus = form.querySelector('#campo-editar-status').value;
         if (novoStatus && novoStatus !== p.status
             && (novoStatus === 'concluido' || novoStatus === 'descartado')
-            && !window.confirm('Marcar ' + p.id + ' como ' + (ROTULO_STATUS[novoStatus] || novoStatus) + '?')) {
+            && !(await confirmarModal('Marcar ' + p.id + ' como ' + (ROTULO_STATUS[novoStatus] || novoStatus) + '?'))) {
             return;
         }
         const campos = {};
@@ -652,14 +970,15 @@ function editarPendencia(card, p) {
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao editar a pendência.');
             }
+            fecharModal(true);
             await aposGravar('Pendência ' + p.id + ' atualizada.');
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
-    painel.append(form);
-    card.append(painel);
+    abrirModal('Editar pendência ' + p.id, form);
 }
 
 /* ---------- Aba Estado e Log ---------- */
@@ -684,43 +1003,10 @@ function desenharEstadoLog() {
         caixaAnot.append(el('p', 'discreto', 'Nenhuma anotação manual em estado-atual.md.'));
     }
     const temSemId = anotacoes.some((a) => !a.id);
-    const botaoCapturar = el('button', null, 'Capturar anotações sem ID');
-    botaoCapturar.type = 'button';
-    botaoCapturar.disabled = !temSemId;
-    botaoCapturar.addEventListener('click', capturarAnotacoes);
-    caixaAnot.append(botaoCapturar);
     if (!temSemId) {
-        caixaAnot.append(el('span', 'discreto', ' Todas as anotações já têm ID.'));
+        caixaAnot.append(el('span', 'discreto', 'Todas as anotações já têm ID.'));
     }
     partes.push(caixaAnot);
-
-    const caixaFormAnot = el('section', 'secao');
-    caixaFormAnot.append(el('h2', null, 'Adicionar anotação'));
-    const formAnot = document.createElement('form');
-    formAnot.id = 'form-adicionar-anotacao';
-    formAnot.className = 'formulario';
-    formAnot.autocomplete = 'off';
-    formAnot.append(campoRotulado('campo-anotacao-texto', 'Anotação', ''));
-    const botaoAnot = el('button', null, 'Adicionar anotação');
-    botaoAnot.type = 'submit';
-    formAnot.append(botaoAnot);
-    formAnot.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        try {
-            const resposta = await window.painel.adicionarAnotacao(
-                pastaAtual(), $('#campo-anotacao-texto').value, revisaoDe('estado'),
-            );
-            if (!resposta || !resposta.ok) {
-                throw new Error((resposta && resposta.erro) || 'Falha ao adicionar a anotação.');
-            }
-            await aposGravar('Anotação adicionada.');
-        } catch (erro) {
-            estado.aviso = erro.message;
-            desenhar();
-        }
-    });
-    caixaFormAnot.append(formAnot);
-    partes.push(caixaFormAnot);
 
     const log = estado.dados.log || { entradas: [], total: 0 };
     const caixaLog = el('section', 'secao');
@@ -741,21 +1027,59 @@ function desenharEstadoLog() {
     }
     partes.push(caixaLog);
 
-    const caixaFormLog = el('section', 'secao');
-    caixaFormLog.append(el('h2', null, 'Adicionar entrada no log'));
-    const formLog = document.createElement('form');
-    formLog.id = 'form-adicionar-log';
-    formLog.className = 'formulario';
-    formLog.autocomplete = 'off';
-    formLog.append(campoRotulado('campo-log-texto', 'Entrada', ''));
-    const botaoLog = el('button', null, 'Adicionar entrada no log');
-    botaoLog.type = 'submit';
-    formLog.append(botaoLog);
-    formLog.addEventListener('submit', async (e) => {
+    return partes;
+}
+
+/** Anotação e entrada de log em modal, pela barra de ações no topo (1.6.0). */
+function abrirModalNovaAnotacao() {
+    const form = document.createElement('form');
+    form.id = 'form-adicionar-anotacao';
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-anotacao-texto', 'Anotação', ''));
+    const botao = el('button', null, 'Adicionar anotação');
+    botao.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botao, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const resposta = await window.painel.adicionarAnotacao(
+                pastaAtual(), form.querySelector('#campo-anotacao-texto').value, revisaoDe('estado'),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao adicionar a anotação.');
+            }
+            fecharModal(true);
+            await aposGravar('Anotação adicionada.');
+        } catch (erro) {
+            estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
+            desenhar();
+        }
+    });
+    abrirModal('Adicionar anotação', form);
+}
+
+function abrirModalNovoLog() {
+    const form = document.createElement('form');
+    form.id = 'form-adicionar-log';
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-log-texto', 'Entrada', ''));
+    const botao = el('button', null, 'Adicionar entrada no log');
+    botao.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botao, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
             const resposta = await window.painel.adicionarLog(
-                pastaAtual(), $('#campo-log-texto').value, revisaoDe('log'),
+                pastaAtual(), form.querySelector('#campo-log-texto').value, revisaoDe('log'),
             );
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao adicionar a entrada no log.');
@@ -766,16 +1090,15 @@ function desenharEstadoLog() {
             const rot = resposta.dados && resposta.dados.rotacionado
                 ? ' Entradas antigas foram arquivadas.'
                 : '';
+            fecharModal(true);
             await aposGravar('Entrada adicionada ao log.' + total + rot);
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
-    caixaFormLog.append(formLog);
-    partes.push(caixaFormLog);
-
-    return partes;
+    abrirModal('Adicionar entrada no log', form);
 }
 
 async function capturarAnotacoes() {
@@ -794,7 +1117,7 @@ async function capturarAnotacoes() {
     }
 }
 
-/* ---------- Aba Decisões ---------- */
+/* ---------- Aba Decisões (1.6.0: gerenciar como os padrões) ---------- */
 
 function desenharDecisoes() {
     const partes = [];
@@ -809,18 +1132,67 @@ function desenharDecisoes() {
     const aprovadas = decisoes.filter((d) => !d.proposta);
     const propostas = decisoes.filter((d) => d.proposta);
 
-    const caixaAprovadas = el('section', 'secao');
-    caixaAprovadas.append(el('h2', null, 'Decisões'));
-    caixaAprovadas.append(desenharListaDecisoes(aprovadas, 'Nenhuma decisão registrada.'));
-    partes.push(caixaAprovadas);
+    partes.push(desenharGrupoDecisoes('Decisões', aprovadas, 'Nenhuma decisão registrada.'));
+    partes.push(desenharGrupoDecisoes('Propostas não aprovadas', propostas, 'Nenhuma proposta.'));
+    return partes;
+}
 
-    const caixaPropostas = el('section', 'secao');
-    caixaPropostas.append(el('h2', null, 'Propostas não aprovadas'));
-    caixaPropostas.append(desenharListaDecisoes(propostas, 'Nenhuma proposta.'));
-    partes.push(caixaPropostas);
+/** Um grupo de decisões (uma seção do arquivo ou as propostas): lista com
+ * Editar/Excluir por item e botão "Editar seção" no cabeçalho. */
+function desenharGrupoDecisoes(titulo, lista, vazio) {
+    const caixa = el('section', 'secao');
+    const cab = el('div', 'secao-cab');
+    cab.append(el('h2', null, titulo));
+    if (lista.length) {
+        const botaoSecao = el('button', 'btn-status sec', 'Editar seção');
+        botaoSecao.type = 'button';
+        botaoSecao.addEventListener('click', () => abrirModalEditarSecaoDecisoes(
+            titulo === 'Propostas não aprovadas' ? 'Propostas não aprovadas' : (lista[0].secao || titulo),
+            lista,
+        ));        cab.append(botaoSecao);
+    }
+    caixa.append(cab);
+    caixa.append(desenharListaDecisoes(lista, vazio));
+    return caixa;
+}
 
-    const caixaForm = el('section', 'secao');
-    caixaForm.append(el('h2', null, 'Adicionar decisão'));
+function desenharListaDecisoes(lista, vazio) {
+    if (!lista.length) {
+        return el('p', 'discreto', vazio);
+    }
+    const ul = el('ul', 'lista-simples');
+    for (const d of lista) {
+        const li = el('li');
+        const id = d.id || d.propostaId;
+        if (id) {
+            li.append(el('strong', null, id + ' '));
+        }
+        li.append(document.createTextNode(d.texto || ''));
+        const meta = [];
+        if (d.secao) meta.push(d.secao);
+        if (d.altera) meta.push('altera: ' + d.altera);
+        if (meta.length) {
+            li.append(el('span', 'discreto', ' (' + meta.join(' · ') + ')'));
+        }
+        if (id) {
+            const botoes = el('span', 'acoes-linha');
+            const botaoEditar = el('button', 'btn-status sec', 'Editar');
+            botaoEditar.type = 'button';
+            botaoEditar.addEventListener('click', () => abrirModalEditarDecisao(d));
+            const botaoExcluir = el('button', 'btn-status sec', 'Excluir');
+            botaoExcluir.type = 'button';
+            botaoExcluir.addEventListener('click', () => excluirDecisao(d));
+            botoes.append(botaoEditar, botaoExcluir);
+            li.append(botoes);
+        } else {
+            li.append(el('span', 'discreto', ' (sem ID — edite pela seção)'));
+        }
+        ul.append(li);
+    }
+    return ul;
+}
+
+function abrirModalNovaDecisao() {
     const form = document.createElement('form');
     form.id = 'form-adicionar-decisao';
     form.className = 'formulario';
@@ -839,51 +1211,166 @@ function desenharDecisoes() {
     form.append(caixaCheck);
     const botao = el('button', null, 'Adicionar decisão');
     botao.type = 'submit';
-    form.append(botao);
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botao, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
             const resposta = await window.painel.adicionarDecisao(
                 pastaAtual(),
-                $('#campo-decisao-texto').value,
-                $('#campo-decisao-secao').value,
-                $('#campo-decisao-proposta').checked,
-                revisaoDe('pendencias'),
+                form.querySelector('#campo-decisao-texto').value,
+                form.querySelector('#campo-decisao-secao').value,
+                form.querySelector('#campo-decisao-proposta').checked,
+                revisaoDe('decisoes'),
             );
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao adicionar a decisão.');
             }
+            fecharModal(true);
             await aposGravar('Decisão adicionada.');
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
-    caixaForm.append(form);
-    partes.push(caixaForm);
-    return partes;
+    abrirModal('Adicionar decisão', form);
 }
 
-function desenharListaDecisoes(lista, vazio) {
-    if (!lista.length) {
-        return el('p', 'discreto', vazio);
-    }
-    const ul = el('ul', 'lista-simples');
-    for (const d of lista) {
-        const li = el('li');
-        if (d.id) {
-            li.append(el('strong', null, d.id + ' '));
+function abrirModalEditarDecisao(d) {
+    const id = d.id || d.propostaId;
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoTextareaRotulado('campo-editar-decisao', 'Decisão', d.texto || '', 4));
+    const botaoSalvar = el('button', null, 'Salvar decisão');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botaoSalvar, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const novo = form.querySelector('#campo-editar-decisao').value;
+        if (novo.trim() === '' || novo.trim() === (d.texto || '')) {
+            return;
         }
-        li.append(document.createTextNode(d.texto || ''));
-        const meta = [];
-        if (d.secao) meta.push(d.secao);
-        if (d.altera) meta.push('altera: ' + d.altera);
-        if (meta.length) {
-            li.append(el('span', 'discreto', ' (' + meta.join(' · ') + ')'));
+        try {
+            const resposta = await window.painel.editarDecisao(
+                pastaAtual(), id, novo.trim(), revisaoDe('decisoes'),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao editar a decisão.');
+            }
+            fecharModal(true);
+            await aposGravar('Decisão ' + id + ' atualizada.');
+        } catch (erro) {
+            estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
+            desenhar();
         }
-        ul.append(li);
+    });
+    abrirModal('Editar decisão ' + id, form);
+}
+
+async function excluirDecisao(d) {
+    const id = d.id || d.propostaId;
+    if (!(await confirmarModal('Excluir a decisão ' + id + '?\n\n' + (d.texto || '')))) {
+        return;
     }
-    return ul;
+    try {
+        const resposta = await window.painel.excluirDecisao(
+            pastaAtual(), id, revisaoDe('decisoes'),
+        );
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao excluir a decisão.');
+        }
+        await aposGravar('Decisão ' + id + ' excluída.');
+    } catch (erro) {
+        estado.aviso = erro.message;
+        mostrarToast(erro.message, 'erro');
+        desenhar();
+    }
+}
+
+/** Edição da seção inteira de decisoes.md em modal (núcleo já existia). */
+function abrirModalEditarSecaoDecisoes(secao, itens) {
+    abrirModalEditarSecaoContexto('decisoes.md', secao, itens.map((d) => {
+        const id = d.id || d.propostaId;
+        if (d.proposta) {
+            return id + ' (proposta, NÃO aprovada, não implementar): ' + (d.texto || '');
+        }
+        return id ? id + ': ' + (d.texto || '') : (d.texto || '');
+    }), 'decisoes');
+}
+
+/** Edição da seção inteira de decisoes.md ou armadilhas.md em modal. */
+function abrirModalEditarSecaoContexto(arquivo, secao, entradas, chaveRevisao) {
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-editar-secao-titulo', 'Título da seção', secao || ''));
+    const listaItens = el('div', 'campo');
+    listaItens.append(el('label', null, 'Itens da seção (um por área de texto; cada item pode ter várias linhas)'));
+    const areas = [];
+    const adicionarArea = (valor) => {
+        const linhaArea = el('div', 'campo');
+        const area = document.createElement('textarea');
+        area.rows = 3;
+        area.value = valor || '';
+        const botaoRemover = el('button', 'btn-status sec', 'Remover item');
+        botaoRemover.type = 'button';
+        botaoRemover.addEventListener('click', () => {
+            const i = areas.indexOf(area);
+            if (i >= 0) {
+                areas.splice(i, 1);
+            }
+            linhaArea.remove();
+        });
+        linhaArea.append(area, botaoRemover);
+        listaItens.append(linhaArea);
+        areas.push(area);
+    };
+    (entradas || []).forEach((entrada) => adicionarArea(entrada));
+    const botaoAdicionar = el('button', 'btn-status sec', 'Adicionar item');
+    botaoAdicionar.type = 'button';
+    botaoAdicionar.addEventListener('click', () => adicionarArea(''));
+    form.append(listaItens, botaoAdicionar);
+    const botaoSalvar = el('button', null, 'Salvar seção');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botaoSalvar, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const tituloNovo = form.querySelector('#campo-editar-secao-titulo').value;
+        const entradasNovas = areas.map((area) => area.value).filter((valor) => valor.trim() !== '');
+        if (tituloNovo.trim() === '' || entradasNovas.length === 0) {
+            mostrarToast('Informe o título da seção e ao menos um item.', 'erro');
+            return;
+        }
+        try {
+            const resposta = await window.painel.editarSecao(
+                pastaAtual(), arquivo, secao,
+                { tituloNovo: tituloNovo.trim(), entradas: entradasNovas },
+                revisaoDe(chaveRevisao || 'decisoes'),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao editar a seção.');
+            }
+            fecharModal(true);
+            mostrarToast('Seção "' + tituloNovo.trim() + '" salva.', 'ok');
+            await carregar(pastaAtual(), true);
+        } catch (erro) {
+            estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
+            desenhar();
+        }
+    });
+    abrirModal('Editar seção — ' + secao, form);
 }
 
 /* ---------- Aba Armadilhas ---------- */
@@ -911,7 +1398,15 @@ function desenharArmadilhas() {
     }
     for (const [secao, itens] of porSecao) {
         const caixa = el('section', 'secao');
-        caixa.append(el('h2', null, secao));
+        const cab = el('div', 'secao-cab');
+        cab.append(el('h2', null, secao));
+        const botaoSecao = el('button', 'btn-status sec', 'Editar seção');
+        botaoSecao.type = 'button';
+        botaoSecao.addEventListener('click', () => abrirModalEditarSecaoContexto(
+            'armadilhas.md', secao, itens.map((a) => a.texto || ''), 'armadilhas',
+        ));
+        cab.append(botaoSecao);
+        caixa.append(cab);
         const ul = el('ul', 'lista-simples');
         for (const a of itens) {
             ul.append(el('li', null, a.texto || ''));
@@ -920,8 +1415,11 @@ function desenharArmadilhas() {
         partes.push(caixa);
     }
 
-    const caixaForm = el('section', 'secao');
-    caixaForm.append(el('h2', null, 'Adicionar armadilha'));
+    return partes;
+}
+
+/** Armadilha nova em modal, pela barra de ações no topo (1.6.0). */
+function abrirModalNovaArmadilha() {
     const form = document.createElement('form');
     form.id = 'form-adicionar-armadilha';
     form.className = 'formulario';
@@ -932,28 +1430,31 @@ function desenharArmadilhas() {
     );
     const botao = el('button', null, 'Adicionar armadilha');
     botao.type = 'submit';
-    form.append(botao);
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botao, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
             const resposta = await window.painel.adicionarArmadilha(
                 pastaAtual(),
-                $('#campo-armadilha-texto').value,
-                $('#campo-armadilha-secao').value,
-                revisaoDe('pendencias'),
+                form.querySelector('#campo-armadilha-texto').value,
+                form.querySelector('#campo-armadilha-secao').value,
+                revisaoDe('armadilhas'),
             );
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao adicionar a armadilha.');
             }
+            fecharModal(true);
             await aposGravar('Armadilha adicionada.');
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
-    caixaForm.append(form);
-    partes.push(caixaForm);
-    return partes;
+    abrirModal('Adicionar armadilha', form);
 }
 
 /* ---------- Aba Telas ---------- */
@@ -988,7 +1489,7 @@ function desenharTelas() {
         }
         const botao = el('button', 'btn-status sec', 'Trocar status');
         botao.type = 'button';
-        botao.addEventListener('click', () => trocarStatusTela(card, tela));
+        botao.addEventListener('click', () => abrirModalStatusTela(tela));
         card.append(botao);
         lista.append(card);
     }
@@ -996,25 +1497,18 @@ function desenharTelas() {
     return partes;
 }
 
-/* Troca de status em painel dentro do cartão (window.prompt não existe
-   no Electron: retorna null e o botão não fazia nada). */
-function trocarStatusTela(card, tela) {
-    const aberto = card.querySelector('.edicao-painel');
-    if (aberto) {
-        aberto.remove();
-        return;
-    }
+/* Troca de status da tela em modal (1.6.0; antes era um formulário dentro do cartão). */
+function abrirModalStatusTela(tela) {
     const atual = (tela.yaml && tela.yaml.status) || '';
-    const painel = el('div', 'edicao-painel');
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
     form.append(campoRotulado('campo-novo-status-tela', 'Novo status', atual));
     const botaoSalvar = el('button', null, 'Salvar status');
     botaoSalvar.type = 'submit';
-    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
     botaoCancelar.type = 'button';
-    botaoCancelar.addEventListener('click', () => painel.remove());
+    botaoCancelar.addEventListener('click', () => fecharModal());
     form.append(botaoSalvar, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1029,14 +1523,15 @@ function trocarStatusTela(card, tela) {
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao trocar o status da tela.');
             }
+            fecharModal(true);
             await aposGravar('Status da tela ' + (tela.nome || tela.arquivo) + ' alterado para ' + novo.trim() + '.');
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
-    painel.append(form);
-    card.append(painel);
+    abrirModal('Trocar status — ' + (tela.nome || tela.arquivo), form);
 }
 
 /* ---------- Aba Mapa (só o mapa do projeto) ---------- */
@@ -1172,7 +1667,7 @@ function desenharBiblioteca() {
             });
             const botaoRenomear = el('button', 'btn-status sec', 'Renomear');
             botaoRenomear.type = 'button';
-            botaoRenomear.addEventListener('click', () => renomearPadraoInline(li, padrao.nome));
+            botaoRenomear.addEventListener('click', () => abrirModalRenomearPadrao(padrao.nome));
             const botaoCopiar = el('button', 'btn-status sec', 'Copiar');
             botaoCopiar.type = 'button';
             botaoCopiar.addEventListener('click', () => copiarPadrao(padrao.nome));
@@ -1187,22 +1682,30 @@ function desenharBiblioteca() {
     }
     partes.push(caixaLista);
 
-    const caixaCriar = el('section', 'secao');
-    caixaCriar.append(el('h2', null, 'Criar padrão'));
-    const formCriar = document.createElement('form');
-    formCriar.id = 'form-criar-padrao';
-    formCriar.className = 'formulario';
-    formCriar.autocomplete = 'off';
-    formCriar.append(campoRotulado('campo-novo-padrao-nome', 'Nome do padrão', ''));
-    const botaoCriar = el('button', null, 'Criar padrão');
-    botaoCriar.type = 'submit';
-    formCriar.append(botaoCriar);
-    formCriar.addEventListener('submit', async (e) => {
+    if (estado.padraoAberto) {
+        partes.push(...desenharPadraoAberto());
+    }
+    return partes;
+}
+
+/** Criar padrão em modal, pela barra de ações no topo (1.6.0). */
+function abrirModalNovoPadrao() {
+    const form = document.createElement('form');
+    form.id = 'form-criar-padrao';
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-novo-padrao-nome', 'Nome do padrão', ''));
+    const botao = el('button', null, 'Criar padrão');
+    botao.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botao, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const nome = $('#campo-novo-padrao-nome').value;
+        const nome = form.querySelector('#campo-novo-padrao-nome').value;
         if (nome.trim() === '') {
-            estado.aviso = 'Informe o nome do padrão.';
-            desenhar();
+            mostrarToast('Informe o nome do padrão.', 'erro');
             return;
         }
         try {
@@ -1212,39 +1715,28 @@ function desenharBiblioteca() {
             }
             estado.aviso = 'Padrão "' + (resposta.dados && resposta.dados.nome ? resposta.dados.nome : nome.trim()) + '" criado.';
             mostrarToast(estado.aviso, 'ok');
+            fecharModal(true);
             await recarregarBiblioteca(nome.trim());
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
-    caixaCriar.append(formCriar);
-    partes.push(caixaCriar);
-
-    if (estado.padraoAberto) {
-        partes.push(...desenharPadraoAberto());
-    }
-    return partes;
+    abrirModal('Criar padrão', form);
 }
 
-/* Renomear em formulário dentro da linha (window.prompt não existe no
-   Electron: retorna null e o botão não fazia nada). */
-function renomearPadraoInline(li, nome) {
-    const aberto = li.querySelector('.edicao-painel');
-    if (aberto) {
-        aberto.remove();
-        return;
-    }
-    const painel = el('div', 'edicao-painel');
+/* Renomear em modal (1.6.0; antes era um formulário dentro da linha). */
+function abrirModalRenomearPadrao(nome) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
     form.append(campoRotulado('campo-renomear-padrao', 'Nome novo', nome));
     const botaoSalvar = el('button', null, 'Salvar nome');
     botaoSalvar.type = 'submit';
-    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
     botaoCancelar.type = 'button';
-    botaoCancelar.addEventListener('click', () => painel.remove());
+    botaoCancelar.addEventListener('click', () => fecharModal());
     form.append(botaoSalvar, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1259,14 +1751,15 @@ function renomearPadraoInline(li, nome) {
             }
             estado.aviso = 'Padrão renomeado para "' + novo.trim() + '" (arquivo e tag atualizados).';
             mostrarToast(estado.aviso, 'ok');
+            fecharModal(true);
             await recarregarBiblioteca(novo.trim());
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
-    painel.append(form);
-    li.append(painel);
+    abrirModal('Renomear padrão', form);
 }
 
 async function copiarPadrao(nome) {
@@ -1285,7 +1778,7 @@ async function copiarPadrao(nome) {
 }
 
 async function excluirPadrao(nome) {
-    if (!window.confirm('Excluir o padrão "' + nome + '" da biblioteca? O arquivo será apagado.')) {
+    if (!(await confirmarModal('Excluir o padrão "' + nome + '" da biblioteca? O arquivo será apagado.'))) {
         return;
     }
     try {
@@ -1322,7 +1815,7 @@ function desenharPadraoAberto() {
         caixa.append(el('h3', null, rotuloSecao(secao.titulo || '')));
         const botaoEditarSecao = el('button', 'btn-status sec', 'Editar seção');
         botaoEditarSecao.type = 'button';
-        botaoEditarSecao.addEventListener('click', () => editarSecaoPadraoInline(botaoEditarSecao, secao));
+        botaoEditarSecao.addEventListener('click', () => abrirModalEditarSecaoPadrao(secao));
         caixa.append(botaoEditarSecao);
         if (!secao.linhas || !secao.linhas.length) {
             caixa.append(el('p', 'discreto', 'Sem itens.'));
@@ -1334,7 +1827,7 @@ function desenharPadraoAberto() {
                 const botoes = el('span', 'acoes-linha');
                 const botaoEditar = el('button', 'btn-status sec', 'Editar');
                 botaoEditar.type = 'button';
-                botaoEditar.addEventListener('click', () => editarItemPadraoInline(li, secao.titulo, indice, entrada.texto));
+                botaoEditar.addEventListener('click', () => abrirModalEditarItemPadrao(secao.titulo, indice, entrada.texto));
                 const botaoExcluir = el('button', 'btn-status sec', 'Excluir');
                 botaoExcluir.type = 'button';
                 botaoExcluir.addEventListener('click', () => excluirItemPadrao(secao.titulo, indice, entrada.texto));
@@ -1344,98 +1837,25 @@ function desenharPadraoAberto() {
             });
             caixa.append(ul);
         }
-        const formItem = document.createElement('form');
-        formItem.className = 'formulario';
-        formItem.autocomplete = 'off';
-        const campoItem = document.createElement('input');
-        campoItem.type = 'text';
-        campoItem.placeholder = 'Novo item em "' + secao.titulo + '"';
-        campoItem.setAttribute('aria-label', 'Novo item em ' + secao.titulo);
-        const botaoItem = el('button', null, 'Adicionar item');
-        botaoItem.type = 'submit';
-        formItem.append(campoItem, botaoItem);
-        formItem.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (campoItem.value.trim() === '') {
-                return;
-            }
-            try {
-                const resposta = await window.painel.adicionarItemPadrao(
-                    padrao.nome, secao.titulo, campoItem.value.trim(),
-                );
-                if (!resposta || !resposta.ok) {
-                    throw new Error((resposta && resposta.erro) || 'Falha ao adicionar o item.');
-                }
-                mostrarToast('Item adicionado à seção "' + secao.titulo + '".', 'ok');
-                await recarregarBiblioteca(padrao.nome);
-            } catch (erro) {
-                estado.aviso = erro.message;
-                desenhar();
-            }
-        });
-        caixa.append(formItem);
     }
 
-    const formSecao = document.createElement('form');
-    formSecao.id = 'form-nova-secao-padrao';
-    formSecao.className = 'formulario';
-    formSecao.autocomplete = 'off';
-    formSecao.append(
-        campoRotulado('campo-nova-secao-padrao', 'Nova seção', ''),
-        campoRotulado('campo-nova-secao-item', 'Primeiro item', ''),
-    );
-    const botaoSecao = el('button', null, 'Criar seção');
-    botaoSecao.type = 'submit';
-    formSecao.append(botaoSecao);
-    formSecao.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const secao = $('#campo-nova-secao-padrao').value;
-        const item = $('#campo-nova-secao-item').value;
-        if (secao.trim() === '' || item.trim() === '') {
-            estado.aviso = 'Informe o nome da seção e o primeiro item.';
-            desenhar();
-            return;
-        }
-        try {
-            const resposta = await window.painel.adicionarItemPadrao(
-                padrao.nome, secao.trim(), item.trim(),
-            );
-            if (!resposta || !resposta.ok) {
-                throw new Error((resposta && resposta.erro) || 'Falha ao criar a seção.');
-            }
-            mostrarToast('Seção "' + secao.trim() + '" criada.', 'ok');
-            await recarregarBiblioteca(padrao.nome);
-        } catch (erro) {
-            estado.aviso = erro.message;
-            desenhar();
-        }
-    });
-    caixa.append(formSecao);
     partes.push(caixa);
-
-    partes.push(desenharAplicarPadrao(padrao));
     return partes;
 }
 
-/* Edição de item em formulário dentro da linha (sem window.prompt).
+/* Edição de item em modal (1.6.0; antes era um formulário dentro da linha).
    O item é a entrada inteira: a área de texto aceita várias linhas e a
    edição regrava a entrada com as continuações, sem perdê-las. */
-function editarItemPadraoInline(li, secao, indice, textoAtual) {
-    const aberto = li.querySelector('.edicao-painel');
-    if (aberto) {
-        aberto.remove();
-        return;
-    }
-    const painel = el('div', 'edicao-painel');
+function abrirModalEditarItemPadrao(secao, indice, textoAtual) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
     form.append(campoTextareaRotulado('campo-editar-item-padrao', 'Item', textoAtual, 4));
     const botaoSalvar = el('button', null, 'Salvar item');
     botaoSalvar.type = 'submit';
-    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
     botaoCancelar.type = 'button';
-    botaoCancelar.addEventListener('click', () => painel.remove());
+    botaoCancelar.addEventListener('click', () => fecharModal());
     form.append(botaoSalvar, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1451,6 +1871,7 @@ function editarItemPadraoInline(li, secao, indice, textoAtual) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao editar o item.');
             }
             mostrarToast('Item salvo.', 'ok');
+            fecharModal(true);
             await recarregarBiblioteca(estado.padraoAberto.nome);
         } catch (erro) {
             estado.aviso = erro.message;
@@ -1458,29 +1879,13 @@ function editarItemPadraoInline(li, secao, indice, textoAtual) {
             desenhar();
         }
     });
-    painel.append(form);
-    li.append(painel);
+    abrirModal('Editar item', form);
 }
 
-/* Edição da seção inteira em formulário dentro da tela (sem window.prompt):
-   título + uma área de texto por item; salvar grava a seção de uma vez, com
-   as linhas agrupadas dentro de cada item.
-   O formulário abre logo abaixo do botão clicado (antes ficava no fim da
-   caixa do padrão inteiro, depois de todas as seções, sem rolar a tela —
-   parecia que o botão não fazia nada). Trocar de seção abre a nova sem
-   precisar de dois cliques. */
-function editarSecaoPadraoInline(botaoEditar, secao) {
-    const caixa = botaoEditar.parentElement;
-    const aberto = caixa.querySelector('.edicao-painel[data-secao]');
-    if (aberto) {
-        const mesmo = aberto.dataset.secao === secao.titulo;
-        aberto.remove();
-        if (mesmo) {
-            return;
-        }
-    }
-    const painel = el('div', 'edicao-painel');
-    painel.dataset.secao = secao.titulo;
+/* Edição da seção inteira em modal (1.6.0; antes era um formulário dentro
+   da tela): título + uma área de texto por item; salvar grava a seção de
+   uma vez, com as linhas agrupadas dentro de cada item. */
+function abrirModalEditarSecaoPadrao(secao) {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
@@ -1513,9 +1918,9 @@ function editarSecaoPadraoInline(botaoEditar, secao) {
     form.append(listaItens, botaoAdicionar);
     const botaoSalvar = el('button', null, 'Salvar seção');
     botaoSalvar.type = 'submit';
-    const botaoCancelar = el('button', 'btn-status sec', 'Cancelar');
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
     botaoCancelar.type = 'button';
-    botaoCancelar.addEventListener('click', () => painel.remove());
+    botaoCancelar.addEventListener('click', () => fecharModal());
     form.append(botaoSalvar, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1534,6 +1939,7 @@ function editarSecaoPadraoInline(botaoEditar, secao) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao editar a seção.');
             }
             mostrarToast('Seção "' + tituloNovo.trim() + '" salva.', 'ok');
+            fecharModal(true);
             await recarregarBiblioteca(estado.padraoAberto.nome);
         } catch (erro) {
             estado.aviso = erro.message;
@@ -1541,15 +1947,104 @@ function editarSecaoPadraoInline(botaoEditar, secao) {
             desenhar();
         }
     });
-    painel.append(form);
-    botaoEditar.after(painel);
-    if (typeof painel.scrollIntoView === 'function') {
-        painel.scrollIntoView({ block: 'nearest' });
+    abrirModal('Editar seção — ' + (secao.titulo || ''), form);
+}
+
+/** Adicionar item a uma seção do padrão aberto, em modal pela barra de ações. */
+function abrirModalNovoItemPadrao() {
+    const padrao = estado.padraoAberto;
+    if (!padrao) {
+        return;
     }
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    const opcoes = (padrao.secoes || []).map((secao) => [secao.titulo, secao.titulo]);
+    form.append(
+        campoSelectRotulado('campo-novo-item-secao', 'Seção', opcoes, (padrao.secoes[0] || {}).titulo || ''),
+        campoRotulado('campo-novo-item-texto', 'Item', ''),
+    );
+    const botao = el('button', null, 'Adicionar item');
+    botao.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botao, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const secao = form.querySelector('#campo-novo-item-secao').value;
+        const texto = form.querySelector('#campo-novo-item-texto').value;
+        if (texto.trim() === '') {
+            return;
+        }
+        try {
+            const resposta = await window.painel.adicionarItemPadrao(
+                padrao.nome, secao, texto.trim(),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao adicionar o item.');
+            }
+            mostrarToast('Item adicionado à seção "' + secao + '".', 'ok');
+            fecharModal(true);
+            await recarregarBiblioteca(padrao.nome);
+        } catch (erro) {
+            estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
+            desenhar();
+        }
+    });
+    abrirModal('Adicionar item', form);
+}
+
+/** Criar seção no padrão aberto, em modal pela barra de ações. */
+function abrirModalNovaSecaoPadrao() {
+    const padrao = estado.padraoAberto;
+    if (!padrao) {
+        return;
+    }
+    const form = document.createElement('form');
+    form.id = 'form-nova-secao-padrao';
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(
+        campoRotulado('campo-nova-secao-padrao', 'Nova seção', ''),
+        campoRotulado('campo-nova-secao-item', 'Primeiro item', ''),
+    );
+    const botao = el('button', null, 'Criar seção');
+    botao.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botao, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const secao = form.querySelector('#campo-nova-secao-padrao').value;
+        const item = form.querySelector('#campo-nova-secao-item').value;
+        if (secao.trim() === '' || item.trim() === '') {
+            mostrarToast('Informe o nome da seção e o primeiro item.', 'erro');
+            return;
+        }
+        try {
+            const resposta = await window.painel.adicionarItemPadrao(
+                padrao.nome, secao.trim(), item.trim(),
+            );
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao criar a seção.');
+            }
+            mostrarToast('Seção "' + secao.trim() + '" criada.', 'ok');
+            fecharModal(true);
+            await recarregarBiblioteca(padrao.nome);
+        } catch (erro) {
+            estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
+            desenhar();
+        }
+    });
+    abrirModal('Criar seção', form);
 }
 
 async function excluirItemPadrao(secao, indice, texto) {
-    if (!window.confirm('Excluir este item do padrão "' + estado.padraoAberto.nome + '"?\n\n' + texto)) {
+    if (!(await confirmarModal('Excluir este item do padrão "' + estado.padraoAberto.nome + '"?\n\n' + texto))) {
         return;
     }
     try {
@@ -1566,10 +2061,18 @@ async function excluirItemPadrao(secao, indice, texto) {
     }
 }
 
-function desenharAplicarPadrao(padrao) {
-    const caixa = el('section', 'secao');
-    caixa.append(el('h2', null, 'Aplicar o padrão a um projeto'));
-    caixa.append(el('p', 'discreto',
+/** Aplicar padrão em modal, pela barra de ações no topo (1.6.0). */
+function abrirModalAplicarPadrao() {
+    const padrao = estado.padraoAberto;
+    if (!padrao) {
+        return;
+    }
+    abrirModal('Aplicar padrão "' + padrao.nome + '"', formAplicarPadrao(padrao));
+}
+
+function formAplicarPadrao(padrao) {
+    const caixa = el('div');
+    caixa.append(el('p', null,
         'Copia o arquivo da biblioteca para <projeto>/contexto/padroes-projeto.md, '
         + 'com a tag do padrão na primeira linha. O padroes-projeto.md atual do projeto é substituído.'));
 
@@ -1604,11 +2107,13 @@ function desenharAplicarPadrao(padrao) {
     const botao = el('button', null, 'Aplicar padrão "' + padrao.nome + '"');
     botao.type = 'submit';
     botao.disabled = alvo.options.length === 0;
-    // O botão de aplicação fica no topo do formulário (1.5.0): no fim da
-    // aba Padrões ele ficava abaixo da dobra e parecia não existir.
-    form.append(botao, caixaCampo);
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botao, caixaCampo, botaoCancelar);
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        fecharModal(true);
         await aplicarPadraoSelecionado(padrao.nome, alvo.value);
     });
     caixa.append(form);
@@ -1640,7 +2145,7 @@ async function aplicarPadraoSelecionado(nome, projetoAlvo) {
             + referencias.join(', ')
             + ' — a troca pode deixar esses ponteiros apontando para a seção errada.';
     }
-    if (!window.confirm(mensagem)) {
+    if (!(await confirmarModal(mensagem))) {
         return;
     }
     try {
@@ -1729,40 +2234,38 @@ function desenharProjetos() {
         caixa.append(ul);
     }
     partes.push(caixa);
-
-    const caixaSalvar = el('section', 'secao');
-    caixaSalvar.append(el('h2', null, 'Salvar projeto atual'));
-    const padrao = estado.dados
-        ? (estado.dados.raiz.split(/[\\/]/).filter(Boolean).pop() || '')
-        : '';
-    const formSalvar = document.createElement('form');
-    formSalvar.className = 'formulario';
-    formSalvar.autocomplete = 'off';
-    formSalvar.append(campoRotulado('campo-nome-projeto', 'Nome do projeto', padrao));
-    const botaoSalvar = el('button', null, 'Salvar projeto atual');
-    botaoSalvar.type = 'submit';
-    botaoSalvar.disabled = !estado.dados;
-    formSalvar.append(botaoSalvar);
-    formSalvar.addEventListener('submit', (e) => {
-        e.preventDefault();
-        salvarProjetoAtual();
-    });
-    caixaSalvar.append(formSalvar);
-    if (!estado.dados) {
-        caixaSalvar.append(el('span', 'discreto', ' Carregue um projeto primeiro.'));
-    }
-    partes.push(caixaSalvar);
     return partes;
 }
 
-async function salvarProjetoAtual() {
+/** Salvar projeto atual em modal, pela barra de ações no topo (1.6.0). */
+function abrirModalSalvarProjeto() {
     if (!estado.dados) {
         return;
     }
-    const nome = document.querySelector('#campo-nome-projeto').value;
-    if (nome.trim() === '') {
-        estado.aviso = 'Informe o nome do projeto.';
-        desenhar();
+    const padrao = estado.dados.raiz.split(/[\\/]/).filter(Boolean).pop() || '';
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-nome-projeto', 'Nome do projeto', padrao));
+    const botaoSalvar = el('button', null, 'Salvar projeto atual');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botaoSalvar, botaoCancelar);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await salvarProjetoAtual(form.querySelector('#campo-nome-projeto').value);
+    });
+    abrirModal('Salvar projeto atual', form);
+}
+
+async function salvarProjetoAtual(nome) {
+    if (!estado.dados) {
+        return;
+    }
+    if (!nome || nome.trim() === '') {
+        mostrarToast('Informe o nome do projeto.', 'erro');
         return;
     }
     try {
@@ -1772,15 +2275,18 @@ async function salvarProjetoAtual() {
         }
         estado.projetos = resposta.dados;
         estado.aviso = 'Projeto "' + nome.trim() + '" salvo.';
+        mostrarToast(estado.aviso, 'ok');
+        fecharModal(true);
         desenhar();
     } catch (erro) {
         estado.aviso = erro.message;
+        mostrarToast(erro.message, 'erro');
         desenhar();
     }
 }
 
 async function removerProjeto(projeto) {
-    if (!window.confirm('Remover o projeto "' + (projeto.nome || projeto.caminho) + '" da lista? Os arquivos não são apagados.')) {
+    if (!(await confirmarModal('Remover o projeto "' + (projeto.nome || projeto.caminho) + '" da lista? Os arquivos não são apagados.'))) {
         return;
     }
     try {
@@ -1814,7 +2320,14 @@ function desenharInstalar() {
         'Escolha a pasta destino (a raiz do projeto). O contexto limpo vai para '
         + '<destino>/contexto/ e o guia para <destino>/Instalacaoambiente.md. '
         + 'O padrão base da biblioteca é copiado para <destino>/contexto/padroes-projeto.md. '
-        + 'Nada é sobrescrito: se já existir, a instalação é recusada.'));
+        + 'Nada é sobrescrito: se já existir, a instalação é recusada. '
+        + 'Use os botões na barra de ações no topo para instalar.'));
+    partes.push(caixa);
+    return partes;
+}
+
+/** Instalar em modal, pela barra de ações no topo (1.6.0). */
+function abrirModalInstalar(tipo) {
     const form = document.createElement('form');
     form.id = 'form-instalar';
     form.className = 'formulario';
@@ -1824,32 +2337,37 @@ function desenharInstalar() {
     botaoProcurar.type = 'button';
     botaoProcurar.addEventListener('click', async () => {
         try {
-            const escolhida = await window.painel.escolherPasta($('#campo-destino-instalar').value.trim());
+            const escolhida = await window.painel.escolherPasta(form.querySelector('#campo-destino-instalar').value.trim());
             if (!escolhida) return;
             estado.destinoInstalar = escolhida;
-            $('#campo-destino-instalar').value = escolhida;
+            form.querySelector('#campo-destino-instalar').value = escolhida;
         } catch (erro) {
             estado.aviso = erro.message;
+            mostrarToast(erro.message, 'erro');
             desenhar();
         }
     });
-    const botaoContexto = el('button', null, 'Instalar contexto limpo (vh-2)');
-    botaoContexto.type = 'button';
-    botaoContexto.addEventListener('click', () => instalar('contexto'));
-    const botaoGuia = el('button', null, 'Instalar guia de projeto vazio');
-    botaoGuia.type = 'button';
-    botaoGuia.addEventListener('click', () => instalar('guia'));
-    form.append(botaoProcurar, botaoContexto, botaoGuia);
-    form.addEventListener('submit', (e) => e.preventDefault());
-    caixa.append(form);
-    partes.push(caixa);
-    return partes;
+    const rotulo = tipo === 'contexto' ? 'Instalar contexto limpo (vh-2)' : 'Instalar guia de projeto vazio';
+    const botaoInstalar = el('button', null, rotulo);
+    botaoInstalar.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    form.append(botaoProcurar, botaoInstalar, botaoCancelar);
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        instalar(tipo, form.querySelector('#campo-destino-instalar').value.trim());
+    });
+    abrirModal(rotulo, form);
 }
 
-async function instalar(tipo) {
-    const destino = ($('#campo-destino-instalar') ? $('#campo-destino-instalar').value : estado.destinoInstalar).trim();
+async function instalar(tipo, destinoInformado) {
+    const destino = (destinoInformado !== undefined
+        ? destinoInformado
+        : ($('#campo-destino-instalar') ? $('#campo-destino-instalar').value : estado.destinoInstalar)).trim();
     if (!destino) {
         estado.resultadoInstalar = { ok: false, texto: 'Escolha a pasta destino antes de instalar.' };
+        fecharModal(true);
         desenhar();
         return;
     }
@@ -1870,9 +2388,12 @@ async function instalar(tipo) {
             texto += ' Sem padrão base (biblioteca e semente ausentes): o projeto mostra "não identificado" até receber um padrão.';
         }
         estado.resultadoInstalar = { ok: true, texto };
+        mostrarToast(texto, 'ok');
     } catch (erro) {
         estado.resultadoInstalar = { ok: false, texto: erro.message };
+        mostrarToast(erro.message, 'erro');
     }
+    fecharModal(true);
     desenhar();
 }
 
@@ -1906,10 +2427,14 @@ function configurarAuto(ligado) {
 
 async function mostrarVersao() {
     const alvo = $('#versao');
+    const mini = $('#versao-mini');
     try {
         const versao = await window.painel.versao();
         alvo.textContent = 'Gerenciador de Contexto · v' + versao;
         alvo.title = 'Gerenciador de Contexto v' + versao;
+        if (mini) {
+            mini.textContent = 'v' + versao;
+        }
     } catch (erro) {
         alvo.textContent = 'versão indisponível';
         alvo.title = erro.message;
@@ -1968,19 +2493,8 @@ function desenharSobre() {
     const caixaAtualizacao = el('section', 'secao');
     caixaAtualizacao.append(el('h2', null, 'Atualização'));
     caixaAtualizacao.append(el('p', null, textoEstadoAtualizacao()));
-    const botaoVerificar = el('button', null, 'Verificar atualizações');
-    botaoVerificar.type = 'button';
-    botaoVerificar.disabled = estado.atualizacao.fase === 'verificando'
-        || estado.atualizacao.fase === 'baixando';
-    botaoVerificar.addEventListener('click', verificarAtualizacao);
-    caixaAtualizacao.append(botaoVerificar);
-    const botaoInstalar = el('button', 'sec', 'Instalar atualização e reiniciar');
-    botaoInstalar.type = 'button';
-    botaoInstalar.disabled = estado.atualizacao.fase !== 'pronta';
-    botaoInstalar.addEventListener('click', instalarAtualizacao);
-    caixaAtualizacao.append(botaoInstalar);
     if (estado.atualizacao.fase === 'pronta') {
-        caixaAtualizacao.append(el('span', 'discreto', ' O app fecha e instala a versão nova.'));
+        caixaAtualizacao.append(el('p', 'discreto', 'Use "Instalar atualização e reiniciar" na barra de ações no topo. O app fecha e instala a versão nova.'));
     }
     partes.push(caixaAtualizacao);
 
@@ -2035,6 +2549,8 @@ async function instalarAtualizacao() {
 document.addEventListener('DOMContentLoaded', () => {
     desenharAbas();
     configurarBotaoTopo();
+    configurarModal();
+    configurarTema();
     $('#form-pasta').addEventListener('submit', (e) => {
         e.preventDefault();
         carregar();

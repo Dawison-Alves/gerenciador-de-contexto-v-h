@@ -29,6 +29,7 @@ const configuracaoProjeto = carregarModulo('../nucleo/configuracao-projeto');
 const filaGit = carregarModulo('../nucleo/fila-git');
 const versionamento = carregarModulo('../nucleo/versionamento');
 const git = carregarModulo('../nucleo/git');
+const configuracaoAgente = carregarModulo('../nucleo/configuracao-agente');
 
 app.setName('Gerenciador de Contexto');
 
@@ -1140,6 +1141,63 @@ function registrarIpc() {
                     agents,
                     projetos: projetos ? projetos.carregarProjetos(dadosDir()) : null,
                 },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    /* ---------- Configuração do agente (1.8.0): editar o AGENTS.md
+       seção por seção, com prévia antes de aplicar. A configuração
+       padrão é a de hoje; nada muda sem o usuário editar e aplicar. */
+
+    ipcMain.handle('painel:agenteConfiguracao', (_evento, pasta) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(configuracaoAgente, 'lerAgents');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const caminho = texto(pasta).trim();
+            if (!caminho) {
+                return { ok: false, erro: 'Abra um projeto primeiro.' };
+            }
+            return { ok: true, dados: configuracaoAgente.lerAgents(caminho) };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:agentePrevia', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(configuracaoAgente, 'lerAgents')
+                || erroFuncaoAusente(configuracaoAgente, 'previaAlteracoes');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const atual = configuracaoAgente.lerAgents(texto(pedido.pasta).trim());
+            const previa = configuracaoAgente.previaAlteracoes(atual.texto, pedido.alteracoes);
+            return {
+                ok: true,
+                dados: { mudou: previa.mudou, diff: previa.diff, resumo: previa.resumo },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:agenteAplicar', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(configuracaoAgente, 'aplicarAgents');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            return {
+                ok: true,
+                dados: configuracaoAgente.aplicarAgents(
+                    texto(pedido.pasta).trim(), pedido.alteracoes,
+                ),
             };
         } catch (erro) {
             return { ok: false, erro: erro.message };

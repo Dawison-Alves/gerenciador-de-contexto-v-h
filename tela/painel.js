@@ -2902,8 +2902,8 @@ function desenharConfiguracaoProjeto() {
     form.append(campoSelectRotulado('campo-config-estagio', 'Estágio do produto',
         dados.estagios.map((estagio) => [estagio.id, estagio.nome]), configuracao.estagio));
     form.append(el('p', 'discreto',
-        'Pré-alfa é interno e não público. O modo do agente (Automático, '
-        + 'Manual ou Personalizado) fica na configuração do agente, embaixo.'));
+        'Pré-alfa é interno e não público. O modo do agente (Automático ou '
+        + 'Manual) fica na configuração do agente, embaixo.'));
     const acoes = el('div', 'modal-acoes');
     const botaoSalvar = el('button', null, 'Salvar configuração do projeto');
     botaoSalvar.type = 'submit';
@@ -2964,8 +2964,8 @@ function desenharConfiguracaoProjeto() {
                     fecharModal(true);
                     const agents = resposta.dados && resposta.dados.agents;
                     if (agents && agents.aplicada === false) {
-                        mostrarToast('Configuração salva. A seção de git e versionamento só entra '
-                            + 'no AGENTS.md depois que o contexto for instalado.', 'ok');
+                        mostrarToast('Configuração salva. As Permissões e o checkpoint conforme '
+                            + 'o modo só entram no AGENTS.md depois que o contexto for instalado.', 'ok');
                     } else {
                         mostrarToast('Configuração salva e contexto adaptado a ela.', 'ok');
                     }
@@ -2989,9 +2989,12 @@ function desenharConfiguracaoProjeto() {
 }
 
 /**
- * Área de configurações do agente: comportamento, comandos e o AGENTS
- * inteiro, seção por seção. Nada é escrito sem "Aplicar mudanças" e o
- * modal de aviso com a prévia do que vai mudar.
+ * Área de configurações do agente (1.8.3): só três seções — Modo do
+ * agente, Perfil e Comandos. Permissões e Funcionamento do contexto
+ * não aparecem: Permissões só muda pelo modo, Funcionamento o
+ * Gerenciador não altera. Perfil e Comandos são editáveis
+ * manualmente. Nada é escrito sem "Aplicar mudanças" e o modal de
+ * aviso com a prévia do que vai mudar.
  */
 function desenharConfiguracaoAgente() {
     const secao = el('section', 'secao');
@@ -2999,36 +3002,18 @@ function desenharConfiguracaoAgente() {
     const agente = estado.configuracao.agente;
     const dadosProjeto = estado.configuracao.projeto || {};
     const configuracao = dadosProjeto.configuracao || {};
-    /* Modo de agente: PRIMEIRA opção da configuração do agente (1.8.2).
-       Automático é o padrão (sem fila do git); Manual põe tudo na fila;
-       Personalizado abre as opções individuais por operação. */
+
+    /* 1. Modo do agente: primeira opção. Só Automático e Manual
+       (1.8.3); Automático é o padrão, sem fila do git. */
+    secao.append(el('h3', null, 'Modo do agente'));
     const modos = (dadosProjeto.modosAgente && dadosProjeto.modosAgente.length)
         ? dadosProjeto.modosAgente.map((modo) => [modo.id, modo.nome])
-        : [['automatico', 'Automático'], ['manual', 'Manual'], ['personalizado', 'Personalizado']];
-    const campoModo = campoSelectRotulado('campo-agente-modo', 'Modo de agente',
-        modos, configuracao.modoAgente || 'automatico');
-    secao.append(campoModo);
+        : [['automatico', 'Automático'], ['manual', 'Manual']];
+    secao.append(campoSelectRotulado('campo-agente-modo', 'Modo do agente',
+        modos, configuracao.modoAgente || 'automatico'));
     secao.append(el('p', 'discreto',
-        'Automático: o agente faz tudo sozinho e não existe fila do git. '
-        + 'Manual: ele prepara as tarefas na fila e você executa pelo Gerenciador. '
-        + 'Personalizado: escolha operação por operação.'));
-    const caixaOperacoes = el('div', 'formulario');
-    caixaOperacoes.id = 'campo-agente-operacoes';
-    for (const operacao of dadosProjeto.operacoes || []) {
-        caixaOperacoes.append(campoSelectRotulado(
-            'campo-agente-op-' + operacao,
-            ROTULO_OPERACAO_GIT[operacao] || operacao,
-            [['manual', 'Manual (fila de tarefas)'], ['automatico', 'Automático (o agente faz)']],
-            (configuracao.granularidade && configuracao.granularidade[operacao]) || 'automatico',
-        ));
-    }
-    const seletorModo = campoModo.querySelector('select');
-    const ajustarOperacoes = () => {
-        caixaOperacoes.hidden = seletorModo.value !== 'personalizado';
-    };
-    seletorModo.addEventListener('change', ajustarOperacoes);
-    ajustarOperacoes();
-    secao.append(caixaOperacoes);
+        'Automático: o agente commita e dá push direto, e não existe fila do git. '
+        + 'Manual: ele prepara as tarefas na fila e você executa pelo Gerenciador.'));
 
     if (estado.configuracao.agenteErro) {
         secao.append(el('div', 'alerta', estado.configuracao.agenteErro));
@@ -3036,7 +3021,7 @@ function desenharConfiguracaoAgente() {
     if (!agente || !agente.existe) {
         secao.append(el('p', 'discreto',
             'Este projeto ainda não tem AGENTS.md. Instale o contexto para '
-            + 'configurar comandos e seções do agente; o modo acima já pode ser aplicado.'));
+            + 'configurar Perfil e Comandos; o modo acima já pode ser aplicado.'));
         const acoesSemAgents = el('div', 'modal-acoes');
         const botaoAplicarSemAgents = el('button', null, 'Aplicar mudanças');
         botaoAplicarSemAgents.type = 'button';
@@ -3051,6 +3036,26 @@ function desenharConfiguracaoAgente() {
         + 'Edite o que quiser e clique em Aplicar mudanças — antes de gravar, '
         + 'um aviso mostra exatamente o que vai mudar no contexto.'));
 
+    const campoSecao = (parte, rotulo) => {
+        const campo = campoTextareaRotulado(
+            'campo-agente-secao-' + parte.titulo,
+            rotulo,
+            parte.texto.replace(/\n$/, ''),
+            Math.min(18, Math.max(4, parte.texto.split('\n').length)),
+        );
+        campo.querySelector('textarea').dataset.secaoTitulo = parte.titulo;
+        return campo;
+    };
+
+    /* 2. Perfil: editável manualmente. */
+    secao.append(el('h3', null, 'Perfil'));
+    const perfil = agente.secoes.find((parte) => parte.titulo === 'Perfil');
+    if (perfil) {
+        secao.append(campoSecao(perfil, 'Perfil'));
+    }
+
+    /* 3. Comandos: um espaço só — nomes, comando novo, nova sessão e
+       o texto dos comandos (a execução de cada um mora aqui dentro). */
     secao.append(el('h3', null, 'Comandos'));
     for (const comando of agente.comandos) {
         const linha = el('div', 'agente-comando');
@@ -3064,50 +3069,22 @@ function desenharConfiguracaoAgente() {
         secao.append(linha);
     }
     const novoComando = el('div', 'formulario');
-    novoComando.append(el('h3', null, 'Comando customizado novo'));
-    novoComando.append(campoRotulado('campo-agente-novo-comando', 'Nome do comando', ''));
+    novoComando.append(campoRotulado('campo-agente-novo-comando', 'Comando novo: nome', ''));
     novoComando.append(campoRotulado('campo-agente-novo-comando-descricao',
-        'O que ele faz (o protocolo que o agente segue)', ''));
+        'O que ele faz (como o agente executa)', ''));
     secao.append(novoComando);
 
     if (agente.novaSessao) {
-        secao.append(el('h3', null, 'Comportamento de nova sessão'));
         secao.append(campoTextareaRotulado('campo-agente-nova-sessao',
-            'Início de sessão (automático)', agente.novaSessao, 6));
+            'Comportamento de nova sessão', agente.novaSessao, 6));
     }
 
-    secao.append(el('h3', null, 'Seções do AGENTS.md'));
-    secao.append(el('p', 'discreto',
-        'Edite seção por seção, ponto a ponto. O resto do arquivo fica intacto. '
-        + 'A única parte que o Gerenciador não altera é o Funcionamento do contexto.'));
-    let areaAtual = null;
     for (const parte of agente.secoes) {
-        if (parte.titulo === '' || parte.cabecalho) {
+        if (parte.area !== 'Comandos' || parte.cabecalho || !parte.editavel) {
             continue;
         }
-        if (parte.area && parte.area !== areaAtual) {
-            areaAtual = parte.area;
-            secao.append(el('h4', 'agente-area', areaAtual));
-            if (areaAtual === 'Funcionamento do contexto') {
-                secao.append(el('p', 'discreto',
-                    'Somente leitura: o Gerenciador não mexe nesta parte do AGENTS.md.'));
-            }
-        }
-        const campo = campoTextareaRotulado(
-            'campo-agente-secao-' + parte.titulo,
-            parte.titulo,
-            parte.texto.replace(/\n$/, ''),
-            Math.min(18, Math.max(4, parte.texto.split('\n').length)),
-        );
-        const areaTexto = campo.querySelector('textarea');
-        if (parte.editavel === false) {
-            areaTexto.readOnly = true;
-            areaTexto.classList.add('agente-somente-leitura');
-            areaTexto.setAttribute('aria-readonly', 'true');
-        } else {
-            areaTexto.dataset.secaoTitulo = parte.titulo;
-        }
-        secao.append(campo);
+        secao.append(campoSecao(parte,
+            parte.titulo === 'Protocolos' ? 'Execução dos comandos' : 'Texto dos comandos'));
     }
 
     const acoes = el('div', 'modal-acoes');
@@ -3126,24 +3103,8 @@ function coletarAlteracoesAgente() {
     const configuracao = (estado.configuracao && estado.configuracao.projeto
         && estado.configuracao.projeto.configuracao) || {};
     const campoModo = document.querySelector('#campo-agente-modo');
-    if (campoModo) {
-        const granularidade = {};
-        for (const operacao of Object.keys(ROTULO_OPERACAO_GIT)) {
-            const campoOp = document.querySelector('#campo-agente-op-' + operacao);
-            if (campoOp) {
-                granularidade[operacao] = campoOp.value;
-            }
-        }
-        const modoMudou = campoModo.value !== (configuracao.modoAgente || 'automatico');
-        const granularidadeMudou = campoModo.value === 'personalizado'
-            && Object.keys(granularidade).some((operacao) => (
-                granularidade[operacao]
-                !== ((configuracao.granularidade || {})[operacao] || 'automatico')
-            ));
-        if (modoMudou || granularidadeMudou) {
-            alteracoes.modoAgente = campoModo.value;
-            alteracoes.granularidade = granularidade;
-        }
+    if (campoModo && campoModo.value !== (configuracao.modoAgente || 'automatico')) {
+        alteracoes.modoAgente = campoModo.value;
     }
     if (!agente || !agente.existe) {
         return alteracoes;
@@ -3572,7 +3533,7 @@ function desenharPainelVersao() {
         botao.type = 'button';
         botao.disabled = !versaoAlvo;
         botao.title = automatico
-            ? 'O agente faz esta operação sozinho (granularidade automática).'
+            ? 'O agente faz esta operação sozinho (modo Automático).'
             : 'Monta o comando no terminal para você revisar e executar.';
         botao.addEventListener('click', montar);
         sequencia.append(botao);

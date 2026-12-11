@@ -7,7 +7,7 @@ alterar o que é do humano alterar. É um app desktop em Electron, sem
 navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
 com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.7.0
+**Versão atual:** 1.8.0
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -31,9 +31,9 @@ função do contexto original foi perdida).
   `padroes-projeto.md` do projeto, com a tag de identificação.
 - **Instalar o guia de projeto vazio** (`Instalacaoambiente.md`).
 - **Projetos salvos**: a pasta carregada já é salva como projeto em
-  `dados/projetos.json` (formato versionado, `versao: 1`) e aparece no
-  seletor de projetos no topo da sidebar — trocar de projeto sem sair da
-  aba.
+  `dados/projetos.json` (formato versionado, `versao: 1`) e aparece na
+  lista de projetos da barra lateral — clicar abre o projeto e o conteúdo
+  carrega sozinho.
 - **Temas com variação clara e escura**: cada tema tem as duas variações; o
   tema escolhido é salvo em `dados/preferencias.json` (sobrevive a
   reinícios e atualizações) e no `localStorage` como fallback.
@@ -54,9 +54,9 @@ função do contexto original foi perdida).
   já vem semeado na biblioteca na primeira execução (o arquivo versionado
   `biblioteca-padroes/Laravel sem Vite - Tailwind.md` é a semente) — a
   biblioteca nunca começa vazia numa instalação limpa.
-- **Aba Sobre**: mostra a versão, o log de alterações e um botão
-  **Verificar atualizações**, que busca a versão nova no GitHub e atualiza
-  direto do app (só funciona no app instalado).
+- **Sobre** (barra superior): mostra a versão e o log de alterações. A
+  atualização automática fica em **Configurações**, com o botão
+  **Verificar atualizações** (só funciona no app instalado).
 - Lê o contexto completo: `pendencias.md`, `estado-atual.md`, `log.md`,
   `decisoes.md`, `armadilhas.md`, `padroes-projeto.md`, `mapa.md` e `telas/`.
 - **Área do git** (1.7.0): fila de tarefas preparadas pelo agente no
@@ -71,12 +71,23 @@ função do contexto original foi perdida).
   (pré-alfa/alfa/beta/estável) e o que o agente faz sozinho ou espera você,
   operação por operação. A configuração é do Gerenciador e reescreve a seção
   de git/versionamento do `AGENTS.md` do projeto.
+- **UI por função** (1.8.0): gerenciamento do contexto na barra lateral
+  (Projetos em lista, Pendências, Estado e Log, Padrões, Decisões,
+  Armadilhas, Telas, Mapa, Git); configuração do Gerenciador na barra
+  superior (Instalar, Tema, Configurações, Sobre), com ícones.
+- **Configurações do agente** (1.8.0): na tela de configurações, área do
+  agente para renomear comandos, adicionar comandos customizados, alterar
+  o comportamento de nova sessão e editar o `AGENTS.md` seção por seção.
+  A configuração padrão é a de hoje — nada muda sem editar e clicar em
+  **Aplicar mudanças**, com modal de aviso mostrando o diff antes de gravar.
+  Adicionar projeto é um modal menor (nome, pasta, tipo) e cai direto nas
+  configurações.
 
 ## Rodar o app
 
 **Instalado (recomendado):** baixe o `GerenciadorDeContextoVH-setup-<versão>.exe`
 da aba Releases do GitHub, instale (escolha a pasta; o atalho vai para o menu
-Iniciar) e abra o app. As atualizações chegam pela aba **Sobre** — não é
+Iniciar) e abra o app. As atualizações chegam por **Configurações** — não é
 preciso baixar nada na mão. As preferências e os projetos salvos ficam em
 `%APPDATA%\Gerenciador de Contexto`.
 

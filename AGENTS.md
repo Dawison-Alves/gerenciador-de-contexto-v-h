@@ -96,16 +96,16 @@ Ao concluir uma etapa:
      seção correspondente.
 2. Subir a versão em `package.json` e no título de versão do `documentacao.md`,
    seguindo a regra de versionamento (ver §4 de `documentacao.md`):
-   - **MAJOR** (`1.0.0` → `2.0.0`): funcionalidade nova implementada.
-   - **MINOR** (`1.0.0` → `1.1.0`): funcionalidade existente retrabalhada, melhorada ou expandida.
-   - **PATCH** (`1.1.0` → `1.1.1`): correção de bugs.
-   - Formato sempre `x.y.z`. A regra vale daqui para frente: a 1.3.0 e a 1.4.0, já publicadas com tags, não são renumeradas — a próxima funcionalidade nova será a 2.0.0.
+   - **MAJOR** (`1.0.0` → `2.0.0`): mudança que quebra compatibilidade.
+   - **MINOR** (`1.0.0` → `1.1.0`): funcionalidade nova, sem quebrar nada.
+   - **PATCH** (`1.1.0` → `1.1.1`): correção de bugs e reformulação sem quebra.
+   - Formato sempre `x.y.z` (SemVer, padrão de mercado, adotado em 2026-12-11). O critério é a compatibilidade, não o tipo de trabalho: reformulação que quebra o sistema é MAJOR. Versões já publicadas com tags não são renumeradas.
 3. Rodar os testes mínimos da seção 8.
 4. **Não commitar** até o usuário escrever `PODE COMMITAR`.
 5. Quando autorizado, o commit e a tag usam a versão documentada
    (ex.: `v1.0`). O `git push` sobe branch e tags.
 
-A versão atual do app é **1.5.0**. A versão 0.1 era o painel web em PHP,
+A versão atual do app é **1.8.0**. A versão 0.1 era o painel web em PHP,
 removido na 1.1.0 por ordem do Dawison; as versões 0.12/0.13 foram o desktop
 antes da v-h.
 
@@ -134,14 +134,14 @@ Regras:
 ## 5. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.5.0 (desktop/Electron, v-h)
+raiz/                        versão 1.8.0 (desktop/Electron, v-h)
 ├── AGENTS.md                instruções (este arquivo)
 ├── CONTRATO-VH.md           contrato de interfaces da v-h
 ├── documentacao.md          documentação vigente + histórico
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado, exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.5.0, scripts e build
+├── package.json             versão 1.8.0, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release

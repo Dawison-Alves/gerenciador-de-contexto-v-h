@@ -1,5 +1,14 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.8.0 — 2026-12-11
+
+- **Correção do AGENTS (crítico):** a 1.7.0 saiu com um `AGENTS.md` de template diferente; o template volta ao conteúdo da 1.6.1, intacto. O AGENTS existente não é alterado em nada — ele só passa a ser editável através do Gerenciador, e a configuração padrão é a de hoje. O `contexto/fila-git.md` continua no template (a função existe), mas nenhuma regra nova entra no AGENTS por padrão: regra de git/versionamento só entra no projeto quando o usuário aplica configuração pelo Gerenciador. O ponteiro para a fila também saiu do `mapa.md` do template.
+- **AGENTS.md da raiz corrigido:** número de versão atualizado (estava 1.5.0) e regra de versionamento trocada para o SemVer de mercado (MAJOR quebra, MINOR função nova, PATCH correção/reformulação sem quebra).
+- **Regra de UI:** gerenciamento do contexto na barra lateral — Projetos (lista clicável, sem dropdown, lixeira por projeto), Pendências, Estado e Log, Padrões, Decisões, Armadilhas, Telas, Mapa e Git (com selo); configuração do Gerenciador na barra superior — Instalar, Tema, Configurações e Sobre, com ícones SVG. A atualização automática saiu do Sobre e foi para dentro de Configurações.
+- **Botões removidos:** abrir pasta, procurar e carregar perderam o sentido e saíram; o conteúdo carrega sempre que o projeto abre (inclusive o último projeto, ao abrir o app). "Atualizar agora" virou só "Atualizar".
+- **Adicionar projeto × configurar projeto:** adicionar é um modal menor (nome, pasta e tipo) e, ao criar, cai direto na tela de configurações, que agora é uma tela independente (não modal) com projeto, agente e atualização automática.
+- **Área de configurações do agente:** configurar o comportamento do agente, renomear comandos ("começando mais um dia", "atualize o contexto"...), adicionar comandos customizados, alterar o comportamento de nova sessão e editar todo o `AGENTS.md` seção por seção, ponto a ponto. Botão **Aplicar mudanças** com modal de aviso mostrando resumo e diff antes de gravar — nada é escrito sem passar por ele. Abrir a tela não altera nada: a configuração padrão é a de hoje, e configurações novas derivam dela.
+
 ## 1.7.0 — 2026-12-11
 
 - **Área do git (função nova — MINOR no SemVer, padrão de mercado adotado em 2026-12-11):** nova aba Git, tela dividida no meio — esquerda com a lista de tarefas e o painel de versionamento, direita com o terminal em cima e os botões de comando embaixo. O agente não precisa mais tocar no git sozinho: ele prepara as tarefas e quem executa é o usuário, pelo Gerenciador.

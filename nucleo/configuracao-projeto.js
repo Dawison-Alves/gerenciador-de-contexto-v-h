@@ -5,8 +5,15 @@
  *
  * Arquivo: `<dadosDir>/configuracao-projetos.json`, formato versionado:
  *   { versao: 1, projetos: { <caminho>: { tipo, estagio,
+ *       modoAgente: 'automatico'|'manual'|'personalizado',
  *       granularidade: { commit, push, versao, tag, release },
  *       comandosSalvos: [{ nome, comando }] } } }
+ *
+ * Modo de agente (1.8.2): Automático é o padrão (uso de hoje: o agente
+ * commita direto, sem fila do git); Manual põe tudo na fila;
+ * Personalizado abre as opções individuais. Configuração antiga, sem
+ * `modoAgente`, migra pelo que a granularidade salva já dizia — ninguém
+ * muda de comportamento na migração.
  *
  * Ao salvar a configuração do projeto, o Gerenciador REESCREVE a seção
  * gerenciada do `AGENTS.md` do projeto (delimitada por marcadores) com
@@ -61,15 +68,43 @@ function escreverAtomico(caminho, texto) {
 
 function normalizarConfiguracao(valor, preconfiguracao) {
     const objeto = valor && typeof valor === 'object' ? valor : {};
-    const padraoGranularidade = preconfiguracao
-        ? preconfiguracao.granularidadePadrao
+    const granularidadeBruta = objeto.granularidade && typeof objeto.granularidade === 'object'
+        ? objeto.granularidade
         : null;
+    const temGranularidadeSalva = granularidadeBruta !== null
+        && preconfiguracoes.OPERACOES.some((operacao) => granularidadeBruta[operacao] !== undefined);
+    let modoAgente;
+    let granularidade;
+    if (preconfiguracoes.MODOS_AGENTE.includes(objeto.modoAgente)) {
+        modoAgente = objeto.modoAgente;
+        granularidade = modoAgente === 'personalizado'
+            ? preconfiguracoes.normalizarGranularidade(
+                granularidadeBruta,
+                // Personalizado sem detalhe salvo: manual é o lado seguro
+                // (nada executa sozinho sem o usuário ter escolhido).
+                Object.fromEntries(preconfiguracoes.OPERACOES.map((operacao) => [operacao, 'manual'])),
+            )
+            : preconfiguracoes.granularidadeDoModo(modoAgente);
+    } else if (temGranularidadeSalva) {
+        // Migração: operação ausente numa granularidade antiga continua
+        // manual, como era o padrão quando ela foi salva.
+        granularidade = preconfiguracoes.normalizarGranularidade(
+            granularidadeBruta,
+            Object.fromEntries(preconfiguracoes.OPERACOES.map((operacao) => [operacao, 'manual'])),
+        );
+        modoAgente = preconfiguracoes.modoDaGranularidade(granularidade);
+    } else {
+        // Projeto novo ou nunca configurado: Automático, o padrão de hoje.
+        modoAgente = 'automatico';
+        granularidade = preconfiguracoes.granularidadeDoModo('automatico');
+    }
     return {
         tipo: typeof objeto.tipo === 'string' && objeto.tipo.trim() !== ''
             ? objeto.tipo.trim()
             : 'generico',
         estagio: preconfiguracoes.ESTAGIOS.includes(objeto.estagio) ? objeto.estagio : 'pre-alfa',
-        granularidade: preconfiguracoes.normalizarGranularidade(objeto.granularidade, padraoGranularidade),
+        modoAgente,
+        granularidade,
         comandosSalvos: Array.isArray(objeto.comandosSalvos)
             ? objeto.comandosSalvos
                 .filter((item) => item && typeof item.nome === 'string' && typeof item.comando === 'string'
@@ -121,7 +156,7 @@ function salvarConfiguracoes(dadosDir, valor) {
     return normalizadas;
 }
 
-/** Configuração de um projeto (padrão genérico/manual se nunca configurou). */
+/** Configuração de um projeto (padrão genérico/Automático se nunca configurou). */
 function lerConfiguracaoProjeto(dadosDir, caminhoProjeto) {
     const todas = carregarConfiguracoes(dadosDir);
     const salva = todas.projetos[String(caminhoProjeto ?? '').trim()];
@@ -167,6 +202,8 @@ function textoSecaoGerenciada(configuracao, preconfiguracao) {
         '> projeto. Não edite à mão: mude na tela de configuração do projeto.',
         '',
         '- Tipo de projeto: ' + tipo.nome + '. Estágio do produto: ' + estagio + '.',
+        '- Modo de agente: ' + (preconfiguracoes.ROTULO_MODO_AGENTE[config.modoAgente]
+            || config.modoAgente) + '.',
     ];
     if (config.estagio === 'pre-alfa') {
         linhas.push('- Pré-alfa é interno e não público: sem tag e sem versão publicada até virar alfa.');
@@ -192,15 +229,21 @@ function textoSecaoGerenciada(configuracao, preconfiguracao) {
         '- CHANGELOG: toda versão ganha entrada no `CHANGELOG.md` com o que foi',
         '  adicionado, alterado e corrigido. Prepare a entrada junto com a',
         '  sugestão de número.',
-        '- Fila do git: `contexto/fila-git.md`, lida e escrita só no checkpoint',
-        '  "atualize o contexto". Uma tarefa para cada commit que você faria,',
-        '  com ID estável (G-001, G-002...), tipo (commit, commit+push, versao,',
-        '  tag, release), status, mensagem sugerida e arquivos. Tarefa de',
-        '  versão leva a versão sugerida, o motivo e a entrada do CHANGELOG',
-        '  preparada. O Gerenciador apaga a tarefa após a execução com sucesso;',
-        '  no git o arquivo está sempre limpo.',
-        '- O que você faz sozinho e o que espera o usuário no Gerenciador:',
+        '- Sem repositório git na pasta: avise o usuário e não invente commit,',
+        '  tag ou push; siga o trabalho sem git até ele inicializar o repositório.',
     );
+    if (preconfiguracoes.temOperacaoManual(config.granularidade)) {
+        linhas.push(
+            '- Fila do git: `contexto/fila-git.md`, lida e escrita só no checkpoint',
+            '  "atualize o contexto". Uma tarefa para cada commit que você faria,',
+            '  com ID estável (G-001, G-002...), tipo (commit, commit+push, versao,',
+            '  tag, release), status, mensagem sugerida e arquivos. Tarefa de',
+            '  versão leva a versão sugerida, o motivo e a entrada do CHANGELOG',
+            '  preparada. O Gerenciador apaga a tarefa após a execução com sucesso;',
+            '  no git o arquivo está sempre limpo.',
+        );
+    }
+    linhas.push('- O que você faz sozinho e o que espera o usuário no Gerenciador:');
     for (const operacao of preconfiguracoes.OPERACOES) {
         const modo = config.granularidade[operacao];
         linhas.push('  - ' + ROTULO_OPERACAO[operacao] + ': '
@@ -216,31 +259,16 @@ function textoSecaoGerenciada(configuracao, preconfiguracao) {
 }
 
 /**
- * Reescreve só a seção gerenciada do AGENTS.md da raiz do projeto,
- * preservando todo o resto do arquivo. A seção mora na área de
- * Comandos: com os títulos de área presentes, ela entra (ou volta)
- * antes do `# Funcionamento do contexto`, nunca dentro dele. Sem
- * AGENTS.md (ou com ele vazio), NÃO cria arquivo órfão: devolve
- * `aplicada: false` e a seção só entra depois da instalação do
- * contexto. Respeita o fim de linha predominante (CRLF/LF).
+ * Monta o AGENTS com a seção gerenciada atualizada, sem gravar nada.
+ * A seção mora na área de Comandos: com os títulos de área presentes,
+ * ela entra (ou volta) antes do `# Funcionamento do contexto`, nunca
+ * dentro dele. Texto vazio devolve null (o Gerenciador nunca cria o
+ * AGENTS a partir da seção). Respeita CRLF/LF do arquivo.
  */
-function reescreverAgents(raizProjeto, configuracao, preconfiguracao) {
-    const raiz = path.resolve(String(raizProjeto ?? '').trim());
-    if (!raiz || !fs.existsSync(raiz)) {
-        throw new Error('Pasta do projeto não encontrada.');
-    }
-    const caminho = path.join(raiz, 'AGENTS.md');
-    let atual;
-    try {
-        atual = fs.readFileSync(caminho, 'utf8');
-    } catch (erro) {
-        if (erro && erro.code === 'ENOENT') {
-            return { caminho, criou: false, aplicada: false, motivo: 'sem-agents' };
-        }
-        throw erro;
-    }
+function montarAgentsGerenciado(textoAtual, configuracao, preconfiguracao) {
+    const atual = String(textoAtual ?? '');
     if (atual.trim() === '') {
-        return { caminho, criou: false, aplicada: false, motivo: 'agents-vazio' };
+        return null;
     }
     const secao = textoSecaoGerenciada(configuracao, preconfiguracao);
     const crlf = atual.includes('\r\n');
@@ -257,15 +285,42 @@ function reescreverAgents(raizProjeto, configuracao, preconfiguracao) {
         semSecao = depois === '' ? antes + quebra : antes + quebra + quebra + depois;
     }
     const tituloFuncionamento = semSecao.search(/^# Funcionamento do contexto\s*$/m);
-    let novo;
     if (tituloFuncionamento !== -1) {
         const antes = semSecao.slice(0, tituloFuncionamento).replace(/\s+$/, '');
         const depois = semSecao.slice(tituloFuncionamento);
-        novo = antes + quebra + quebra + secaoFinal + quebra + quebra + depois;
-    } else {
-        novo = semSecao.replace(/\s+$/, '') + quebra + quebra + secaoFinal + quebra;
+        return antes + quebra + quebra + secaoFinal + quebra + quebra + depois;
     }
-    escreverAtomico(caminho, novo);
+    return semSecao.replace(/\s+$/, '') + quebra + quebra + secaoFinal + quebra;
+}
+
+/**
+ * Reescreve só a seção gerenciada do AGENTS.md da raiz do projeto,
+ * preservando todo o resto do arquivo. Sem AGENTS.md (ou com ele
+ * vazio), NÃO cria arquivo órfão: devolve `aplicada: false` e a seção
+ * só entra depois da instalação do contexto.
+ */
+function reescreverAgents(raizProjeto, configuracao, preconfiguracao) {
+    const raiz = path.resolve(String(raizProjeto ?? '').trim());
+    if (!raiz || !fs.existsSync(raiz)) {
+        throw new Error('Pasta do projeto não encontrada.');
+    }
+    const caminho = path.join(raiz, 'AGENTS.md');
+    let atual;
+    try {
+        atual = fs.readFileSync(caminho, 'utf8');
+    } catch (erro) {
+        if (erro && erro.code === 'ENOENT') {
+            return { caminho, criou: false, aplicada: false, motivo: 'sem-agents' };
+        }
+        throw erro;
+    }
+    const novo = montarAgentsGerenciado(atual, configuracao, preconfiguracao);
+    if (novo === null) {
+        return { caminho, criou: false, aplicada: false, motivo: 'agents-vazio' };
+    }
+    if (novo !== atual) {
+        escreverAtomico(caminho, novo);
+    }
     return { caminho, criou: false, aplicada: true };
 }
 
@@ -279,5 +334,6 @@ module.exports = {
     lerConfiguracaoProjeto,
     salvarConfiguracaoProjeto,
     textoSecaoGerenciada,
+    montarAgentsGerenciado,
     reescreverAgents,
 };

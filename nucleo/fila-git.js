@@ -23,6 +23,11 @@
  * estão sempre cumpridas, o arquivo entra no repositório sempre limpo.
  *
  * Escrita atômica (temporário + renomear), como no resto do núcleo.
+ * A escrita é CIRÚRGICA (1.8.2): remover/marcar/adicionar mexe só no
+ * bloco daquela tarefa e preserva o resto do arquivo byte a byte —
+ * cabeçalho com a descrição do formato incluído. O exemplo de formato
+ * no cabeçalho vive em blockquote (`> ## G-001 — commit`) e nunca é
+ * lido como tarefa.
  */
 
 const fs = require('node:fs');
@@ -40,6 +45,17 @@ const CABECALHO = [
     '> cada tarefa depois da execução com sucesso; se falhar, a tarefa',
     '> fica marcada como "falhou" com o erro anotado. No git este arquivo',
     '> está sempre limpo: as tarefas commitadas já foram cumpridas.',
+    '>',
+    '> Formato de cada tarefa:',
+    '>',
+    '> ## G-001 — commit',
+    '> - Status: preparada',
+    '> - Mensagem: feat: descrição curta',
+    '> - Arquivos: caminho/do/arquivo.js, outro/arquivo.md',
+    '>',
+    '> Tipos: commit, commit+push, versao, tag, release. Tarefa de versão',
+    '> leva também "- Versão sugerida:", "- Motivo:" e "- Changelog:" com a',
+    '> entrada preparada.',
     '',
 ].join('\n');
 
@@ -83,45 +99,46 @@ function normalizarTipo(valor) {
 }
 
 /**
- * Lê o markdown da fila e devolve as tarefas na ordem do arquivo.
- * Texto fora dos itens (cabeçalho, comentários) é ignorado na leitura e
- * preservado na escrita apenas como cabeçalho padrão.
+ * Divide o texto da fila no prefixo (cabeçalho e qualquer texto antes
+ * da primeira tarefa) e nos blocos de cada tarefa, preservando cada
+ * fatia exata. Título de tarefa é `## G-###` no início da linha — o
+ * exemplo em blockquote do cabeçalho (`> ## G-001`) não conta.
+ * Trabalha em LF; quem grava restaura CRLF se o arquivo era CRLF.
  */
-function interpretarFila(texto) {
-    const linhas = String(texto ?? '').split(/\r?\n/);
-    const tarefas = [];
-    let atual = null;
-    let campoMultilinha = null;
+function dividirFila(texto) {
+    const limpo = String(texto ?? '').replace(/\r\n/g, '\n');
+    const regex = /^##\s+(G-\d+)\s*(?:[—–-]\s*(.+?))?\s*$/gm;
+    const inicios = [];
+    let casamento;
+    while ((casamento = regex.exec(limpo)) !== null) {
+        inicios.push({ id: casamento[1], tipoBruto: casamento[2], inicio: casamento.index });
+    }
+    if (!inicios.length) {
+        return { prefixo: limpo, blocos: [] };
+    }
+    const blocos = inicios.map((item, indice) => ({
+        id: item.id,
+        tipoBruto: item.tipoBruto,
+        texto: limpo.slice(item.inicio, indice + 1 < inicios.length ? inicios[indice + 1].inicio : limpo.length),
+    }));
+    return { prefixo: limpo.slice(0, inicios[0].inicio), blocos };
+}
 
-    const fechar = () => {
-        if (atual) {
-            atual.changelog = (atual.changelog || '').trim();
-            tarefas.push(atual);
-        }
-        atual = null;
-        campoMultilinha = null;
+/** Campos de um bloco de tarefa (o título já veio de `dividirFila`). */
+function interpretarBloco(bloco) {
+    const tarefa = {
+        id: bloco.id,
+        tipo: normalizarTipo(bloco.tipoBruto),
+        status: 'preparada',
+        mensagem: '',
+        arquivos: [],
+        versaoSugerida: '',
+        motivo: '',
+        changelog: '',
+        erro: '',
     };
-
-    for (const linha of linhas) {
-        const titulo = linha.match(/^##\s+(G-\d+)\s*(?:[—–-]\s*(.+?))?\s*$/);
-        if (titulo) {
-            fechar();
-            atual = {
-                id: titulo[1],
-                tipo: normalizarTipo(titulo[2]),
-                status: 'preparada',
-                mensagem: '',
-                arquivos: [],
-                versaoSugerida: '',
-                motivo: '',
-                changelog: '',
-                erro: '',
-            };
-            continue;
-        }
-        if (!atual) {
-            continue;
-        }
+    let campoMultilinha = null;
+    for (const linha of bloco.texto.split('\n').slice(1)) {
         const campo = linha.match(/^-\s+([^:]+):\s?(.*)$/);
         if (campo) {
             const nome = campo[1].trim().toLowerCase()
@@ -129,36 +146,44 @@ function interpretarFila(texto) {
             const valor = campo[2].trim();
             campoMultilinha = null;
             if (nome === 'status') {
-                atual.status = STATUS.includes(valor.toLowerCase()) ? valor.toLowerCase() : 'preparada';
+                tarefa.status = STATUS.includes(valor.toLowerCase()) ? valor.toLowerCase() : 'preparada';
             } else if (nome === 'mensagem') {
-                atual.mensagem = valor;
+                tarefa.mensagem = valor;
             } else if (nome === 'arquivos') {
-                atual.arquivos = valor.split(',').map((item) => item.trim()).filter(Boolean);
+                tarefa.arquivos = valor.split(',').map((item) => item.trim()).filter(Boolean);
             } else if (nome === 'versao sugerida' || nome === 'versao') {
-                atual.versaoSugerida = valor.replace(/^v/, '');
+                tarefa.versaoSugerida = valor.replace(/^v/, '');
             } else if (nome === 'motivo') {
-                atual.motivo = valor;
+                tarefa.motivo = valor;
             } else if (nome === 'erro') {
-                atual.erro = valor;
+                tarefa.erro = valor;
             } else if (nome === 'changelog') {
-                atual.changelog = valor;
+                tarefa.changelog = valor;
                 campoMultilinha = 'changelog';
             }
             continue;
         }
         // Continuação indentada do campo Changelog (entrada com várias linhas).
         if (campoMultilinha === 'changelog' && /^\s+\S/.test(linha)) {
-            atual.changelog += '\n' + linha.trim();
+            tarefa.changelog += '\n' + linha.trim();
         }
     }
-    fechar();
-    return tarefas;
+    tarefa.changelog = (tarefa.changelog || '').trim();
+    return tarefa;
 }
 
-/** Serializa as tarefas de volta para o markdown da fila. */
-function serializarFila(tarefas) {
-    const partes = [CABECALHO];
-    for (const tarefa of tarefas) {
+/**
+ * Lê o markdown da fila e devolve as tarefas na ordem do arquivo.
+ * Texto fora dos itens (cabeçalho, comentários) não é tarefa.
+ */
+function interpretarFila(texto) {
+    return dividirFila(texto).blocos.map(interpretarBloco);
+}
+
+/** Bloco markdown de uma tarefa (termina com linha em branco). */
+function serializarTarefa(tarefa) {
+    const partes = [];
+    {
         partes.push('## ' + tarefa.id + ' — ' + tarefa.tipo);
         partes.push('- Status: ' + tarefa.status);
         if (tarefa.mensagem) partes.push('- Mensagem: ' + tarefa.mensagem);
@@ -178,6 +203,11 @@ function serializarFila(tarefas) {
         partes.push('');
     }
     return partes.join('\n');
+}
+
+/** Serializa as tarefas de volta para o markdown da fila (cabeçalho + blocos). */
+function serializarFila(tarefas) {
+    return CABECALHO + '\n' + (Array.isArray(tarefas) ? tarefas : []).map(serializarTarefa).join('');
 }
 
 /** Lê a fila; arquivo ausente = fila vazia (projeto ainda sem o arquivo). */
@@ -202,6 +232,34 @@ function gravarFila(contextoDir, tarefas) {
     return { caminho, existe: true, tarefas };
 }
 
+/**
+ * Lê o arquivo cru para escrita cirúrgica: devolve o texto em LF e se
+ * ele era CRLF, para restaurar as quebras ao gravar. Arquivo ausente
+ * devolve `existe: false` (quem chama decide se cria).
+ */
+function lerTextoFila(contextoDir) {
+    const caminho = caminhoFila(contextoDir);
+    try {
+        const bruto = fs.readFileSync(caminho, 'utf8');
+        return {
+            caminho, existe: true, crlf: bruto.includes('\r\n'),
+            texto: bruto.replace(/\r\n/g, '\n'),
+        };
+    } catch (erro) {
+        if (erro && erro.code === 'ENOENT') {
+            return { caminho, existe: false, crlf: false, texto: '' };
+        }
+        throw erro;
+    }
+}
+
+function gravarTextoFila(contextoDir, textoLf, crlf) {
+    const caminho = caminhoFila(contextoDir);
+    fs.mkdirSync(path.dirname(caminho), { recursive: true });
+    escreverAtomico(caminho, crlf ? textoLf.replace(/\n/g, '\r\n') : textoLf);
+    return caminho;
+}
+
 /** Próximo ID estável (G-001, G-002...), nunca reutilizando um da fila. */
 function proximoId(tarefas) {
     let maior = 0;
@@ -214,9 +272,14 @@ function proximoId(tarefas) {
     return 'G-' + String(maior + 1).padStart(3, '0');
 }
 
-/** Adiciona uma tarefa preparada (usado em testes e na montagem manual). */
+/**
+ * Adiciona uma tarefa preparada (testes e montagem manual) ANEXANDO o
+ * bloco ao fim do arquivo — o que já estava lá fica intacto. Sem
+ * arquivo (ou arquivo vazio), cria com o cabeçalho de formato.
+ */
 function adicionarTarefa(contextoDir, campos) {
-    const { tarefas } = lerFila(contextoDir);
+    const atual = lerTextoFila(contextoDir);
+    const tarefas = interpretarFila(atual.texto);
     const entrada = campos && typeof campos === 'object' ? campos : {};
     const tarefa = {
         id: proximoId(tarefas),
@@ -231,32 +294,66 @@ function adicionarTarefa(contextoDir, campos) {
         changelog: String(entrada.changelog ?? '').trim(),
         erro: '',
     };
-    tarefas.push(tarefa);
-    gravarFila(contextoDir, tarefas);
+    const base = atual.texto.trim() === '' ? CABECALHO + '\n' : atual.texto.replace(/\n*$/, '\n\n');
+    gravarTextoFila(contextoDir, base + serializarTarefa(tarefa), atual.crlf);
     return tarefa;
 }
 
-/** Apaga a tarefa (execução com sucesso ou exclusão pelo usuário). */
+/**
+ * Apaga SÓ o bloco da tarefa (execução com sucesso ou exclusão pelo
+ * usuário). Cabeçalho, exemplo de formato e as outras tarefas ficam
+ * byte a byte como estavam.
+ */
 function removerTarefa(contextoDir, id) {
-    const { tarefas } = lerFila(contextoDir);
-    const restantes = tarefas.filter((tarefa) => tarefa.id !== id);
-    if (restantes.length === tarefas.length) {
+    const atual = lerTextoFila(contextoDir);
+    if (!atual.existe) {
         return false;
     }
-    gravarFila(contextoDir, restantes);
+    const { prefixo, blocos } = dividirFila(atual.texto);
+    const restantes = blocos.filter((bloco) => bloco.id !== id);
+    if (restantes.length === blocos.length) {
+        return false;
+    }
+    gravarTextoFila(contextoDir, prefixo + restantes.map((bloco) => bloco.texto).join(''), atual.crlf);
     return true;
 }
 
-/** Mantém a tarefa marcada "falhou", com o erro anotado. */
+/**
+ * Mantém a tarefa marcada "falhou", com o erro anotado — editando só
+ * as linhas Status/Erro dentro do bloco dela.
+ */
 function marcarFalha(contextoDir, id, erro) {
-    const { tarefas } = lerFila(contextoDir);
-    const tarefa = tarefas.find((item) => item.id === id);
-    if (!tarefa) {
+    const atual = lerTextoFila(contextoDir);
+    if (!atual.existe) {
         return false;
     }
-    tarefa.status = 'falhou';
-    tarefa.erro = String(erro ?? 'Falha sem detalhes.').trim();
-    gravarFila(contextoDir, tarefas);
+    const { prefixo, blocos } = dividirFila(atual.texto);
+    const bloco = blocos.find((item) => item.id === id);
+    if (!bloco) {
+        return false;
+    }
+    const mensagemErro = String(erro ?? 'Falha sem detalhes.').trim().replace(/\s*\n\s*/g, ' ');
+    const linhas = bloco.texto.split('\n');
+    let viuStatus = false;
+    let viuErro = false;
+    for (let i = 1; i < linhas.length; i += 1) {
+        if (/^-\s+Status:/i.test(linhas[i])) {
+            linhas[i] = '- Status: falhou';
+            viuStatus = true;
+        } else if (/^-\s+Erro:/i.test(linhas[i])) {
+            linhas[i] = '- Erro: ' + mensagemErro;
+            viuErro = true;
+        }
+    }
+    if (!viuStatus) {
+        linhas.splice(1, 0, '- Status: falhou');
+    }
+    if (!viuErro) {
+        const indiceStatus = linhas.findIndex((linha) => /^-\s+Status:/i.test(linha));
+        linhas.splice(indiceStatus + 1, 0, '- Erro: ' + mensagemErro);
+    }
+    bloco.texto = linhas.join('\n');
+    gravarTextoFila(contextoDir, prefixo + blocos.map((item) => item.texto).join(''), atual.crlf);
     return true;
 }
 
@@ -272,7 +369,9 @@ module.exports = {
     CABECALHO,
     caminhoFila,
     normalizarTipo,
+    dividirFila,
     interpretarFila,
+    serializarTarefa,
     serializarFila,
     lerFila,
     gravarFila,

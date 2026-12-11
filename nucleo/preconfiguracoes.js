@@ -17,6 +17,16 @@ const path = require('node:path');
 const PASTA_PRECONFIGURACOES = path.join(__dirname, '..', 'preconfiguracoes');
 
 const OPERACOES = ['commit', 'push', 'versao', 'tag', 'release'];
+/* Modo de agente (1.8.2): Automático e Manual aplicam o modo em todas
+   as operações; Personalizado abre as opções individuais. O padrão é
+   Automático — o uso de hoje, em que o agente commita direto e não
+   existe fila do git. */
+const MODOS_AGENTE = ['automatico', 'manual', 'personalizado'];
+const ROTULO_MODO_AGENTE = {
+    automatico: 'Automático',
+    manual: 'Manual',
+    personalizado: 'Personalizado',
+};
 const ESTAGIOS = ['pre-alfa', 'alfa', 'beta', 'estavel'];
 const ROTULO_ESTAGIO = {
     'pre-alfa': 'Pré-alfa',
@@ -32,9 +42,36 @@ function normalizarGranularidade(valor, padrao) {
     const resultado = {};
     for (const operacao of OPERACOES) {
         const escolhido = entrada[operacao] !== undefined ? entrada[operacao] : base[operacao];
-        resultado[operacao] = escolhido === 'automatico' ? 'automatico' : 'manual';
+        resultado[operacao] = escolhido === 'manual' ? 'manual' : 'automatico';
     }
     return resultado;
+}
+
+/** Granularidade de um modo: Automático/Manual valem para tudo. */
+function granularidadeDoModo(modo, granularidade) {
+    if (modo === 'automatico' || modo === 'manual') {
+        const resultado = {};
+        for (const operacao of OPERACOES) {
+            resultado[operacao] = modo;
+        }
+        return resultado;
+    }
+    return normalizarGranularidade(granularidade);
+}
+
+/** Modo que uma granularidade salva representa (migração sem mudar comportamento). */
+function modoDaGranularidade(granularidade) {
+    const valores = OPERACOES.map((operacao) => (
+        granularidade && granularidade[operacao] === 'manual' ? 'manual' : 'automatico'
+    ));
+    if (valores.every((valor) => valor === 'automatico')) return 'automatico';
+    if (valores.every((valor) => valor === 'manual')) return 'manual';
+    return 'personalizado';
+}
+
+/** Há alguma operação manual? É o que faz a fila do git existir. */
+function temOperacaoManual(granularidade) {
+    return OPERACOES.some((operacao) => granularidade && granularidade[operacao] === 'manual');
 }
 
 function normalizarPreconfiguracao(valor, arquivo) {
@@ -109,6 +146,11 @@ function lerPreconfiguracao(id, pasta) {
 module.exports = {
     PASTA_PRECONFIGURACOES,
     OPERACOES,
+    MODOS_AGENTE,
+    ROTULO_MODO_AGENTE,
+    granularidadeDoModo,
+    modoDaGranularidade,
+    temOperacaoManual,
     ESTAGIOS,
     ROTULO_ESTAGIO,
     normalizarGranularidade,

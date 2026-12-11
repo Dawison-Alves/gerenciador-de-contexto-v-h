@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const leitor = require('../nucleo/leitor');
@@ -24,6 +24,11 @@ const modelo = carregarModulo('../nucleo/modelo');
 const padroes = carregarModulo('../nucleo/padroes');
 const atualizacao = carregarModulo('../nucleo/atualizacao');
 const atualizador = carregarModulo('../electron/atualizador');
+const preconfiguracoes = carregarModulo('../nucleo/preconfiguracoes');
+const configuracaoProjeto = carregarModulo('../nucleo/configuracao-projeto');
+const filaGit = carregarModulo('../nucleo/fila-git');
+const versionamento = carregarModulo('../nucleo/versionamento');
+const git = carregarModulo('../nucleo/git');
 
 app.setName('Gerenciador de Contexto');
 
@@ -118,6 +123,89 @@ function dadosDir() {
     return app.getPath('userData');
 }
 
+/* ---------- Selo de tarefas esperando (1.7.0) ---------- */
+
+/**
+ * Selo sobre o ícone do app na barra de tarefas do Windows
+ * (`setOverlayIcon`); em outros sistemas, `app.setBadgeCount`.
+ * Sem toast: o selo avisa sem interromper.
+ */
+function definirSelo(quantidade) {
+    const total = Number.isFinite(quantidade) ? Math.max(0, Math.floor(quantidade)) : 0;
+    try {
+        if (typeof app.setBadgeCount === 'function') {
+            app.setBadgeCount(total);
+        }
+    } catch {
+        // Plataforma sem selo: segue sem.
+    }
+    if (!janela || process.platform !== 'win32') {
+        return total;
+    }
+    try {
+        if (total === 0) {
+            janela.setOverlayIcon(null, '');
+        } else {
+            const nome = total > 9 ? 'selo-9mais.png' : 'selo-' + total + '.png';
+            const icone = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', nome));
+            janela.setOverlayIcon(icone.isEmpty() ? null : icone,
+                total + (total === 1 ? ' tarefa de git esperando' : ' tarefas de git esperando'));
+        }
+    } catch {
+        // Selo é aviso, nunca motivo para derrubar o app.
+    }
+    return total;
+}
+
+/* Observação da fila do git do projeto aberto: quando o agente escreve
+   no checkpoint, a tela recebe o aviso e o selo atualiza. */
+let observadorFila = null;
+let pastaObservada = null;
+
+function observarFila(contextoDir) {
+    const alvo = contextoDir ? path.resolve(contextoDir) : null;
+    if (alvo === pastaObservada) {
+        return;
+    }
+    if (observadorFila) {
+        try { observadorFila.close(); } catch { /* já fechado */ }
+        observadorFila = null;
+    }
+    pastaObservada = alvo;
+    if (!alvo || !filaGit) {
+        return;
+    }
+    let temporizador = null;
+    try {
+        observadorFila = fs.watch(alvo, (_evento, nomeArquivo) => {
+            if (nomeArquivo && String(nomeArquivo) !== filaGit.NOME_ARQUIVO) {
+                return;
+            }
+            clearTimeout(temporizador);
+            temporizador = setTimeout(() => {
+                try {
+                    const { tarefas } = filaGit.lerFila(alvo);
+                    definirSelo(filaGit.contarEsperando(tarefas));
+                } catch {
+                    // Fila ilegível no meio da escrita: a tela relê depois.
+                }
+                if (janela && !janela.isDestroyed()) {
+                    janela.webContents.send('fila:alterada');
+                }
+            }, 250);
+        });
+    } catch {
+        observadorFila = null;
+    }
+}
+
+/** Transmissão da saída do terminal fake para a tela, pedaço a pedaço. */
+function transmitirSaida(textoSaida) {
+    if (janela && !janela.isDestroyed()) {
+        janela.webContents.send('git:saida', textoSaida);
+    }
+}
+
 function registrarIpc() {
     ipcMain.handle('painel:ler', (_evento, pasta) => {
         try {
@@ -177,7 +265,10 @@ function registrarIpc() {
             if (erro) {
                 return { ok: false, erro };
             }
-            const dados = leitor.lerContextoCompleto(resolvida.contexto);
+            // A raiz do projeto, não a pasta do contexto: lerContextoCompleto
+            // resolve de novo e `dados.raiz` precisa ser a raiz (1.7.0: a
+            // área do git e a configuração trabalham na raiz).
+            const dados = leitor.lerContextoCompleto(resolvida.raiz);
             dados.lidoEm = leitor.agora();
             return { ok: true, dados };
         } catch (erro) {
@@ -970,6 +1061,418 @@ function registrarIpc() {
         } catch (erro) {
             return { ok: false, erro: erro.message };
         }
+    });
+
+    /* ---------- Configuração do projeto e área do git (1.7.0) ---------- */
+
+    ipcMain.handle('painel:configuracaoProjeto', (_evento, pasta) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(configuracaoProjeto, 'lerConfiguracaoProjeto')
+                || erroFuncaoAusente(preconfiguracoes, 'listarPreconfiguracoes');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const caminho = texto(pasta).trim();
+            const { tipos, erros } = preconfiguracoes.listarPreconfiguracoes();
+            return {
+                ok: true,
+                dados: {
+                    tipos,
+                    errosPreconfiguracao: erros,
+                    estagios: preconfiguracoes.ESTAGIOS.map((id) => ({
+                        id, nome: preconfiguracoes.ROTULO_ESTAGIO[id],
+                    })),
+                    operacoes: preconfiguracoes.OPERACOES,
+                    configuracao: caminho
+                        ? configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), caminho)
+                        : null,
+                },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:salvarConfiguracaoProjeto', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(configuracaoProjeto, 'salvarConfiguracaoProjeto');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const caminho = texto(pedido.caminho).trim();
+            const nome = texto(pedido.nome).trim();
+            if (!caminho) {
+                return { ok: false, erro: 'Escolha a pasta do projeto.' };
+            }
+            const existente = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), caminho);
+            const configuracao = configuracaoProjeto.salvarConfiguracaoProjeto(dadosDir(), caminho, {
+                tipo: texto(pedido.tipo),
+                estagio: texto(pedido.estagio),
+                granularidade: pedido.granularidade && typeof pedido.granularidade === 'object'
+                    ? pedido.granularidade
+                    : {},
+                comandosSalvos: Array.isArray(pedido.comandosSalvos)
+                    ? pedido.comandosSalvos
+                    : existente.comandosSalvos,
+            });
+            // A configuração é do Gerenciador; o AGENTS.md do projeto é
+            // reescrito só na seção gerenciada, preservando o resto.
+            let agents = null;
+            try {
+                agents = configuracaoProjeto.reescreverAgents(
+                    caminho, configuracao, preconfiguracoes.lerPreconfiguracao(configuracao.tipo),
+                );
+            } catch (erroAgents) {
+                return {
+                    ok: false,
+                    erro: 'Configuração salva, mas não consegui reescrever o AGENTS.md: '
+                        + erroAgents.message,
+                };
+            }
+            if (projetos && typeof projetos.adicionarProjeto === 'function') {
+                projetos.adicionarProjeto(dadosDir(), nome || path.basename(caminho), caminho);
+            }
+            return {
+                ok: true,
+                dados: {
+                    configuracao,
+                    agents,
+                    projetos: projetos ? projetos.carregarProjetos(dadosDir()) : null,
+                },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitEstado', async (_evento, pasta) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(git, 'estadoGit')
+                || erroFuncaoAusente(filaGit, 'lerFila');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const { resolvida, erro } = resolverContexto(pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            observarFila(resolvida.contexto);
+            const configuracao = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), resolvida.raiz);
+            const preconfiguracao = preconfiguracoes.lerPreconfiguracao(configuracao.tipo)
+                || preconfiguracoes.lerPreconfiguracao('generico');
+            const fila = filaGit.lerFila(resolvida.contexto);
+            definirSelo(filaGit.contarEsperando(fila.tarefas));
+            const estado = await git.estadoGit(resolvida.raiz);
+            const versao = versionamento.lerVersaoProjeto(resolvida.raiz, preconfiguracao);
+            const sugestao = estado.ehRepositorio
+                ? versionamento.sugerirVersao(
+                    versao.atual || '0.0.0', estado.mensagensDesdeTag || [], configuracao.estagio,
+                )
+                : null;
+            const tarefaVersao = fila.tarefas.find((tarefa) => tarefa.tipo === 'versao');
+            return {
+                ok: true,
+                dados: {
+                    raiz: resolvida.raiz,
+                    contexto: resolvida.contexto,
+                    configuracao,
+                    preconfiguracao,
+                    fila: fila.tarefas,
+                    filaExiste: fila.existe,
+                    estado,
+                    versao,
+                    sugestao,
+                    proximaVersao: tarefaVersao
+                        ? { versao: tarefaVersao.versaoSugerida, motivo: tarefaVersao.motivo, daFila: true }
+                        : (sugestao ? { versao: sugestao.versao, motivo: sugestao.motivo, daFila: false } : null),
+                    arvore: git.arvoreParaTela(),
+                },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitMontarComando', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(git, 'montarDaArvore');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const montado = git.montarDaArvore(
+                texto(pedido.categoria), texto(pedido.comando), texto(pedido.variacao),
+                pedido.campos && typeof pedido.campos === 'object' ? pedido.campos : {},
+            );
+            return {
+                ok: true,
+                dados: { ...montado, destrutivo: git.ehDestrutivo(montado.texto) },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitExecutar', async (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(git, 'executarPassos');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            let passos;
+            if (Array.isArray(pedido.passos) && pedido.passos.length) {
+                passos = pedido.passos
+                    .filter((passo) => passo && (Array.isArray(passo.argv) || typeof passo.texto === 'string'))
+                    .map((passo) => (Array.isArray(passo.argv)
+                        ? { argv: passo.argv.map((item) => String(item)) }
+                        : { texto: String(passo.texto) }));
+            } else if (texto(pedido.texto).trim()) {
+                passos = [{ texto: texto(pedido.texto).trim() }];
+            } else {
+                return { ok: false, erro: 'Nenhum comando para executar.' };
+            }
+            const textoComando = git.textoDosPassos(passos);
+            if (git.ehDestrutivo(textoComando) && pedido.confirmacaoHumana !== true) {
+                return {
+                    ok: false,
+                    erro: 'Comando destrutivo exige confirmação humana.',
+                    destrutivo: true,
+                };
+            }
+            const resultado = await git.executarPassos(resolvida.raiz, passos, {
+                aoReceberSaida: transmitirSaida,
+            });
+            return { ok: resultado.ok, dados: resultado, erro: resultado.erro };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitPublicarTarefa', async (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(git, 'publicarTarefa');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const resultado = await git.publicarTarefa(
+                resolvida.raiz, resolvida.contexto, texto(pedido.id),
+                {
+                    mensagem: typeof pedido.mensagem === 'string' ? pedido.mensagem : undefined,
+                    aoReceberSaida: transmitirSaida,
+                },
+            );
+            definirSelo(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
+            return { ok: resultado.ok, dados: resultado, erro: resultado.erro };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitAplicarVersaoTarefa', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(git, 'aplicarTarefaVersao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const configuracao = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), resolvida.raiz);
+            const preconfiguracao = preconfiguracoes.lerPreconfiguracao(configuracao.tipo)
+                || preconfiguracoes.lerPreconfiguracao('generico');
+            const resultado = git.aplicarTarefaVersao(
+                resolvida.raiz, resolvida.contexto, texto(pedido.id),
+                preconfiguracao, texto(pedido.versao),
+            );
+            definirSelo(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
+            return { ok: resultado.ok, dados: resultado, erro: resultado.erro };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitExcluirTarefa', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(filaGit, 'removerTarefa');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const removeu = filaGit.removerTarefa(resolvida.contexto, texto(pedido.id));
+            definirSelo(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
+            return { ok: true, dados: { removeu } };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitDiff', async (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(git, 'diffGit');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const resultado = await git.diffGit(resolvida.raiz, {
+                commit: texto(pedido.commit) || null,
+                arquivos: Array.isArray(pedido.arquivos)
+                    ? pedido.arquivos.map((item) => String(item))
+                    : null,
+            });
+            return { ok: resultado.ok, dados: resultado, erro: resultado.erro };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitCommitsVersao', async (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(git, 'commitsDaVersao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const commits = await git.commitsDaVersao(
+                resolvida.raiz, texto(pedido.tag), texto(pedido.tagAnterior) || null,
+            );
+            return { ok: true, dados: { commits } };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitSequenciaVersao', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(git, 'sequenciaVersao');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const configuracao = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), resolvida.raiz);
+            const preconfiguracao = preconfiguracoes.lerPreconfiguracao(configuracao.tipo)
+                || preconfiguracoes.lerPreconfiguracao('generico');
+            const passos = git.sequenciaVersao(preconfiguracao, texto(pedido.versao));
+            return {
+                ok: true,
+                dados: {
+                    passos,
+                    texto: git.textoDosPassos(passos.filter((passo) => passo.argv)),
+                    configuracao,
+                    preconfiguracao,
+                },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitSalvarComando', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(configuracaoProjeto, 'salvarConfiguracaoProjeto');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const atual = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), resolvida.raiz);
+            const nome = texto(pedido.nome).trim();
+            const comando = texto(pedido.comando).trim();
+            if (!nome || !comando) {
+                return { ok: false, erro: 'Informe o nome e o comando.' };
+            }
+            atual.comandosSalvos = atual.comandosSalvos.filter((item) => item.nome !== nome);
+            atual.comandosSalvos.push({ nome, comando });
+            const salva = configuracaoProjeto.salvarConfiguracaoProjeto(dadosDir(), resolvida.raiz, atual);
+            return { ok: true, dados: { comandosSalvos: salva.comandosSalvos } };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitExcluirComandoSalvo', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(configuracaoProjeto, 'salvarConfiguracaoProjeto');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const { resolvida, erro } = resolverContexto(pedido.pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const atual = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), resolvida.raiz);
+            atual.comandosSalvos = atual.comandosSalvos.filter((item) => item.nome !== texto(pedido.nome).trim());
+            const salva = configuracaoProjeto.salvarConfiguracaoProjeto(dadosDir(), resolvida.raiz, atual);
+            return { ok: true, dados: { comandosSalvos: salva.comandosSalvos } };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:gitAbrirTerminalExterno', async (_evento, pasta) => {
+        try {
+            const { resolvida, erro } = resolverContexto(pasta);
+            if (erro) {
+                return { ok: false, erro };
+            }
+            const { spawn } = require('node:child_process');
+            if (process.platform === 'win32') {
+                // Git Bash se existir; senão o cmd na pasta do projeto.
+                const candidatos = [
+                    'C:\\Program Files\\Git\\git-bash.exe',
+                    'C:\\Program Files (x86)\\Git\\git-bash.exe',
+                ];
+                const gitBash = candidatos.find((candidato) => fs.existsSync(candidato));
+                if (gitBash) {
+                    spawn(gitBash, ['--cd=' + resolvida.raiz], { detached: true, stdio: 'ignore' }).unref();
+                } else {
+                    spawn('cmd.exe', ['/K'], { cwd: resolvida.raiz, detached: true, stdio: 'ignore' }).unref();
+                }
+            } else if (process.platform === 'darwin') {
+                spawn('open', ['-a', 'Terminal', resolvida.raiz], { detached: true, stdio: 'ignore' }).unref();
+            } else {
+                spawn('x-terminal-emulator', [], { cwd: resolvida.raiz, detached: true, stdio: 'ignore' }).unref();
+            }
+            return { ok: true, dados: {} };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:definirSelo', (_evento, quantidade) => {
+        return { ok: true, dados: { quantidade: definirSelo(Number(quantidade)) } };
     });
 
     ipcMain.handle('painel:listar', (_evento, pasta) => {

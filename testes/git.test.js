@@ -203,7 +203,10 @@ test('configuração: salvar por projeto com granularidade, formato versionado',
         const lida = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir, '/projetos/imob');
         assert.equal(lida.tipo, 'laravel');
         assert.equal(lida.estagio, 'pre-alfa');
-        assert.equal(lida.granularidade.commit, 'automatico');
+        // Granularidade mista salva migra para Manual (1.8.3): qualquer
+        // operação manual preserva a fila, lado seguro.
+        assert.equal(lida.modoAgente, 'manual');
+        assert.equal(lida.granularidade.commit, 'manual');
         assert.equal(lida.granularidade.push, 'manual');
         assert.deepEqual(lida.comandosSalvos, [{ nome: 'status curto', comando: 'git status --short' }]);
         const bruto = JSON.parse(fs.readFileSync(path.join(dadosDir, 'configuracao-projetos.json'), 'utf8'));
@@ -213,29 +216,34 @@ test('configuração: salvar por projeto com granularidade, formato versionado',
     }
 });
 
-test('configuração: reescreve só a seção gerenciada do AGENTS.md, preservando o resto', () => {
+test('configuração: reescreve Permissões e checkpoint conforme o modo, sem seção separada', () => {
     const raiz = pastaTemporaria('gerenciador-contexto-vh-agents-');
     try {
         const original = '# Meu projeto\n\nRegra do usuário que não pode sumir.\n';
         fs.writeFileSync(path.join(raiz, 'AGENTS.md'), original);
-        const config = {
-            tipo: 'laravel', estagio: 'alfa',
-            granularidade: { commit: 'automatico', push: 'manual', versao: 'manual', tag: 'manual', release: 'manual' },
-        };
+        const config = { tipo: 'laravel', estagio: 'alfa', modoAgente: 'manual' };
         configuracaoProjeto.reescreverAgents(raiz, config, preconfiguracoes.lerPreconfiguracao('laravel'));
         let texto = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
         assert.match(texto, /Regra do usuário que não pode sumir\./);
-        assert.match(texto, /Tipo de projeto: Laravel\. Estágio do produto: Alfa\./);
-        assert.match(texto, /commit: automático/);
-        assert.match(texto, /git push: manual/);
-        assert.match(texto, /contexto\/fila-git\.md/);
+        assert.match(texto, /## Permissões/);
+        assert.match(texto, /o agente não executa git/);
+        assert.match(texto, /tipo de projeto Laravel; estágio Alfa; modo do agente Manual/);
+        assert.match(texto, /cada alteração vira uma tarefa de commit na fila/);
+        assert.equal(texto.includes('Git e versionamento (configurado'), false);
+        assert.equal(texto.includes('git-e-versionamento'), false);
 
-        // Salvar de novo substitui a seção, sem duplicar nem tocar no resto.
-        config.granularidade.commit = 'manual';
-        configuracaoProjeto.reescreverAgents(raiz, config, preconfiguracoes.lerPreconfiguracao('laravel'));
+        // Voltar para Automático restaura os textos automáticos, sem
+        // duplicar marcadores nem tocar no resto.
+        configuracaoProjeto.reescreverAgents(
+            raiz, { ...config, modoAgente: 'automatico' },
+            preconfiguracoes.lerPreconfiguracao('laravel'),
+        );
         texto = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
-        assert.equal(texto.match(/gerenciador:inicio/g).length, 1);
-        assert.match(texto, /commit: manual/);
+        assert.match(texto, /o agente controla o repositório/);
+        assert.match(texto, /cada alteração é um commit/);
+        assert.equal(texto.includes('fila-git'), false);
+        assert.equal(texto.match(/gerenciador:inicio permissoes-git/g).length, 1);
+        assert.equal(texto.match(/gerenciador:inicio checkpoint-git/g).length, 1);
         assert.match(texto, /Regra do usuário que não pode sumir\./);
     } finally {
         limpar(raiz);
@@ -365,42 +373,61 @@ test('1.8.1: salvar configuração sem AGENTS.md não cria arquivo órfão', () 
     }
 });
 
-test('1.8.1: seção gerenciada mora em Comandos e não toca o Funcionamento', () => {
+test('1.8.3: Permissões e checkpoint por modo, sem seção separada, Funcionamento intacto', () => {
     const raiz = pastaTemporaria('gerenciador-contexto-vh-agents-areas-');
     try {
         const template = fs.readFileSync(
             path.join(__dirname, '..', 'modelo-contexto', 'AGENTS.md'), 'utf8',
         ).replace(/\r\n/g, '\n');
-        fs.writeFileSync(path.join(raiz, 'AGENTS.md'), template);
+        // Projeto antigo: Autorização, Protocolos e a seção gerenciada
+        // da 1.8.2 convivendo com os textos automáticos (a contradição).
+        const antigo = template
+            .replace('## Permissões', '## Autorização (regra central)')
+            .replace('\n**Início de sessão (automático):**', '\n## Protocolos\n**Início de sessão (automático):**')
+            .replace('# Funcionamento do contexto',
+                '<!-- gerenciador:inicio git-e-versionamento -->\n'
+                + '## Git e versionamento (configurado pelo Gerenciador de Contexto)\n\n'
+                + '- Fila do git: `contexto/fila-git.md`.\n'
+                + '<!-- gerenciador:fim git-e-versionamento -->\n\n'
+                + '# Funcionamento do contexto');
+        fs.writeFileSync(path.join(raiz, 'AGENTS.md'), antigo);
         const funcionamento = (texto) => texto.slice(texto.indexOf('# Funcionamento do contexto'));
-        const config = {
-            tipo: 'laravel', estagio: 'alfa',
-            granularidade: { commit: 'manual', push: 'manual', versao: 'manual', tag: 'manual', release: 'manual' },
-        };
+        const config = { tipo: 'laravel', estagio: 'alfa', modoAgente: 'manual' };
         const resultado = configuracaoProjeto.reescreverAgents(
             raiz, config, preconfiguracoes.lerPreconfiguracao('laravel'),
         );
         assert.equal(resultado.aplicada, true);
         let texto = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
-        // A seção entrou antes do Funcionamento (área de Comandos) e o
-        // trecho do Funcionamento ficou byte a byte igual.
-        assert.equal(texto.indexOf('gerenciador:inicio') < texto.indexOf('# Funcionamento do contexto'), true);
-        assert.equal(texto.indexOf('gerenciador:inicio') > texto.indexOf('# Comandos'), true);
+        // Seção antiga removida; Autorização virou Permissões; os dois
+        // lugares dizem Manual, sem contradição.
+        assert.equal(texto.includes('git-e-versionamento'), false);
+        assert.equal(texto.includes('## Git e versionamento'), false);
+        assert.equal(texto.includes('## Permissões'), true);
+        assert.equal(texto.includes('## Autorização'), false);
+        assert.match(texto, /o agente não executa git/);
+        assert.equal(texto.includes('controla o repositório'), false);
+        assert.match(texto, /cada alteração vira uma tarefa de commit na fila/);
+        assert.match(texto, /fecha a última tarefa\ncomo `commit\+push`/);
+        // O resto das Permissões e o Funcionamento ficam byte a byte.
+        assert.match(texto, /migrations\/banco, instalar ou/);
         assert.equal(funcionamento(texto), funcionamento(template));
-        // Fora a seção gerenciada, o arquivo é o template intacto.
-        const semSecao = texto.replace(
-            /<!-- gerenciador:inicio[\s\S]*?<!-- gerenciador:fim git-e-versionamento -->\n\n/,
-            '',
-        );
-        assert.equal(semSecao, template);
 
-        // Salvar de novo substitui no mesmo lugar, sem duplicar.
-        config.granularidade.commit = 'automatico';
-        configuracaoProjeto.reescreverAgents(raiz, config, preconfiguracoes.lerPreconfiguracao('laravel'));
+        // Idempotente e restaurável: Automático volta aos textos
+        // automáticos, sem resíduo de fila.
+        configuracaoProjeto.reescreverAgents(
+            raiz, { ...config, modoAgente: 'automatico' },
+            preconfiguracoes.lerPreconfiguracao('laravel'),
+        );
         texto = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
-        assert.equal(texto.match(/gerenciador:inicio/g).length, 1);
-        assert.match(texto, /commit: automático/);
+        assert.match(texto, /o agente controla o repositório/);
+        assert.match(texto, /cada alteração é um commit/);
+        assert.equal(texto.includes('fila-git'), false);
         assert.equal(funcionamento(texto), funcionamento(template));
+        const deNovo = configuracaoProjeto.montarAgentsGerenciado(
+            texto, { ...config, modoAgente: 'automatico' },
+            preconfiguracoes.lerPreconfiguracao('laravel'),
+        );
+        assert.equal(deNovo, texto);
     } finally {
         limpar(raiz);
     }
@@ -416,7 +443,7 @@ function criarProjetoComContexto() {
     return raiz;
 }
 
-test('1.8.2: modo de agente — padrão automático e migração sem mudar comportamento', () => {
+test('1.8.3: modo só Automático/Manual — padrão e migração do Personalizado', () => {
     const dadosDir = pastaTemporaria('gerenciador-contexto-vh-modo-');
     try {
         // Projeto novo/nunca configurado: Automático, tudo automático.
@@ -429,23 +456,30 @@ test('1.8.2: modo de agente — padrão automático e migração sem mudar compo
             granularidade: { commit: 'manual', push: 'manual', versao: 'manual', tag: 'manual', release: 'manual' },
         });
         assert.equal(manual.modoAgente, 'manual');
+        // Mista (Personalizado antigo): qualquer manual vira Manual.
         const mista = configuracaoProjeto.normalizarConfiguracao({
             granularidade: { commit: 'automatico', push: 'manual', versao: 'manual', tag: 'manual', release: 'manual' },
         });
-        assert.equal(mista.modoAgente, 'personalizado');
-        assert.equal(mista.granularidade.commit, 'automatico');
+        assert.equal(mista.modoAgente, 'manual');
+        assert.equal(mista.granularidade.commit, 'manual');
         assert.equal(mista.granularidade.push, 'manual');
 
-        // Modo escolhido manda na granularidade; personalizado guarda o detalhe.
-        assert.equal(preconfiguracoes.temOperacaoManual(
-            configuracaoProjeto.normalizarConfiguracao({ modoAgente: 'manual' }).granularidade,
-        ), true);
+        // Personalizado salvo com alguma operação manual vira Manual;
+        // com nenhuma manual, vira Automático. Só existem dois modos.
+        assert.deepEqual(preconfiguracoes.MODOS_AGENTE, ['automatico', 'manual']);
         const personalizado = configuracaoProjeto.normalizarConfiguracao({
             modoAgente: 'personalizado',
             granularidade: { commit: 'automatico', push: 'automatico', versao: 'manual', tag: 'manual', release: 'manual' },
         });
-        assert.equal(personalizado.modoAgente, 'personalizado');
-        assert.equal(personalizado.granularidade.versao, 'manual');
+        assert.equal(personalizado.modoAgente, 'manual');
+        const personalizadoAuto = configuracaoProjeto.normalizarConfiguracao({
+            modoAgente: 'personalizado',
+            granularidade: { commit: 'automatico', push: 'automatico', versao: 'automatico', tag: 'automatico', release: 'automatico' },
+        });
+        assert.equal(personalizadoAuto.modoAgente, 'automatico');
+        assert.equal(preconfiguracoes.temOperacaoManual(
+            configuracaoProjeto.normalizarConfiguracao({ modoAgente: 'manual' }).granularidade,
+        ), true);
 
         // Pré-configurações nascem automáticas.
         for (const tipo of preconfiguracoes.listarPreconfiguracoes().tipos) {
@@ -486,8 +520,15 @@ test('1.8.2: coerência — automático sem fila/mapa/regra; manual cria os trê
         assert.match(mapaManual, /`pendencias\.md`, `fila-git\.md`,/);
         assert.match(mapaManual, /\| tarefas de git preparadas pelo agente \(fila\) \| `fila-git\.md` \|/);
         const agentsManual = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
-        assert.match(agentsManual, /Fila do git: `contexto\/fila-git\.md`/);
-        assert.match(agentsManual, /Modo de agente: Manual\./);
+        assert.match(agentsManual, /o agente não executa git/);
+        assert.match(agentsManual, /modo do agente Manual/);
+        assert.equal(agentsManual.includes('controla o repositório'), false);
+        assert.equal(agentsManual.includes('git-e-versionamento'), false);
+        // Cabeçalho da fila só com os tipos do projeto: Laravel
+        // pré-alfa, sem tag e sem release.
+        assert.match(fila, /> Tipos: commit, commit\+push, versao\./);
+        assert.equal(/> Tipos:[^\n]*\btag\b/.test(fila), false);
+        assert.equal(/> Tipos:[^\n]*\brelease\b/.test(fila), false);
         // Funcionamento intocado.
         const funcionamento = (t) => t.slice(t.indexOf('# Funcionamento do contexto'));
         assert.equal(funcionamento(agentsManual), funcionamento(agentsAntes));
@@ -501,7 +542,8 @@ test('1.8.2: coerência — automático sem fila/mapa/regra; manual cria os trê
         assert.equal(fs.readFileSync(path.join(contexto, 'mapa.md'), 'utf8'), mapaAntes);
         const agentsAuto = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
         assert.equal(agentsAuto.includes('fila-git'), false);
-        assert.match(agentsAuto, /Modo de agente: Automático\./);
+        assert.match(agentsAuto, /modo do agente Automático/);
+        assert.match(agentsAuto, /o agente controla o repositório/);
         assert.equal(funcionamento(agentsAuto), funcionamento(agentsAntes));
     } finally {
         limpar(raiz);
@@ -575,6 +617,49 @@ test('1.8.2: template coerente — sem fila, sem placeholder, sem linha vazia', 
     assert.match(mapa, /`node_modules\/`, `vendor\/`,/);
     assert.match(mapa, /default em\r?\n  `padroes-projeto\.md`; desvio ou particularidade em `decisoes\.md`/);
     assert.match(mapa, /Sem repositório git na pasta/);
+    // CHANGELOG no mapa: onde mora e quando nasce.
+    assert.match(mapa, /`CHANGELOG\.md` na raiz do projeto — nasce na primeira versão/);
+    assert.match(mapa, /\| o que mudou em cada versão \| `CHANGELOG\.md`/);
     const pendencias = fs.readFileSync(path.join(modelo, 'pendencias.md'), 'utf8');
     assert.equal(/^\|[\s|]*\|$/m.test(pendencias), false);
+});
+
+test('1.8.3: cabeçalho da fila por estágio/tipo e atualização preservando tarefas', () => {
+    assert.deepEqual(filaGit.tiposPermitidos('pre-alfa', 'tag-release'),
+        ['commit', 'commit+push', 'versao']);
+    assert.deepEqual(filaGit.tiposPermitidos('alfa', 'tag'),
+        ['commit', 'commit+push', 'versao', 'tag']);
+    assert.deepEqual(filaGit.tiposPermitidos('beta', 'tag-release'),
+        ['commit', 'commit+push', 'versao', 'tag', 'release']);
+
+    const raiz = criarProjetoComContexto();
+    try {
+        const contexto = path.join(raiz, 'contexto');
+        // Manual pré-alfa: cabeçalho sem tag/release.
+        const preAlfa = configuracaoProjeto.normalizarConfiguracao(
+            { tipo: 'electron', estagio: 'pre-alfa', modoAgente: 'manual' });
+        coerencia.aplicarCoerencia(raiz, preAlfa, preconfiguracoes.lerPreconfiguracao('electron'));
+        let fila = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
+        assert.match(fila, /> Tipos: commit, commit\+push, versao\./);
+        filaGit.adicionarTarefa(contexto, {
+            tipo: 'commit', mensagem: 'feat: x', arquivos: ['a.js'],
+        });
+        const tarefaAntes = filaGit.lerFila(contexto).tarefas;
+
+        // Virar alfa (Electron publica tag+release): a coerência
+        // atualiza o cabeçalho e preserva a tarefa esperando.
+        const alfa = configuracaoProjeto.normalizarConfiguracao(
+            { tipo: 'electron', estagio: 'alfa', modoAgente: 'manual' });
+        const plano = coerencia.planejarCoerencia(
+            raiz, alfa, preconfiguracoes.lerPreconfiguracao('electron'));
+        assert.equal(plano.arquivos.fila, 'editar-cabecalho');
+        assert.equal(plano.bloqueado, false);
+        coerencia.aplicarCoerencia(raiz, alfa, preconfiguracoes.lerPreconfiguracao('electron'));
+        fila = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
+        assert.match(fila, /> Tipos: commit, commit\+push, versao, tag, release\./);
+        assert.deepEqual(filaGit.lerFila(contexto).tarefas, tarefaAntes);
+        assert.match(fila, /## G-001 — commit\n- Status: preparada\n- Mensagem: feat: x/);
+    } finally {
+        limpar(raiz);
+    }
 });

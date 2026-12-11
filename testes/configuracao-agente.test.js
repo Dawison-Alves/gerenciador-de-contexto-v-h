@@ -16,12 +16,16 @@ function textoTemplate() {
     );
 }
 
-test('1.8.0: template restaurado — AGENTS sem a regra de git da 1.7.0', () => {
+test('1.8.3: template — Permissões e Comandos, sem seção separada', () => {
     const texto = textoTemplate();
-    // O AGENTS de hoje, intocado: o agente controla o repositório e o
-    // checkpoint commita e dá push. Nada da seção gerenciada por padrão.
+    // Padrão Automático: o agente controla o repositório e o checkpoint
+    // commita e dá push. Sem seção separada, sem fila, sem Protocolos
+    // como título competindo com Comandos.
+    assert.equal(texto.includes('## Permissões'), true);
+    assert.equal(texto.includes('## Autorização'), false);
+    assert.equal(texto.includes('## Protocolos'), false);
     assert.equal(texto.includes('**Git:** o agente controla o repositório.'), true);
-    assert.equal(texto.includes('gerenciador:inicio'), false);
+    assert.equal(texto.includes('git-e-versionamento'), false);
     assert.equal(texto.includes('fila-git'), false);
     assert.equal(texto.includes('Git e versionamento (configurado pelo Gerenciador'), false);
     const mapa = fs.readFileSync(
@@ -38,7 +42,8 @@ test('1.8.0: dividir e juntar seções reproduz o arquivo exatamente', () => {
     const titulos = secoes.map((secao) => secao.titulo);
     assert.equal(titulos[0], ''); // comentário de versão
     assert.equal(titulos.includes('REGRA NÚMERO 1'), true);
-    assert.equal(titulos.includes('Protocolos'), true);
+    assert.equal(titulos.includes('Permissões'), true);
+    assert.equal(titulos.includes('Protocolos'), false);
     assert.equal(titulos.includes('Camadas do contexto'), true);
 });
 
@@ -75,7 +80,7 @@ test('1.8.0: renomear comando troca todas as caixas e só ele', () => {
     );
 });
 
-test('1.8.0: comando customizado entra na regra e ganha protocolo', () => {
+test('1.8.0: comando customizado entra na regra e ganha parágrafo nos Comandos', () => {
     const novo = agente.montarAgents(textoTemplate(), {
         novosComandos: [{ nome: 'revise o código', descricao: 'Revisa o código alterado e aponta problemas, sem escrever.' }],
     });
@@ -104,7 +109,7 @@ test('1.8.0: nova sessão e edição de seção, resto do arquivo intacto', () =
     assert.equal(novo.includes('Par programador'), true);
     // Fora dos trechos editados, o texto é o mesmo de hoje.
     const semPerfil = (texto) => agente.dividirSecoes(texto)
-        .filter((secao) => secao.titulo !== 'Perfil' && secao.titulo !== 'Protocolos')
+        .filter((secao) => secao.titulo !== 'Perfil' && secao.titulo !== 'REGRA NÚMERO 1')
         .map((secao) => secao.texto).join('');
     assert.equal(semPerfil(novo), semPerfil(original));
     assert.throws(
@@ -173,16 +178,17 @@ test('1.8.1: template reorganizado nas três áreas, regras preservadas', () => 
             .map((secao) => [secao.titulo, secao]),
     );
     assert.equal(porTitulo.Perfil.area, 'Posicionamento');
-    assert.equal(porTitulo['Autorização (regra central)'].area, 'Posicionamento');
+    assert.equal(porTitulo.Permissões.area, 'Posicionamento');
     assert.equal(porTitulo['REGRA NÚMERO 1'].area, 'Comandos');
-    assert.equal(porTitulo.Protocolos.area, 'Comandos');
     for (const titulo of ['Leitura (economia de tokens)', 'Sessão × dia',
         'Documentação', 'Camadas do contexto']) {
         assert.equal(porTitulo[titulo].area, 'Funcionamento do contexto', titulo);
         assert.equal(porTitulo[titulo].editavel, false, titulo);
     }
     assert.equal(porTitulo.Perfil.editavel, true);
-    assert.equal(porTitulo.Protocolos.editavel, true);
+    assert.equal(porTitulo['REGRA NÚMERO 1'].editavel, true);
+    // Permissões não se edita à mão: só muda pelo modo do agente.
+    assert.equal(porTitulo.Permissões.editavel, false);
     // Os textos das regras são os de hoje, palavra por palavra.
     for (const trecho of [
         'SEM ESCRITA APENAS LEITURA',
@@ -250,4 +256,20 @@ test('1.8.1: aplicar sem AGENTS.md recusa e não cria arquivo órfão', () => {
     } finally {
         fs.rmSync(raiz, { recursive: true, force: true });
     }
+});
+
+test('1.8.3: Permissões não é editável à mão; Perfil e Comandos são', () => {
+    const original = textoTemplate().replace(/\r\n/g, '\n');
+    assert.throws(
+        () => agente.montarAgents(original, {
+            secoes: { Permissões: '## Permissões\n\nTexto novo.\n' },
+        }),
+        /Permissões não se editam à mão/,
+    );
+    // Legado: Autorização antiga também é protegida e reconhecida.
+    const legado = original.replace('## Permissões', '## Autorização (regra central)');
+    const secoes = agente.dividirSecoes(legado);
+    const autorizacao = secoes.find((secao) => secao.titulo.startsWith('Autorização'));
+    assert.equal(autorizacao.area, 'Posicionamento');
+    assert.equal(autorizacao.editavel, false);
 });

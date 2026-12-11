@@ -624,7 +624,7 @@ test('1.8.0: adicionar projeto é modal menor; configurações é tela independe
     assert.equal(preload.includes('agenteAplicar:'), true);
 });
 
-test('1.8.1: adicionar projeto não escreve no AGENTS; agente fica embaixo, Funcionamento só leitura', () => {
+test('1.8.1: adicionar projeto não escreve no AGENTS; agente fica embaixo', () => {
     const { fonte } = carregarPainel();
     // O modal de adicionar usa o cadastro que não toca no AGENTS.
     assert.equal(fonte.includes('window.painel.adicionarProjeto'), true);
@@ -652,9 +652,19 @@ test('1.8.1: adicionar projeto não escreve no AGENTS; agente fica embaixo, Func
             < tela.indexOf('desenharConfiguracaoAgente()'),
         true,
     );
-    // Funcionamento do contexto: somente leitura na tela.
-    assert.equal(fonte.includes('agente-somente-leitura'), true);
-    assert.equal(fonte.includes('o Gerenciador não mexe nesta parte'), true);
+    // Tela do agente enxuta (1.8.3): só Modo do agente, Perfil e
+    // Comandos. Permissões e Funcionamento não aparecem.
+    const agente = fonte.slice(
+        fonte.indexOf('function desenharConfiguracaoAgente'),
+        fonte.indexOf('function coletarAlteracoesAgente'),
+    );
+    assert.equal(agente.includes("'h3', null, 'Modo do agente'"), true);
+    assert.equal(agente.includes("'h3', null, 'Perfil'"), true);
+    assert.equal(agente.includes("'h3', null, 'Comandos'"), true);
+    assert.equal(agente.includes('Seções do AGENTS'), false);
+    assert.equal(agente.includes('Funcionamento do contexto'), false);
+    assert.equal(agente.includes('agente-somente-leitura'), false);
+    assert.equal(agente.includes('parte.editavel'), true);
     const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.js'), 'utf8');
     assert.equal(main.includes('painel:adicionarProjeto'), true);
     const handlerAdicionar = main.slice(
@@ -673,13 +683,16 @@ test('1.8.2: modo de agente embaixo, caixinha nas configurações, auto-update n
         fonte.indexOf('function desenharConfiguracaoAgente'),
         fonte.indexOf('function coletarAlteracoesAgente'),
     );
-    assert.equal(agente.includes("'campo-agente-modo', 'Modo de agente'"), true);
+    assert.equal(agente.includes("'campo-agente-modo', 'Modo do agente'"), true);
     assert.equal(
         agente.indexOf('campo-agente-modo') < agente.indexOf("'Comandos'"),
         true,
     );
-    assert.equal(agente.includes("'campo-agente-op-' + operacao"), true);
-    assert.equal(agente.includes("seletorModo.value !== 'personalizado'"), true);
+    // Só Automático e Manual (1.8.3): sem Personalizado nem campos
+    // individuais por operação na tela do agente.
+    assert.equal(agente.includes('campo-agente-op-'), false);
+    assert.equal(agente.includes('personalizado'), false);
+    assert.equal(agente.includes("[['automatico', 'Automático'], ['manual', 'Manual']]"), true);
     // Granularidade não mora mais no bloco do projeto.
     const projeto = fonte.slice(
         fonte.indexOf('function desenharConfiguracaoProjeto'),

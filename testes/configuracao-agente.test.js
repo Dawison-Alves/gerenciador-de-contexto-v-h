@@ -160,3 +160,94 @@ test('1.8.0: aplicar grava no projeto, preserva CRLF e não grava sem mudança',
         fs.rmSync(raiz, { recursive: true, force: true });
     }
 });
+
+test('1.8.1: template reorganizado nas três áreas, regras preservadas', () => {
+    const texto = textoTemplate().replace(/\r\n/g, '\n');
+    assert.equal(texto.split('\n')[0], '<!-- Versão do contexto: vh-2 -->');
+    const secoes = agente.dividirSecoes(texto);
+    assert.equal(agente.juntarSecoes(secoes), texto);
+    const areas = secoes.filter((secao) => secao.cabecalho).map((secao) => secao.titulo);
+    assert.deepEqual(areas, ['Posicionamento', 'Comandos', 'Funcionamento do contexto']);
+    const porTitulo = Object.fromEntries(
+        secoes.filter((secao) => !secao.cabecalho && secao.titulo)
+            .map((secao) => [secao.titulo, secao]),
+    );
+    assert.equal(porTitulo.Perfil.area, 'Posicionamento');
+    assert.equal(porTitulo['Autorização (regra central)'].area, 'Posicionamento');
+    assert.equal(porTitulo['REGRA NÚMERO 1'].area, 'Comandos');
+    assert.equal(porTitulo.Protocolos.area, 'Comandos');
+    for (const titulo of ['Leitura (economia de tokens)', 'Sessão × dia',
+        'Documentação', 'Camadas do contexto']) {
+        assert.equal(porTitulo[titulo].area, 'Funcionamento do contexto', titulo);
+        assert.equal(porTitulo[titulo].editavel, false, titulo);
+    }
+    assert.equal(porTitulo.Perfil.editavel, true);
+    assert.equal(porTitulo.Protocolos.editavel, true);
+    // Os textos das regras são os de hoje, palavra por palavra.
+    for (const trecho of [
+        'SEM ESCRITA APENAS LEITURA',
+        'Mentor de programação: analiso, explico e oriento.',
+        '**Git:** o agente controla o repositório.',
+        'Cada token lido é reenviado a cada turno.',
+        'Sessão é a conversa; dia de trabalho é a jornada',
+        '**Início de sessão (automático):**',
+        'Um dono por informação (tabela em `contexto/mapa.md`).',
+        '- **Precedência:** `Decisões` vence `Padrões`.',
+    ]) {
+        assert.equal(texto.includes(trecho), true, trecho);
+    }
+});
+
+test('1.8.1: Funcionamento do contexto não é alterado por nenhuma operação', () => {
+    const original = textoTemplate().replace(/\r\n/g, '\n');
+    const funcionamento = (texto) => texto.slice(texto.indexOf('# Funcionamento do contexto'));
+    // Editar seção do Funcionamento é recusado.
+    assert.throws(
+        () => agente.montarAgents(original, {
+            secoes: { 'Camadas do contexto': '## Camadas do contexto\n\nTexto novo.\n' },
+        }),
+        /Funcionamento do contexto/,
+    );
+    assert.throws(
+        () => agente.montarAgents(original, {
+            secoes: { 'Leitura (economia de tokens)': '## Leitura (economia de tokens)\n\nTexto novo.\n' },
+        }),
+        /Funcionamento do contexto/,
+    );
+    // Renomear comando não toca no Funcionamento, mesmo com o nome lá.
+    const comNomeNoFuncionamento = original.replace(
+        'Um dono por informação',
+        'Ao "atualize o contexto", um dono por informação',
+    );
+    const renomeado = agente.montarAgents(comNomeNoFuncionamento, {
+        renomearComandos: [{ de: 'ATUALIZE O CONTEXTO', para: 'salve o contexto' }],
+    });
+    assert.equal(funcionamento(renomeado), funcionamento(comNomeNoFuncionamento));
+    assert.equal(renomeado.includes('SALVE O CONTEXTO - Atualiza o contexto.'), true);
+    // Editar Posicionamento e Comandos continua funcionando, resto intacto.
+    const secoes = agente.dividirSecoes(original);
+    const perfil = secoes.find((secao) => secao.titulo === 'Perfil');
+    const editado = agente.montarAgents(original, {
+        secoes: { Perfil: perfil.texto.replace('Mentor de programação', 'Par programador') },
+        novosComandos: [{ nome: 'revise o código', descricao: 'Revisa sem escrever.' }],
+    });
+    assert.equal(funcionamento(editado), funcionamento(original));
+});
+
+test('1.8.1: aplicar sem AGENTS.md recusa e não cria arquivo órfão', () => {
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'agente-sem-agents-'));
+    try {
+        assert.throws(
+            () => agente.aplicarAgents(raiz, {
+                novosComandos: [{ nome: 'revise', descricao: 'Revisa.' }],
+            }),
+            /ainda não tem AGENTS\.md/,
+        );
+        assert.equal(fs.existsSync(path.join(raiz, 'AGENTS.md')), false);
+        const lido = agente.lerAgents(raiz);
+        assert.equal(lido.existe, false);
+        assert.equal(fs.existsSync(path.join(raiz, 'AGENTS.md')), false);
+    } finally {
+        fs.rmSync(raiz, { recursive: true, force: true });
+    }
+});

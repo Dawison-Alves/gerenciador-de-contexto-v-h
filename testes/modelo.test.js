@@ -102,3 +102,28 @@ test('instalarContexto não sobrescreve um padroes-projeto.md já existente', ()
         limpar(destino);
     }
 });
+
+test('1.8.1: instalar contexto traz o AGENTS inteiro do template, sem sobrescrever existente', () => {
+    const destino = montarTemp('gerenciador-contexto-vh-destino-');
+    const destinoComAgents = montarTemp('gerenciador-contexto-vh-destino-');
+    try {
+        const template = fs.readFileSync(
+            path.join(__dirname, '..', 'modelo-contexto', 'AGENTS.md'), 'utf8',
+        );
+        modelo.instalarContexto(destino);
+        assert.equal(fs.readFileSync(path.join(destino, 'AGENTS.md'), 'utf8'), template);
+        assert.equal(template.includes('# Posicionamento'), true);
+        assert.equal(template.includes('# Comandos'), true);
+        assert.equal(template.includes('# Funcionamento do contexto'), true);
+
+        fs.writeFileSync(path.join(destinoComAgents, 'AGENTS.md'), '# Meu AGENTS\n');
+        modelo.instalarContexto(destinoComAgents);
+        assert.equal(
+            fs.readFileSync(path.join(destinoComAgents, 'AGENTS.md'), 'utf8'),
+            '# Meu AGENTS\n',
+        );
+    } finally {
+        limpar(destino);
+        limpar(destinoComAgents);
+    }
+});

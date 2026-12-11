@@ -624,3 +624,45 @@ test('1.8.0: adicionar projeto é modal menor; configurações é tela independe
     const preload = fs.readFileSync(path.join(__dirname, '..', 'electron', 'preload.js'), 'utf8');
     assert.equal(preload.includes('agenteAplicar:'), true);
 });
+
+test('1.8.1: adicionar projeto não escreve no AGENTS; agente fica embaixo, Funcionamento só leitura', () => {
+    const { fonte } = carregarPainel();
+    // O modal de adicionar usa o cadastro que não toca no AGENTS.
+    assert.equal(fonte.includes('window.painel.adicionarProjeto'), true);
+    const modal = fonte.slice(
+        fonte.indexOf('async function abrirModalAdicionarProjeto'),
+        fonte.indexOf('async function carregarConfiguracoes'),
+    );
+    assert.equal(modal.includes('salvarConfiguracaoProjeto'), false);
+    assert.equal(modal.includes('reescreverAgents'), false);
+    // Salvar configuração sem AGENTS avisa de forma discreta, sem erro.
+    assert.equal(fonte.includes('agents.aplicada === false'), true);
+    assert.equal(fonte.includes('depois que o contexto for instalado'), true);
+    // Layout: projeto em cima, agente + AGENTS juntos na parte de baixo.
+    const tela = fonte.slice(
+        fonte.indexOf('function desenharConfiguracoes'),
+        fonte.indexOf('function desenharConfiguracaoProjeto'),
+    );
+    assert.equal(
+        tela.indexOf('desenharConfiguracaoProjeto()')
+            < tela.indexOf('desenharConfiguracaoAgente()'),
+        true,
+    );
+    assert.equal(
+        tela.indexOf('desenharAtualizacaoApp()')
+            < tela.indexOf('desenharConfiguracaoAgente()'),
+        true,
+    );
+    // Funcionamento do contexto: somente leitura na tela.
+    assert.equal(fonte.includes('agente-somente-leitura'), true);
+    assert.equal(fonte.includes('o Gerenciador não mexe nesta parte'), true);
+    const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.js'), 'utf8');
+    assert.equal(main.includes('painel:adicionarProjeto'), true);
+    const handlerAdicionar = main.slice(
+        main.indexOf("ipcMain.handle('painel:adicionarProjeto'"),
+        main.indexOf("ipcMain.handle('painel:salvarConfiguracaoProjeto'"),
+    );
+    assert.equal(handlerAdicionar.includes('reescreverAgents'), false);
+    const preload = fs.readFileSync(path.join(__dirname, '..', 'electron', 'preload.js'), 'utf8');
+    assert.equal(preload.includes('adicionarProjeto:'), true);
+});

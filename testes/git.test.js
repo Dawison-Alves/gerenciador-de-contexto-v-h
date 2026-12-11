@@ -336,3 +336,70 @@ test('git: pasta sem repositório não quebra o estado', async () => {
         limpar(raiz);
     }
 });
+
+test('1.8.1: salvar configuração sem AGENTS.md não cria arquivo órfão', () => {
+    const raiz = pastaTemporaria('gerenciador-contexto-vh-sem-agents-');
+    try {
+        const config = {
+            tipo: 'laravel', estagio: 'pre-alfa',
+            granularidade: { commit: 'manual', push: 'manual', versao: 'manual', tag: 'manual', release: 'manual' },
+        };
+        const resultado = configuracaoProjeto.reescreverAgents(
+            raiz, config, preconfiguracoes.lerPreconfiguracao('laravel'),
+        );
+        assert.equal(resultado.aplicada, false);
+        assert.equal(resultado.motivo, 'sem-agents');
+        assert.equal(fs.existsSync(path.join(raiz, 'AGENTS.md')), false);
+
+        // AGENTS vazio também não vira só a seção gerenciada.
+        fs.writeFileSync(path.join(raiz, 'AGENTS.md'), '');
+        const vazio = configuracaoProjeto.reescreverAgents(
+            raiz, config, preconfiguracoes.lerPreconfiguracao('laravel'),
+        );
+        assert.equal(vazio.aplicada, false);
+        assert.equal(fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8'), '');
+    } finally {
+        limpar(raiz);
+    }
+});
+
+test('1.8.1: seção gerenciada mora em Comandos e não toca o Funcionamento', () => {
+    const raiz = pastaTemporaria('gerenciador-contexto-vh-agents-areas-');
+    try {
+        const template = fs.readFileSync(
+            path.join(__dirname, '..', 'modelo-contexto', 'AGENTS.md'), 'utf8',
+        ).replace(/\r\n/g, '\n');
+        fs.writeFileSync(path.join(raiz, 'AGENTS.md'), template);
+        const funcionamento = (texto) => texto.slice(texto.indexOf('# Funcionamento do contexto'));
+        const config = {
+            tipo: 'laravel', estagio: 'alfa',
+            granularidade: { commit: 'manual', push: 'manual', versao: 'manual', tag: 'manual', release: 'manual' },
+        };
+        const resultado = configuracaoProjeto.reescreverAgents(
+            raiz, config, preconfiguracoes.lerPreconfiguracao('laravel'),
+        );
+        assert.equal(resultado.aplicada, true);
+        let texto = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
+        // A seção entrou antes do Funcionamento (área de Comandos) e o
+        // trecho do Funcionamento ficou byte a byte igual.
+        assert.equal(texto.indexOf('gerenciador:inicio') < texto.indexOf('# Funcionamento do contexto'), true);
+        assert.equal(texto.indexOf('gerenciador:inicio') > texto.indexOf('# Comandos'), true);
+        assert.equal(funcionamento(texto), funcionamento(template));
+        // Fora a seção gerenciada, o arquivo é o template intacto.
+        const semSecao = texto.replace(
+            /<!-- gerenciador:inicio[\s\S]*?<!-- gerenciador:fim git-e-versionamento -->\n\n/,
+            '',
+        );
+        assert.equal(semSecao, template);
+
+        // Salvar de novo substitui no mesmo lugar, sem duplicar.
+        config.granularidade.commit = 'automatico';
+        configuracaoProjeto.reescreverAgents(raiz, config, preconfiguracoes.lerPreconfiguracao('laravel'));
+        texto = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
+        assert.equal(texto.match(/gerenciador:inicio/g).length, 1);
+        assert.match(texto, /commit: automático/);
+        assert.equal(funcionamento(texto), funcionamento(template));
+    } finally {
+        limpar(raiz);
+    }
+});

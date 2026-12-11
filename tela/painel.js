@@ -90,6 +90,7 @@ const estado = {
     filtro: 'ativas',
     aba: 'pendencias',
     timer: null,
+    autoAtualizarPagina: false, // caixinha nas Configurações (1.8.2)
     aviso: null,
     avisoTipo: null,
     projetos: null,
@@ -2563,6 +2564,7 @@ async function instalar(tipo, destinoInformado) {
 /* ---------- Atualização automática ---------- */
 
 function configurarAuto(ligado) {
+    estado.autoAtualizarPagina = Boolean(ligado);
     clearInterval(estado.timer);
     estado.timer = ligado ? setInterval(() => carregar(), 10000) : null;
 }
@@ -2632,7 +2634,8 @@ function desenharSobre() {
     }
     partes.push(caixaVersao);
 
-    /* 1.8.0: a atualização automática mora em Configurações, não aqui. */
+    /* 1.8.2: a atualização do Gerenciador fica no Sobre mesmo. */
+    partes.push(desenharAtualizacaoApp());
     const caixaLog = el('section', 'secao');
     caixaLog.append(el('h2', null, 'Log de alterações'));
     if (sobre && !sobre.erro && sobre.changelog) {
@@ -2802,10 +2805,10 @@ async function carregarConfiguracoes(forcar) {
     }
 }
 
-/** Atualização automática do app: mora em Configurações (1.8.0). */
+/** Atualização do Gerenciador: mora no Sobre (1.8.2). */
 function desenharAtualizacaoApp() {
     const caixa = el('section', 'secao');
-    caixa.append(el('h2', null, 'Atualização automática'));
+    caixa.append(el('h2', null, 'Atualização do Gerenciador'));
     caixa.append(el('p', null, textoEstadoAtualizacao()));
     const acoes = el('div', 'modal-acoes');
     acoes.append(
@@ -2818,6 +2821,25 @@ function desenharAtualizacaoApp() {
     if (estado.atualizacao.fase === 'pronta') {
         caixa.append(el('p', 'discreto', 'Use "Instalar atualização e reiniciar" acima. O app fecha e instala a versão nova.'));
     }
+    return caixa;
+}
+
+/**
+ * Nas Configurações vai só a caixinha de atualizar a página
+ * automaticamente a cada 10 s (1.8.2); o botão Atualizar continua lá
+ * em cima e a atualização do Gerenciador fica no Sobre.
+ */
+function desenharAtualizarPagina() {
+    const caixa = el('section', 'secao');
+    caixa.append(el('h2', null, 'Página'));
+    const rotulo = el('label', 'campo-checkbox');
+    const caixinha = document.createElement('input');
+    caixinha.type = 'checkbox';
+    caixinha.id = 'campo-auto-atualizar-pagina';
+    caixinha.checked = estado.autoAtualizarPagina;
+    caixinha.addEventListener('change', () => configurarAuto(caixinha.checked));
+    rotulo.append(caixinha, document.createTextNode(' Atualizar automaticamente a cada 10s'));
+    caixa.append(rotulo);
     return caixa;
 }
 
@@ -2837,7 +2859,7 @@ function desenharConfiguracoes() {
         caixa.append(el('h2', null, 'Configurações'));
         caixa.append(el('p', 'discreto',
             'Abra um projeto na lista ao lado para configurar o projeto e o agente.'));
-        partes.push(caixa, desenharAtualizacaoApp());
+        partes.push(caixa, desenharAtualizarPagina());
         return partes;
     }
     if (!estado.configuracao) {
@@ -2845,7 +2867,7 @@ function desenharConfiguracoes() {
         return partes;
     }
     partes.push(desenharConfiguracaoProjeto());
-    partes.push(desenharAtualizacaoApp());
+    partes.push(desenharAtualizarPagina());
     partes.push(desenharConfiguracaoAgente());
     return partes;
 }
@@ -2880,16 +2902,8 @@ function desenharConfiguracaoProjeto() {
     form.append(campoSelectRotulado('campo-config-estagio', 'Estágio do produto',
         dados.estagios.map((estagio) => [estagio.id, estagio.nome]), configuracao.estagio));
     form.append(el('p', 'discreto',
-        'Pré-alfa é interno e não público. O que o agente faz sozinho e o que '
-        + 'espera você no Gerenciador, operação por operação:'));
-    for (const operacao of dados.operacoes) {
-        form.append(campoSelectRotulado(
-            'campo-config-' + operacao,
-            ROTULO_OPERACAO_GIT[operacao] || operacao,
-            [['manual', 'Manual (fila de tarefas)'], ['automatico', 'Automático (o agente faz)']],
-            (configuracao.granularidade && configuracao.granularidade[operacao]) || 'manual',
-        ));
-    }
+        'Pré-alfa é interno e não público. O modo do agente (Automático, '
+        + 'Manual ou Personalizado) fica na configuração do agente, embaixo.'));
     const acoes = el('div', 'modal-acoes');
     const botaoSalvar = el('button', null, 'Salvar configuração do projeto');
     botaoSalvar.type = 'submit';
@@ -2899,37 +2913,76 @@ function desenharConfiguracaoProjeto() {
     atualizarDescricaoTipo();
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const granularidade = {};
-        for (const operacao of dados.operacoes) {
-            granularidade[operacao] = form.querySelector('#campo-config-' + operacao).value;
-        }
+        const pedido = {
+            nome: form.querySelector('#campo-config-nome').value.trim(),
+            caminho,
+            tipo: form.querySelector('#campo-config-tipo').value,
+            estagio: form.querySelector('#campo-config-estagio').value,
+        };
+        // Modal de aviso antes de aplicar (1.8.2): a lista completa do
+        // que será criado, apagado e editado no contexto inteiro.
+        let previa;
         try {
-            const resposta = await window.painel.salvarConfiguracaoProjeto({
-                nome: form.querySelector('#campo-config-nome').value.trim(),
-                caminho,
-                tipo: form.querySelector('#campo-config-tipo').value,
-                estagio: form.querySelector('#campo-config-estagio').value,
-                granularidade,
-            });
+            const resposta = await window.painel.configuracaoPrevia(pedido);
             if (!resposta || !resposta.ok) {
-                throw new Error((resposta && resposta.erro) || 'Falha ao salvar a configuração.');
+                throw new Error((resposta && resposta.erro) || 'Falha ao montar a prévia.');
             }
-            if (resposta.dados && resposta.dados.projetos) {
-                estado.projetos = resposta.dados.projetos;
-                desenharListaProjetos();
-            }
-            const agents = resposta.dados && resposta.dados.agents;
-            if (agents && agents.aplicada === false) {
-                mostrarToast('Configuração salva. A seção de git e versionamento só entra '
-                    + 'no AGENTS.md depois que o contexto for instalado.', 'ok');
-            } else {
-                mostrarToast('Configuração salva. O AGENTS.md do projeto foi atualizado.', 'ok');
-            }
-            estado.git = null;
-            await carregarConfiguracoes(true);
+            previa = resposta.dados;
         } catch (erro) {
             mostrarToast(erro.message, 'erro');
+            return;
         }
+        const caixa = el('div');
+        if (previa.plano.bloqueado) {
+            caixa.append(el('p', null, previa.plano.motivoBloqueio));
+        } else {
+            caixa.append(el('p', null,
+                'Salvar a configuração adapta o contexto inteiro a ela:'));
+            const lista = el('ul', 'agente-resumo');
+            const itens = previa.plano.mudancas.length
+                ? previa.plano.mudancas
+                : ['Nenhum arquivo do contexto muda; só a configuração do Gerenciador.'];
+            for (const item of itens) {
+                lista.append(el('li', null, item));
+            }
+            caixa.append(lista);
+        }
+        const botoes = el('div', 'modal-acoes');
+        if (!previa.plano.bloqueado) {
+            const botaoConfirmar = el('button', null, 'Salvar configuração');
+            botaoConfirmar.type = 'button';
+            botaoConfirmar.addEventListener('click', async () => {
+                try {
+                    const resposta = await window.painel.salvarConfiguracaoProjeto(pedido);
+                    if (!resposta || !resposta.ok) {
+                        throw new Error((resposta && resposta.erro) || 'Falha ao salvar a configuração.');
+                    }
+                    if (resposta.dados && resposta.dados.projetos) {
+                        estado.projetos = resposta.dados.projetos;
+                        desenharListaProjetos();
+                    }
+                    fecharModal(true);
+                    const agents = resposta.dados && resposta.dados.agents;
+                    if (agents && agents.aplicada === false) {
+                        mostrarToast('Configuração salva. A seção de git e versionamento só entra '
+                            + 'no AGENTS.md depois que o contexto for instalado.', 'ok');
+                    } else {
+                        mostrarToast('Configuração salva e contexto adaptado a ela.', 'ok');
+                    }
+                    estado.git = null;
+                    await carregarConfiguracoes(true);
+                } catch (erro) {
+                    mostrarToast(erro.message, 'erro');
+                }
+            });
+            botoes.append(botaoConfirmar);
+        }
+        const botaoCancelar = el('button', 'sec', previa.plano.bloqueado ? 'Fechar' : 'Cancelar');
+        botaoCancelar.type = 'button';
+        botaoCancelar.addEventListener('click', () => fecharModal());
+        botoes.append(botaoCancelar);
+        caixa.append(botoes);
+        abrirModal('Aviso: salvar configuração do projeto', caixa);
     });
     secao.append(form);
     return secao;
@@ -2944,19 +2997,59 @@ function desenharConfiguracaoAgente() {
     const secao = el('section', 'secao');
     secao.append(el('h2', null, 'Agente'));
     const agente = estado.configuracao.agente;
+    const dadosProjeto = estado.configuracao.projeto || {};
+    const configuracao = dadosProjeto.configuracao || {};
+    /* Modo de agente: PRIMEIRA opção da configuração do agente (1.8.2).
+       Automático é o padrão (sem fila do git); Manual põe tudo na fila;
+       Personalizado abre as opções individuais por operação. */
+    const modos = (dadosProjeto.modosAgente && dadosProjeto.modosAgente.length)
+        ? dadosProjeto.modosAgente.map((modo) => [modo.id, modo.nome])
+        : [['automatico', 'Automático'], ['manual', 'Manual'], ['personalizado', 'Personalizado']];
+    const campoModo = campoSelectRotulado('campo-agente-modo', 'Modo de agente',
+        modos, configuracao.modoAgente || 'automatico');
+    secao.append(campoModo);
+    secao.append(el('p', 'discreto',
+        'Automático: o agente faz tudo sozinho e não existe fila do git. '
+        + 'Manual: ele prepara as tarefas na fila e você executa pelo Gerenciador. '
+        + 'Personalizado: escolha operação por operação.'));
+    const caixaOperacoes = el('div', 'formulario');
+    caixaOperacoes.id = 'campo-agente-operacoes';
+    for (const operacao of dadosProjeto.operacoes || []) {
+        caixaOperacoes.append(campoSelectRotulado(
+            'campo-agente-op-' + operacao,
+            ROTULO_OPERACAO_GIT[operacao] || operacao,
+            [['manual', 'Manual (fila de tarefas)'], ['automatico', 'Automático (o agente faz)']],
+            (configuracao.granularidade && configuracao.granularidade[operacao]) || 'automatico',
+        ));
+    }
+    const seletorModo = campoModo.querySelector('select');
+    const ajustarOperacoes = () => {
+        caixaOperacoes.hidden = seletorModo.value !== 'personalizado';
+    };
+    seletorModo.addEventListener('change', ajustarOperacoes);
+    ajustarOperacoes();
+    secao.append(caixaOperacoes);
+
     if (estado.configuracao.agenteErro) {
         secao.append(el('div', 'alerta', estado.configuracao.agenteErro));
-        return secao;
     }
     if (!agente || !agente.existe) {
         secao.append(el('p', 'discreto',
-            'Este projeto ainda não tem AGENTS.md. Instale o contexto para configurar o agente.'));
+            'Este projeto ainda não tem AGENTS.md. Instale o contexto para '
+            + 'configurar comandos e seções do agente; o modo acima já pode ser aplicado.'));
+        const acoesSemAgents = el('div', 'modal-acoes');
+        const botaoAplicarSemAgents = el('button', null, 'Aplicar mudanças');
+        botaoAplicarSemAgents.type = 'button';
+        botaoAplicarSemAgents.addEventListener('click',
+            () => aplicarMudancasAgente(botaoAplicarSemAgents));
+        acoesSemAgents.append(botaoAplicarSemAgents);
+        secao.append(acoesSemAgents);
         return secao;
     }
     secao.append(el('p', 'discreto',
         'A configuração padrão é a de hoje: abrir esta tela não altera nada. '
         + 'Edite o que quiser e clique em Aplicar mudanças — antes de gravar, '
-        + 'um aviso mostra exatamente o que vai mudar no AGENTS.md.'));
+        + 'um aviso mostra exatamente o que vai mudar no contexto.'));
 
     secao.append(el('h3', null, 'Comandos'));
     for (const comando of agente.comandos) {
@@ -3030,7 +3123,29 @@ function desenharConfiguracaoAgente() {
 function coletarAlteracoesAgente() {
     const agente = estado.configuracao && estado.configuracao.agente;
     const alteracoes = { secoes: {}, renomearComandos: [], novosComandos: [] };
-    if (!agente) {
+    const configuracao = (estado.configuracao && estado.configuracao.projeto
+        && estado.configuracao.projeto.configuracao) || {};
+    const campoModo = document.querySelector('#campo-agente-modo');
+    if (campoModo) {
+        const granularidade = {};
+        for (const operacao of Object.keys(ROTULO_OPERACAO_GIT)) {
+            const campoOp = document.querySelector('#campo-agente-op-' + operacao);
+            if (campoOp) {
+                granularidade[operacao] = campoOp.value;
+            }
+        }
+        const modoMudou = campoModo.value !== (configuracao.modoAgente || 'automatico');
+        const granularidadeMudou = campoModo.value === 'personalizado'
+            && Object.keys(granularidade).some((operacao) => (
+                granularidade[operacao]
+                !== ((configuracao.granularidade || {})[operacao] || 'automatico')
+            ));
+        if (modoMudou || granularidadeMudou) {
+            alteracoes.modoAgente = campoModo.value;
+            alteracoes.granularidade = granularidade;
+        }
+    }
+    if (!agente || !agente.existe) {
         return alteracoes;
     }
     for (const campo of document.querySelectorAll('[data-comando-original]')) {
@@ -3065,7 +3180,8 @@ function coletarAlteracoesAgente() {
 }
 
 function temAlteracoesAgente(alteracoes) {
-    return Object.keys(alteracoes.secoes).length > 0
+    return Boolean(alteracoes.modoAgente)
+        || Object.keys(alteracoes.secoes).length > 0
         || alteracoes.renomearComandos.length > 0
         || alteracoes.novosComandos.length > 0
         || typeof alteracoes.novaSessao === 'string';
@@ -3096,9 +3212,13 @@ async function aplicarMudancasAgente(ancora) {
         return;
     }
     const caixa = el('div');
-    caixa.append(el('p', null,
-        'Estas mudanças vão ser gravadas no AGENTS.md do projeto. '
-        + 'O agente passa a seguir o texto novo na próxima sessão.'));
+    if (previa.plano && previa.plano.bloqueado) {
+        caixa.append(el('p', null, previa.plano.motivoBloqueio));
+    } else {
+        caixa.append(el('p', null,
+            'Estas mudanças vão ser gravadas no contexto do projeto. '
+            + 'O agente passa a seguir o texto novo na próxima sessão.'));
+    }
     const lista = el('ul', 'agente-resumo');
     for (const item of previa.resumo) {
         lista.append(el('li', null, item));
@@ -3113,7 +3233,7 @@ async function aplicarMudancasAgente(ancora) {
     }
     caixa.append(diff);
     const botoes = el('div', 'modal-acoes');
-    const botaoConfirmar = el('button', null, 'Aplicar no AGENTS.md');
+    const botaoConfirmar = el('button', null, 'Aplicar mudanças');
     botaoConfirmar.type = 'button';
     botaoConfirmar.addEventListener('click', async () => {
         try {
@@ -3124,16 +3244,20 @@ async function aplicarMudancasAgente(ancora) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao aplicar as mudanças.');
             }
             fecharModal(true);
-            mostrarToast('Mudanças aplicadas no AGENTS.md.', 'ok');
+            mostrarToast('Mudanças aplicadas e contexto adaptado.', 'ok');
             await carregarConfiguracoes(true);
         } catch (erro) {
             mostrarToast(erro.message, 'erro');
         }
     });
-    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    const botaoCancelar = el('button', 'sec',
+        previa.plano && previa.plano.bloqueado ? 'Fechar' : 'Cancelar');
     botaoCancelar.type = 'button';
     botaoCancelar.addEventListener('click', () => fecharModal());
-    botoes.append(botaoConfirmar, botaoCancelar);
+    if (!previa.plano || !previa.plano.bloqueado) {
+        botoes.append(botaoConfirmar);
+    }
+    botoes.append(botaoCancelar);
     caixa.append(botoes);
     /* Modal de aviso centralizado, não ancorado: é grande (resumo + diff)
        e não pode fechar ao rolar a tela de configurações. */
@@ -3934,14 +4058,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.painel && typeof window.painel.onFilaAlterada === 'function') {
         window.painel.onFilaAlterada(() => carregarGit());
     }
-    $('#auto').addEventListener('change', (e) => configurarAuto(e.target.checked));
 
     mostrarVersao();
 
     if (window.painel && typeof window.painel.onAtualizacao === 'function') {
         window.painel.onAtualizacao((novoEstado) => {
             estado.atualizacao = novoEstado;
-            if (estado.aba === 'configuracoes') {
+            if (estado.aba === 'sobre') {
                 desenhar();
             }
         });

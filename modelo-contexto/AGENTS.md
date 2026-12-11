@@ -29,10 +29,19 @@ pendente.
 - **`AGENTS.md` é intocável pelo agente**: só alterar com comando explícito de
   alteração. Normalmente o próprio usuário edita esse arquivo; sem comando, no
   máximo propor o trecho e parar.
-- **Git:** o agente controla o repositório. Commit no fim de tarefa coerente e
-  no checkpoint não é tarefa nova nem exige "pode" separado; avisar na resposta
-  o que entrou no commit. Nunca commitar `.env`, segredos ou uploads gerados
-  (conforme `.gitignore`).
+- **Git e versionamento:** quem commita, dá push, sobe versão, taggeia e
+  publica é definido pela seção "Git e versionamento" no fim deste arquivo,
+  reescrita pelo Gerenciador de Contexto a partir da configuração do projeto
+  (tipo, estágio e granularidade automático/manual por operação). Sem essa
+  seção, vale o padrão manual: o agente não executa git; no checkpoint ele
+  prepara as tarefas em `contexto/fila-git.md` — uma para cada commit que
+  faria, com ID estável (G-001...), tipo (commit, commit+push, versao, tag,
+  release), mensagem sugerida padronizada (`feat:`/`fix:`/aviso de quebra) e
+  arquivos; tarefa de versão leva versão sugerida, motivo e entrada do
+  CHANGELOG preparada. Versionamento SemVer: MAJOR quebra compatibilidade,
+  MINOR função nova, PATCH correção/reformulação sem quebra; 0.x.x até o
+  lançamento. Nunca commitar `.env`, segredos ou uploads gerados (conforme
+  `.gitignore`).
 - Mesmo com o comando, avisar antes e confirmar: migrations/banco, instalar ou
   atualizar dependências, apagar arquivos/dados, ação irreversível.
 - Depois de executar, explicar o que mudou, em qual arquivo e por quê.
@@ -103,8 +112,12 @@ resto vira/permanece em `pendencias.md`.
 - Não afirmar que algo funciona em `estado-atual.md`/`telas/` enquanto houver pendência aberta sobre isso — escrever "funciona, exceto <P-###>" ou omitir a afirmação.
 - Decisão que alterou um padrão: registrar "Altera: <arquivo> §N" na decisão e atualizar o padrão no mesmo checkpoint.
 - Teste funcional não deixa dados de teste em `[arquivo de dados do projeto]`: restaurar o arquivo após o teste e conferir o conteúdo (reler ou diff) antes do checkpoint; só afirmar a restauração após a conferência.
-**Git:** commitar o que mudou em um commit por assunto (código e docs juntos;
-só docs = `docs: ...`); mensagem curta no imperativo. `git push` no fim.
+**Git:** seguir a seção "Git e versionamento" deste arquivo (granularidade do
+projeto). No modo manual, registrar em `contexto/fila-git.md` uma tarefa para
+cada commit que faria — um por assunto (código e docs juntos; só docs =
+`docs: ...`), mensagem padronizada `feat:`/`fix:` — e parar aí: quem executa
+é o usuário, pelo Gerenciador. No modo automático da operação, executar e
+avisar na resposta o que foi feito.
 
 **Captura de anotações manuais (em checkpoint ou tarefa autorizada):** para
 cada anotação sem ID, inserir **somente** o prefixo `P-###` na linha (não

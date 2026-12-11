@@ -2691,7 +2691,8 @@ const ROTULO_OPERACAO_GIT = {
 
 /**
  * Adicionar projeto: modal menor, só nome, pasta e tipo. Ao criar, cai
- * direto na tela de configurações, onde fica o resto.
+ * direto na tela de configurações, onde fica o resto. Adicionar NUNCA
+ * escreve no AGENTS.md do projeto (1.8.1): só cadastra no Gerenciador.
  */
 async function abrirModalAdicionarProjeto(ancora) {
     let dados;
@@ -2743,12 +2744,10 @@ async function abrirModalAdicionarProjeto(ancora) {
             return;
         }
         try {
-            const resposta = await window.painel.salvarConfiguracaoProjeto({
+            const resposta = await window.painel.adicionarProjeto({
                 nome: form.querySelector('#campo-novo-projeto-nome').value.trim(),
                 caminho: pasta,
                 tipo: form.querySelector('#campo-novo-projeto-tipo').value,
-                estagio: 'pre-alfa',
-                granularidade: {},
             });
             if (!resposta || !resposta.ok) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao adicionar o projeto.');
@@ -2823,9 +2822,10 @@ function desenharAtualizacaoApp() {
 }
 
 /**
- * Tela de configurações, independente (não é modal): projeto, agente e
- * Gerenciador. A configuração padrão do agente é a de hoje — abrir a
- * tela não altera nada; só muda o que for editado e aplicado.
+ * Tela de configurações, independente (não é modal): projeto em cima;
+ * agente e AGENTS.md juntos na parte de baixo (1.8.1), separados do
+ * bloco do projeto. A configuração padrão do agente é a de hoje —
+ * abrir a tela não altera nada; só muda o que for editado e aplicado.
  */
 function desenharConfiguracoes() {
     const partes = [];
@@ -2845,8 +2845,8 @@ function desenharConfiguracoes() {
         return partes;
     }
     partes.push(desenharConfiguracaoProjeto());
-    partes.push(desenharConfiguracaoAgente());
     partes.push(desenharAtualizacaoApp());
+    partes.push(desenharConfiguracaoAgente());
     return partes;
 }
 
@@ -2918,7 +2918,13 @@ function desenharConfiguracaoProjeto() {
                 estado.projetos = resposta.dados.projetos;
                 desenharListaProjetos();
             }
-            mostrarToast('Configuração salva. O AGENTS.md do projeto foi atualizado.', 'ok');
+            const agents = resposta.dados && resposta.dados.agents;
+            if (agents && agents.aplicada === false) {
+                mostrarToast('Configuração salva. A seção de git e versionamento só entra '
+                    + 'no AGENTS.md depois que o contexto for instalado.', 'ok');
+            } else {
+                mostrarToast('Configuração salva. O AGENTS.md do projeto foi atualizado.', 'ok');
+            }
             estado.git = null;
             await carregarConfiguracoes(true);
         } catch (erro) {
@@ -2979,10 +2985,20 @@ function desenharConfiguracaoAgente() {
 
     secao.append(el('h3', null, 'Seções do AGENTS.md'));
     secao.append(el('p', 'discreto',
-        'Edite seção por seção, ponto a ponto. O resto do arquivo fica intacto.'));
+        'Edite seção por seção, ponto a ponto. O resto do arquivo fica intacto. '
+        + 'A única parte que o Gerenciador não altera é o Funcionamento do contexto.'));
+    let areaAtual = null;
     for (const parte of agente.secoes) {
-        if (parte.titulo === '') {
+        if (parte.titulo === '' || parte.cabecalho) {
             continue;
+        }
+        if (parte.area && parte.area !== areaAtual) {
+            areaAtual = parte.area;
+            secao.append(el('h4', 'agente-area', areaAtual));
+            if (areaAtual === 'Funcionamento do contexto') {
+                secao.append(el('p', 'discreto',
+                    'Somente leitura: o Gerenciador não mexe nesta parte do AGENTS.md.'));
+            }
         }
         const campo = campoTextareaRotulado(
             'campo-agente-secao-' + parte.titulo,
@@ -2990,7 +3006,14 @@ function desenharConfiguracaoAgente() {
             parte.texto.replace(/\n$/, ''),
             Math.min(18, Math.max(4, parte.texto.split('\n').length)),
         );
-        campo.querySelector('textarea').dataset.secaoTitulo = parte.titulo;
+        const areaTexto = campo.querySelector('textarea');
+        if (parte.editavel === false) {
+            areaTexto.readOnly = true;
+            areaTexto.classList.add('agente-somente-leitura');
+            areaTexto.setAttribute('aria-readonly', 'true');
+        } else {
+            areaTexto.dataset.secaoTitulo = parte.titulo;
+        }
         secao.append(campo);
     }
 

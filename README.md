@@ -7,7 +7,7 @@ alterar o que é do humano alterar. É um app desktop em Electron, sem
 navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
 com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.8.1
+**Versão atual:** 1.8.2
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -68,9 +68,12 @@ função do contexto original foi perdida).
 - **Configuração do projeto** (1.7.0): tipo de projeto por arquivo de
   pré-configuração (`preconfiguracoes/` — Laravel, Electron, Unity, Android
   Studio, Genérico; tipo novo é arquivo novo), estágio do produto
-  (pré-alfa/alfa/beta/estável) e o que o agente faz sozinho ou espera você,
-  operação por operação. A configuração é do Gerenciador e reescreve a seção
-  de git/versionamento do `AGENTS.md` do projeto.
+  (pré-alfa/alfa/beta/estável). Na configuração do agente, o **Modo de
+  agente** (1.8.2) é a primeira opção: Automático (padrão — o agente faz
+  tudo sozinho e não existe fila do git), Manual (ele prepara as tarefas
+  na fila e você executa) ou Personalizado (operação por operação). A
+  configuração adapta o contexto inteiro a ela — AGENTS, mapa e fila —
+  sempre com modal de aviso listando o que será criado, apagado e editado.
 - **UI por função** (1.8.0): gerenciamento do contexto na barra lateral
   (Projetos em lista, Pendências, Estado e Log, Padrões, Decisões,
   Armadilhas, Telas, Mapa, Git); configuração do Gerenciador na barra
@@ -91,7 +94,7 @@ função do contexto original foi perdida).
 
 **Instalado (recomendado):** baixe o `GerenciadorDeContextoVH-setup-<versão>.exe`
 da aba Releases do GitHub, instale (escolha a pasta; o atalho vai para o menu
-Iniciar) e abra o app. As atualizações chegam por **Configurações** — não é
+Iniciar) e abra o app. As atualizações chegam pelo **Sobre** — não é
 preciso baixar nada na mão. As preferências e os projetos salvos ficam em
 `%APPDATA%\Gerenciador de Contexto`.
 

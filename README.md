@@ -7,7 +7,7 @@ alterar o que é do humano alterar. É um app desktop em Electron, sem
 navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
 com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.8.0
+**Versão atual:** 1.8.1
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -81,7 +81,11 @@ função do contexto original foi perdida).
   A configuração padrão é a de hoje — nada muda sem editar e clicar em
   **Aplicar mudanças**, com modal de aviso mostrando o diff antes de gravar.
   Adicionar projeto é um modal menor (nome, pasta, tipo) e cai direto nas
-  configurações.
+  configurações. O Gerenciador nunca cria nem altera o `AGENTS.md` ao abrir
+  ou adicionar um projeto (1.8.1): o AGENTS entra inteiro na instalação do
+  contexto, organizado nas áreas Posicionamento, Comandos e Funcionamento
+  do contexto — e o Funcionamento é a única parte que o Gerenciador não
+  altera.
 
 ## Rodar o app
 

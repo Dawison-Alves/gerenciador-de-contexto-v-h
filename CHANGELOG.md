@@ -1,5 +1,12 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.8.1 — 2026-12-11
+
+- **Contrato do AGENTS corrigido (PATCH — correção de bug):** a 1.8.0 podia modificar o `AGENTS.md` do projeto sem o usuário pedir. Agora: instalar o contexto traz o AGENTS do template inteiro, palavra por palavra, uma única vez, e nunca sobrescreve um existente; abrir um projeto nunca escreve no AGENTS; adicionar um projeto nunca escreve no AGENTS (só cadastra nome, pasta e tipo — antes, adicionar criava um AGENTS só com a seção gerenciada, 38 linhas, e a instalação depois não trazia o template); salvar a configuração do projeto mexe só na seção gerenciada de git/versionamento e só se já houver um `AGENTS.md` — sem ele, nada é criado e a tela avisa de forma discreta que a seção só entra depois da instalação do contexto; a área do agente mexe só nas seções editadas, depois do modal de aviso.
+- **AGENTS do template nas três áreas:** Posicionamento (Perfil, Autorização), Comandos (REGRA NÚMERO 1, Protocolos) e Funcionamento do contexto (Leitura, Sessão × dia, Documentação, Camadas do contexto). Conteúdo praticamente igual ao de hoje — só mover e agrupar, sem reescrever nem enxugar regras; o único texto novo são os três títulos de área. A seção gerenciada de git/versionamento mora na área de Comandos.
+- **Funcionamento do contexto intocável:** é a única parte do AGENTS que o Gerenciador não altera — na tela aparece somente leitura, e nenhuma operação (salvar configuração, renomear comando, aplicar mudanças do agente) escreve nesse trecho. Posicionamento e Comandos continuam modificáveis seção por seção.
+- **Layout das Configurações:** a configuração do agente desceu para a parte de baixo da tela, junto da configuração do AGENTS, separada do bloco do projeto (tipo/estágio/granularidade em cima).
+
 ## 1.8.0 — 2026-12-11
 
 - **Correção do AGENTS (crítico):** a 1.7.0 saiu com um `AGENTS.md` de template diferente; o template volta ao conteúdo da 1.6.1, intacto. O AGENTS existente não é alterado em nada — ele só passa a ser editável através do Gerenciador, e a configuração padrão é a de hoje. O `contexto/fila-git.md` continua no template (a função existe), mas nenhuma regra nova entra no AGENTS por padrão: regra de git/versionamento só entra no projeto quando o usuário aplica configuração pelo Gerenciador. O ponteiro para a fila também saiu do `mapa.md` do template.

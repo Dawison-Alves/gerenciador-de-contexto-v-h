@@ -7,7 +7,7 @@ alterar o que é do humano alterar. É um app desktop em Electron, sem
 navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
 com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.8.2
+**Versão atual:** 1.8.3
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -55,40 +55,41 @@ função do contexto original foi perdida).
   `biblioteca-padroes/Laravel sem Vite - Tailwind.md` é a semente) — a
   biblioteca nunca começa vazia numa instalação limpa.
 - **Sobre** (barra superior): mostra a versão e o log de alterações. A
-  atualização automática fica em **Configurações**, com o botão
+  atualização automática fica no **Sobre**, com o botão
   **Verificar atualizações** (só funciona no app instalado).
 - Lê o contexto completo: `pendencias.md`, `estado-atual.md`, `log.md`,
   `decisoes.md`, `armadilhas.md`, `padroes-projeto.md`, `mapa.md` e `telas/`.
 - **Área do git** (1.7.0): fila de tarefas preparadas pelo agente no
   checkpoint (`contexto/fila-git.md`), terminal embutido, árvore de comandos
   com variações, comandos salvos e painel de versionamento SemVer — quem
-  commita, dá push, taggeia e publica é você, pelo Gerenciador, conforme a
-  granularidade configurada por projeto. Selo na aba e na barra de tarefas
+  commita, dá push, taggeia e publica é você, pelo Gerenciador, no modo
+  Manual do agente. Selo na aba e na barra de tarefas
   avisa tarefa esperando, sem toast.
 - **Configuração do projeto** (1.7.0): tipo de projeto por arquivo de
   pré-configuração (`preconfiguracoes/` — Laravel, Electron, Unity, Android
   Studio, Genérico; tipo novo é arquivo novo), estágio do produto
-  (pré-alfa/alfa/beta/estável). Na configuração do agente, o **Modo de
-  agente** (1.8.2) é a primeira opção: Automático (padrão — o agente faz
-  tudo sozinho e não existe fila do git), Manual (ele prepara as tarefas
-  na fila e você executa) ou Personalizado (operação por operação). A
-  configuração adapta o contexto inteiro a ela — AGENTS, mapa e fila —
-  sempre com modal de aviso listando o que será criado, apagado e editado.
+  (pré-alfa/alfa/beta/estável). Na configuração do agente, o **Modo do
+  agente** é a primeira opção: Automático (padrão — o agente commita e
+  dá push direto e não existe fila do git) ou Manual (ele prepara as
+  tarefas na fila e você executa pelo Gerenciador). A configuração
+  adapta o contexto inteiro a ela — Permissões e checkpoint do AGENTS
+  conforme o modo, sem seção separada, mapa e fila — sempre com modal
+  de aviso listando o que será criado, apagado e editado.
 - **UI por função** (1.8.0): gerenciamento do contexto na barra lateral
   (Projetos em lista, Pendências, Estado e Log, Padrões, Decisões,
   Armadilhas, Telas, Mapa, Git); configuração do Gerenciador na barra
   superior (Instalar, Tema, Configurações, Sobre), com ícones.
-- **Configurações do agente** (1.8.0): na tela de configurações, área do
-  agente para renomear comandos, adicionar comandos customizados, alterar
-  o comportamento de nova sessão e editar o `AGENTS.md` seção por seção.
-  A configuração padrão é a de hoje — nada muda sem editar e clicar em
-  **Aplicar mudanças**, com modal de aviso mostrando o diff antes de gravar.
-  Adicionar projeto é um modal menor (nome, pasta, tipo) e cai direto nas
-  configurações. O Gerenciador nunca cria nem altera o `AGENTS.md` ao abrir
-  ou adicionar um projeto (1.8.1): o AGENTS entra inteiro na instalação do
-  contexto, organizado nas áreas Posicionamento, Comandos e Funcionamento
-  do contexto — e o Funcionamento é a única parte que o Gerenciador não
-  altera.
+- **Configurações do agente**: na tela de configurações, só três seções —
+  **Modo do agente**, **Perfil** e **Comandos** (comandos e protocolos são
+  uma coisa só). Perfil e Comandos são editáveis manualmente (renomear
+  comandos, comando novo, nova sessão, texto dos comandos); Permissões só
+  muda pelo modo e o Funcionamento do contexto o Gerenciador não altera —
+  os dois nem aparecem na tela. A configuração padrão é a de hoje — nada
+  muda sem editar e clicar em **Aplicar mudanças**, com modal de aviso
+  mostrando o diff antes de gravar. Adicionar projeto é um modal menor
+  (nome, pasta, tipo) e cai direto nas configurações. O Gerenciador nunca
+  cria nem altera o `AGENTS.md` ao abrir ou adicionar um projeto: o AGENTS
+  entra inteiro na instalação do contexto.
 
 ## Rodar o app
 

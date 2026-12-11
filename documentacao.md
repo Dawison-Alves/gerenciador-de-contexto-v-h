@@ -1,6 +1,6 @@
 # Gerenciador de Contexto v-h — documentação
 
-> **Versão atual: 1.8.2** (desktop/Electron, v-h).
+> **Versão atual: 1.8.3** (desktop/Electron, v-h).
 > As regras do agente ficam em `AGENTS.md`. A v-h é só desktop; a versão
 > web 0.1 foi removida na 1.1.0.
 >
@@ -37,13 +37,13 @@ Este repositório reúne três sistemas independentes:
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.8.2** |
+| Versão | **1.8.3** |
 | Natureza | Desktop (Electron), instalável, leitura + **gerenciamento completo do contexto** + **área do git com versionamento SemVer** |
-| Última etapa concluída | 1.8.2 — modo de agente como primeira opção da configuração do agente (Automático padrão, Manual, Personalizado com opções individuais), coerência da configuração com o contexto inteiro (Automático sem `fila-git.md`, sem linha no mapa e sem regra de fila no AGENTS; manual cria os três; voltar apaga, bloqueado com tarefa esperando; tudo pelo modal de aviso com a lista completa), template coerente (sem fila, exclusões fechadas, sem linhas vazias, ponteiro da stack corrigido, sem-git no mapa), bug da exclusão de tarefa corrigido (escrita cirúrgica, cabeçalho preservado byte a byte) e atualizar no lugar certo (botão no topo, caixinha de 10s nas Configurações, atualização do Gerenciador no Sobre) |
+| Última etapa concluída | 1.8.3 — fim da contradição no AGENTS (sem seção separada: Permissões e checklist de checkpoint reescritos pelo modo; seção gerenciada antiga removida na aplicação), modo do agente só Automático/Manual (Personalizado removido, migração pelo lado seguro), Comandos e Protocolos uma coisa só, tela do agente enxuta (Modo do agente, Perfil, Comandos; Permissões e Funcionamento fora da tela), cabeçalho da fila só com os tipos que o projeto permite e CHANGELOG no mapa do template |
 | Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao + modelo + painel + secoes + preferencias + git + configuracao-agente), `npm run smoke`, smoke do app empacotado |
 | Próximo passo | **Fase 2**: `fs.watch`, memória de janela e atalho com ícone |
 | Bloqueios | Nenhum |
-| Commit | **1.8.2 implementada localmente, ainda não publicada** — publicação é etapa separada, com ordem do Dawison. A 1.8.1, a 1.8.0 e a 1.7.0 foram publicadas (Releases `v1.8.1`/`v1.8.0`/`v1.7.0`, Actions verde, instalador + `latest.yml` + `.blockmap`). A 1.6.1 e a 1.6.0 foram publicadas. A 1.4.5 nunca foi publicada como versão própria (seu conteúdo saiu na 1.5.0) |
+| Commit | **1.8.3 implementada localmente, ainda não publicada** — publicação é etapa separada, com ordem do Dawison. A 1.8.2, a 1.8.1, a 1.8.0 e a 1.7.0 foram publicadas (Releases `v1.8.2`/`v1.8.1`/`v1.8.0`/`v1.7.0`, Actions verde, instalador + `latest.yml` + `.blockmap`). A 1.6.1 e a 1.6.0 foram publicadas. A 1.4.5 nunca foi publicada como versão própria (seu conteúdo saiu na 1.5.0) |
 
 O que já funciona:
 
@@ -96,15 +96,18 @@ O que já funciona:
   modal) e painel de versionamento SemVer com histórico de tags/commits e
   diff;
 - **configuração do projeto e do agente**: tipo por arquivo de
-  pré-configuração (`preconfiguracoes/`), estágio do produto e **modo de
-  agente** (Automático padrão, Manual, Personalizado por operação) como
-  primeira opção da configuração do agente, salvo em
-  `dados/configuracao-projetos.json`. A configuração adapta o contexto
-  inteiro a ela (`nucleo/coerencia-contexto.js`): Automático sem
-  `fila-git.md`, sem linha no mapa e sem regra de fila no AGENTS; manual
-  cria os três; voltar apaga, bloqueado com tarefa esperando; tudo pelo
-  modal de aviso com a lista completa do que será criado, apagado e
-  editado.
+  pré-configuração (`preconfiguracoes/`), estágio do produto e **modo do
+  agente** (só Automático — padrão — e Manual) como primeira opção da
+  configuração do agente, salvo em `dados/configuracao-projetos.json`.
+  Tela do agente com três seções (Modo do agente, Perfil, Comandos;
+  Permissões só muda pelo modo e Funcionamento não aparece). A
+  configuração adapta o contexto inteiro a ela
+  (`nucleo/coerencia-contexto.js`): Permissões e checkpoint do AGENTS
+  conforme o modo, sem seção separada; Automático sem `fila-git.md` e
+  sem linha no mapa; Manual cria fila (cabeçalho só com os tipos que o
+  projeto permite) e linha no mapa; voltar apaga, bloqueado com tarefa
+  esperando; tudo pelo modal de aviso com a lista completa do que será
+  criado, apagado e editado.
 
 O que **não** existe ainda:
 
@@ -200,14 +203,14 @@ formato:
 ## 3. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.8.2 (desktop, v-h)
+raiz/                        versão 1.8.3 (desktop, v-h)
 ├── AGENTS.md                instruções do agente
 ├── CONTRATO-VH.md           contrato de interfaces da v-h (não apagar)
 ├── documentacao.md          este documento
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado e exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.8.2, scripts e build
+├── package.json             versão 1.8.3, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release
@@ -222,7 +225,7 @@ raiz/                        versão 1.8.2 (desktop, v-h)
 │   ├── padroes.js           biblioteca de padrões em dados/padroes/
 │   ├── atualizacao.js       comparar versões e ler o CHANGELOG (puro, sem Electron/rede)
 │   ├── preconfiguracoes.js  tipos de projeto (arquivos em preconfiguracoes/)
-│   ├── configuracao-projeto.js  configuração por projeto (modo de agente) + seção gerenciada do AGENTS.md
+│   ├── configuracao-projeto.js  configuração por projeto (modo do agente) + Permissões/checkpoint do AGENTS.md
 │   ├── coerencia-contexto.js  configuração × contexto inteiro (cria/apaga/edita AGENTS, mapa e fila)
 │   ├── fila-git.js          fila de tarefas do git (contexto/fila-git.md)
 │   ├── versionamento.js     SemVer, onde a versão mora, CHANGELOG, consistência
@@ -287,7 +290,7 @@ documento.
 | Log de alterações exibido na aba Sobre | `CHANGELOG.md` |
 | Instalar template e guia | `nucleo/modelo.js` |
 | Tipos de projeto (pré-configurações) | `preconfiguracoes/*.json` + `nucleo/preconfiguracoes.js` |
-| Configuração do projeto, modo de agente e seção gerenciada do AGENTS.md | `nucleo/configuracao-projeto.js` |
+| Configuração do projeto, modo do agente e Permissões/checkpoint do AGENTS.md | `nucleo/configuracao-projeto.js` |
 | Coerência da configuração com o contexto inteiro | `nucleo/coerencia-contexto.js` |
 | Fila de tarefas do git | `nucleo/fila-git.js` |
 | Versionamento SemVer e CHANGELOG | `nucleo/versionamento.js` |
@@ -340,6 +343,7 @@ documento.
 | 1.2.0 | 2026-12-09 | **`build.bat` — gerar o executável em um clique (Windows):** duplo clique na raiz do repo verifica Node.js/npm (mensagem clara se faltar), roda `npm install`, `npm test` e `npm run dist:portable` em etapas numeradas `[1/4]`–`[4/4]`, para com erro e pausa se qualquer etapa falhar, e mostra o `.exe` gerado em `dist\` ao final. Sem porcentagem inventada: o progresso real vem dos logs do npm/electron-builder. Usa `call` antes de cada `npm` (sem ele o `.bat` encerraria) e `%~dp0` para rodar a partir da pasta do script. | `npm test` (59 testes); revisão linha a linha do `.bat` (o build em si não foi rodado aqui — alvo Windows) |
 | 1.3.0 | 2026-12-09 | **Biblioteca de padrões de projeto:** novo `nucleo/padroes.js` — a biblioteca vive em `dados/padroes/`, um `.md` por padrão, no mesmo formato do `padroes-projeto.md` (nome do padrão = nome do arquivo sem `.md`); listar, ler, criar, excluir, renomear (arquivo + tag), copiar (`<nome>-copia.md`) e criar/editar/excluir item por seção (cria a seção se preciso); nomes validados (sem `/`, `\`, `..`). **Tag de identificação:** primeira linha `<!-- padrão: <nome> -->`, só um comentário — não vira seção nem quebra o leitor; `lerContextoCompleto` devolve `padraoEmUso` (ou `null`, nunca inventa nome) e a revisão de `padroes-projeto.md`; o painel mostra "Padrão em uso" na aba Padrões, na aba Padrões e Mapa e na barra do estado. **Aplicar padrão:** copia o arquivo da biblioteca para `<projeto>/contexto/padroes-projeto.md` com a tag na primeira linha, só com `window.confirm` (a tela checa antes as referências a `padroes-projeto.md §N` no `decisoes.md` e avisa na confirmação e no resultado); gravação atômica com detecção de alteração externa (`gravador.gravarArquivoContexto`) e entrada no `log.md` do projeto ("Padrão <nome> aplicado pelo Gerenciador"); pode escolher o projeto aberto ou um projeto salvo. **Interface:** nova aba "Padrões" (9ª aba), com formulários embutidos (sem `window.prompt`). O formato vh-2 não muda: não há vh-3 e nada em `modelo-contexto/` foi tocado. | `npm test` (79 testes: 59 existentes + 20 `padroes`); `node --check` em todos os arquivos; teste funcional no Chromium com `window.painel` simulado (26 verificações: 9 abas, criar/ver/editar/renomear/copiar/excluir padrão, itens por seção, aplicar com `window.confirm` e aviso de §3, "Padrão em uso", `window.prompt` nunca chamado) |
 | 1.4.0 | 2026-12-09 | **Instalador Windows (NSIS) + aba Sobre com atualização automática pelo GitHub:** `electron-updater` (dependência de runtime) com provider GitHub (`Dawison-Alves/gerenciador-de-contexto-v-h`); `build.win.target` passa a ter `dir` + `nsis`; `build.nsis` com `oneClick: false` (escolher pasta, atalho no menu Iniciar, desinstalador, instalação por usuário sem admin), `artifactName` `GerenciadorDeContextoVH-setup-${version}.exe`; novo script `npm run dist:instalador`. **Atualização:** novo `electron/atualizador.js` (só funciona no app empacotado; em dev devolve erro claro) — `autoDownload: false`, download manual com progresso, `autoInstallOnAppQuit: true`, eventos repassados à tela por `atualizacao:estado`; novo `nucleo/atualizacao.js` (puro: `compararVersoes`, `ehAtualizacaoDisponivel`, `lerChangelog`); novos IPC `painel:sobre`, `painel:verificarAtualizacao`, `painel:instalarAtualizacao`. **Aba Sobre (10ª aba):** versão (`app.getVersion()`), log de alterações (`CHANGELOG.md` novo, empacotado em `build.files` e exibido como texto) e botões "Verificar atualizações" / "Instalar atualização e reiniciar" (só habilitado com download pronto); sem internet ou sem release, mensagem clara em pt-BR. **Publicação por Release:** subir o código no `main` e criar a tag `vX.Y.Z` — o GitHub Actions (`.github/workflows/release.yml`, runner `windows-latest`) roda `npm ci`, `npm test` e `npm run dist:instalador` (`--publish never`, para o electron-builder não criar a Release como rascunho) e anexa o instalador + `latest.yml` (+ `.blockmap`) na Release da tag, sem upload manual (repositório público: Actions gratuito). Sem assinatura de código: o SmartScreen avisa na primeira instalação. **Versão portátil removida nesta etapa, por ordem do Dawison:** sem script `dist:portable`, sem `build.portable`, sem `.exe` único; o `build.bat` passa a gerar o instalador (`npm run dist:instalador`) e o alvo `dir` (`npm run dist`) continua só para desenvolvimento e smoke tests. Nada em `modelo-contexto/` foi tocado e a biblioteca de padrões da 1.3.0 não muda. | `npm test` (88 testes: 79 existentes + 9 `atualizacao`); `node --check` em todos os arquivos; o primeiro build do instalador e o primeiro teste de atualização só podem ser feitos no PC Windows do Dawison (alvo win, sem Electron com display aqui) |
+| 1.8.3 | 2026-12-11 | **Fim da contradição no AGENTS + tela do agente enxuta (PATCH, correção e reformulação sem quebra):** teste real com DeepSeek na 1.8.2 fechou o ciclo (agente gerou tarefa de commit, Gerenciador executou), mas Autorização e checklist de checkpoint diziam "agente commita/push direto" contra a seção gerenciada da fila. Sem seção separada: a configuração reescreve os dois lugares que já falam de git — **Permissões** (antiga Autorização; quem executa conforme o modo + tipo/estágio/versionamento; só muda pelos modos, nunca à mão) e **checklist de checkpoint** (cada alteração é um commit, push no fim; Automático o agente faz, Manual vira tarefa e o push fecha a última como `commit+push`); seção gerenciada antiga removida na aplicação; resto byte a byte, Funcionamento incluído. Modo do agente só **Automático/Manual** (Personalizado e campos individuais removidos, ficam para depois; migração: qualquer operação manual salva vira Manual, nenhuma vira Automático). **Comandos e Protocolos uma coisa só** (nome único Comandos, um espaço no Gerenciador, template sem título Protocolos). Tela do agente só com **Modo do agente, Perfil e Comandos** — Permissões e Funcionamento fora da tela. Cabeçalho da fila só com os tipos que o projeto permite (sem `release` sem release com anexo; sem `tag`/`release` em pré-alfa; estágio/tipo mudou, coerência atualiza o cabeçalho preservando tarefas). `CHANGELOG.md` entra no mapa do template (raiz, nasce na primeira versão). Fora da versão: Genérico × padrão Laravel, aguardando teste em instalação limpa. | `npm test` (183 testes) no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
 | 1.8.2 | 2026-12-11 | **Modo de agente + coerência da configuração (PATCH, correção e reformulação sem quebra — não é função nova, já existia bagunçado):** granularidade desceu para a configuração do agente como primeira opção, dropdown **Modo de agente** (Automático padrão — uso de hoje, agente commita direto; Manual; Personalizado abre as opções individuais); migração pela granularidade salva, sem mudar comportamento. Coerência com o contexto inteiro (`nucleo/coerencia-contexto.js` + IPC `painel:configuracaoPrevia`): Automático sem `contexto/fila-git.md`, sem linha no `mapa.md` (Docs e donos) e sem regra de fila no AGENTS; qualquer operação manual cria a fila com cabeçalho de formato, a linha no mapa e a regra em Comandos; voltar apaga os resíduos, **bloqueado com tarefa esperando**; modal de aviso com a lista completa ao salvar o projeto e ao aplicar mudanças do agente; abrir o projeto continua sem escrever nada. Template coerente: sem `fila-git.md`, lista de exclusão fechada, sem linhas de tabela vazias em `pendencias.md`, ponteiro da stack corrigido (default em `padroes-projeto.md`, desvio em `decisoes.md`), sem-git no mapa e na seção gerenciada. Bug da fila: excluir tarefa apagava o cabeçalho e embaralhava texto — escrita cirúrgica por bloco, resto byte a byte, exemplo em blockquote nunca é tarefa (regressão do caso real do Dawison). Atualizar: botão no topo, só a caixinha de 10s nas Configurações, atualização do Gerenciador de volta ao Sobre. | `npm test` (181 testes) no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
 | 1.8.1 | 2026-12-11 | **Contrato do AGENTS corrigido (PATCH, correção de bug):** a 1.8.0 podia modificar o `AGENTS.md` do projeto sem o usuário pedir — adicionar projeto salvava a configuração e criava um AGENTS só com a seção gerenciada (38 linhas), e a instalação depois nunca trazia o template. Agora: instalar traz o AGENTS do template inteiro, palavra por palavra, uma única vez, sem sobrescrever existente; abrir e adicionar projeto nunca escrevem no AGENTS (novo IPC `painel:adicionarProjeto`, só cadastro); salvar configuração só mexe na seção gerenciada se já houver AGENTS — sem ele, `aplicada: false`, nenhum arquivo criado e aviso discreto na tela; área do agente só nas seções editadas, após o modal de aviso, e recusa sem AGENTS. Template reorganizado nas três áreas — Posicionamento (Perfil, Autorização), Comandos (REGRA NÚMERO 1, Protocolos), Funcionamento do contexto (Leitura, Sessão × dia, Documentação, Camadas) — mover e agrupar, textos das regras preservados, único texto novo são os três títulos de área; seção gerenciada mora em Comandos. Funcionamento é a única parte que o Gerenciador não altera (somente leitura na tela; renomear comando e aplicar mudanças não tocam nesse trecho). Configuração do agente na parte de baixo das Configurações, junto do AGENTS. | `npm test` no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
 | 1.8.0 | 2026-12-11 | **Correção do AGENTS + regra de UI + configurações do agente (MINOR, função nova):** template `modelo-contexto/AGENTS.md` e `mapa.md` restaurados ao conteúdo da 1.6.1 (o AGENTS existente não se altera; `fila-git.md` continua no template, sem regra nova por padrão); `AGENTS.md` da raiz com versão atual e regra SemVer; lateral só com contexto (Projetos em lista sem dropdown, Pendências, Estado e Log, Padrões, Decisões, Armadilhas, Telas, Mapa, Git) e topo só com Gerenciador (Instalar, Tema, Configurações, Sobre) com ícones SVG; atualização automática dentro de Configurações; botões abrir pasta/procurar/carregar removidos, conteúdo carrega ao abrir o projeto, "Atualizar" no lugar de "Atualizar agora"; adicionar projeto em modal menor (nome, pasta, tipo) redirecionando para a tela de configurações independente; área do agente (`nucleo/configuracao-agente.js`): renomear comandos preservando caixa, comandos customizados na REGRA NÚMERO 1 + protocolo, nova sessão, edição do AGENTS seção por seção, aplicar só com modal de aviso e diff; configuração padrão é a de hoje. | `npm test` no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
@@ -1031,6 +1035,14 @@ Ao iniciar uma sessão: ler `AGENTS.md`, depois este documento nas seções
 Verificar `git status`/`git log` e o código relevante.
 
 ## 15. Pontos em aberto
+
+- **Modo Personalizado** (operação por operação): removido na 1.8.3 por
+  ordem do Dawison — só Automático e Manual por enquanto; volta depois
+  se fizer falta.
+- **Genérico × padrão Laravel** (apontado pelo DeepSeek em 2026-12-11):
+  tipo Genérico com `padroes-projeto.md` abrindo no padrão Laravel —
+  pode ter sido instalação antiga; aguardando teste em instalação
+  limpa antes de mexer.
 
 - **Licença**: resolvido — MIT (1.0.0).
 - **Nome final** do produto: adotado **Gerenciador de Contexto v-h** e

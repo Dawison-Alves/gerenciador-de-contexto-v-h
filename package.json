@@ -74,5 +74,5 @@
     "start": "electron .",
     "test": "node --test testes/leitor.test.js testes/gravador.test.js testes/nucleo-vh.test.js testes/padroes.test.js testes/atualizacao.test.js testes/modelo.test.js testes/painel.test.js testes/secoes.test.js testes/preferencias.test.js testes/git.test.js testes/configuracao-agente.test.js"
   },
-  "version": "1.8.2"
+  "version": "1.8.3"
 }

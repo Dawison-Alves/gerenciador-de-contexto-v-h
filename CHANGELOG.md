@@ -1,5 +1,14 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.8.3 — 2026-12-11
+
+- **Fim da contradição no AGENTS (PATCH — correção e reformulação sem quebra):** teste real com DeepSeek na 1.8.2 fechou o ciclo (o agente gerou a tarefa de commit e o Gerenciador executou), mas o AGENTS se contradizia: Autorização e checklist de checkpoint diziam "o agente commita e dá push direto" contra a seção gerenciada da fila. A seção separada deixou de existir: a configuração reescreve os dois lugares que já falam de git — as **Permissões** (antiga Autorização: quem executa conforme o modo, mais tipo, estágio e versionamento do projeto) e o **checklist de checkpoint** (cada alteração é um commit, no fim do checkpoint um `git push`; no Automático o agente faz, no Manual cada commit vira tarefa na fila e o push fecha a última como `commit+push`). Projeto antigo com a seção gerenciada tem ela removida na primeira aplicação, tudo listado no modal de aviso. O resto do AGENTS fica byte a byte, Funcionamento incluído.
+- **Modo do agente só com Automático e Manual:** o Personalizado e os campos individuais por operação saíram (ficam para depois). Automático continua o padrão. Configuração salva como Personalizado/mista migra para Manual se qualquer operação estava manual (preserva a fila, lado seguro) e para Automático se nenhuma estava.
+- **Comandos e Protocolos são uma coisa só:** nome único **Comandos**, um espaço só no Gerenciador; no template, a seção Protocolos deixou de ser título separado e a execução de cada comando mora dentro dos Comandos.
+- **Tela do agente enxuta:** só três seções — **Modo do agente**, **Perfil** e **Comandos**. Permissões e Funcionamento do contexto não aparecem: Permissões só muda pelo modo, nunca à mão; Perfil e Comandos são editáveis manualmente. O que não se edita não ocupa tela.
+- **Cabeçalho da fila conforme o projeto:** lista só os tipos de tarefa que o projeto permite — sem `release` em projeto sem release com anexo, sem `tag`/`release` em pré-alfa. Se o estágio ou o tipo mudar com a fila existindo, a coerência atualiza o cabeçalho preservando as tarefas.
+- **CHANGELOG no mapa:** o `mapa.md` do template lista o `CHANGELOG.md` na raiz do projeto, dizendo que ele nasce na primeira versão a registrar (não vem na instalação), e entra na tabela de donos.
+
 ## 1.8.2 — 2026-12-11
 
 - **Modo de agente (PATCH — correção e reformulação sem quebra; não é função nova, já existia bagunçado):** a granularidade desceu da parte de cima das Configurações para a configuração do agente, como **primeira opção**, num dropdown **Modo de agente**: Automático, Manual, Personalizado (que abre as opções individuais por operação: commit, push, versão, tag, release). **Automático é o padrão** — o uso de hoje, em que o agente commita direto. Projeto novo nasce Automático; configuração antiga sem modo migra pelo que a granularidade salva já dizia, sem mudar o comportamento de ninguém.

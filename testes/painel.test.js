@@ -97,15 +97,15 @@ function carregarPainel() {
     };
 }
 
-test('abas: Mapa logo antes de Sobre, sem "Padrões e Mapa" — e sem aba Projetos (1.6.1)', () => {
+test('abas: Mapa, Git e Sobre no fim, sem "Padrões e Mapa" — e sem aba Projetos (1.7.0)', () => {
     const { fonte, abas, desenharMapa, desenharPadroesMapa } = carregarPainel();
     assert.deepEqual(
         abas.map((aba) => aba[1]),
-        ['Pendências', 'Estado e Log', 'Decisões', 'Armadilhas', 'Telas', 'Padrões', 'Instalar', 'Mapa', 'Sobre'],
+        ['Pendências', 'Estado e Log', 'Decisões', 'Armadilhas', 'Telas', 'Padrões', 'Instalar', 'Mapa', 'Git', 'Sobre'],
     );
     const indiceMapa = abas.findIndex((aba) => aba[0] === 'padroes');
     const indiceSobre = abas.findIndex((aba) => aba[0] === 'sobre');
-    assert.equal(indiceSobre, indiceMapa + 1);
+    assert.equal(indiceSobre, indiceMapa + 2); // Git entre Mapa e Sobre (1.7.0)
     assert.equal(desenharMapa, 'function');
     assert.equal(desenharPadroesMapa, 'undefined');
     assert.equal(fonte.includes('Padrões e Mapa'), false);
@@ -115,8 +115,12 @@ test('abas: Mapa logo antes de Sobre, sem "Padrões e Mapa" — e sem aba Projet
     assert.equal(fonte.includes('desenharProjetos'), false);
     const html = fs.readFileSync(path.join(__dirname, '..', 'tela', 'index.html'), 'utf8');
     assert.equal(html.includes('id="campo-projeto"'), true);
-    assert.equal(html.includes('id="btn-salvar-projeto"'), true);
+    // 1.7.0: só o botão de adicionar projeto e a lixeira SVG ao lado do seletor.
+    assert.equal(html.includes('id="btn-adicionar-projeto"'), true);
+    assert.equal(html.includes('id="btn-salvar-projeto"'), false);
     assert.equal(html.includes('id="btn-remover-projeto"'), true);
+    assert.equal(html.includes('btn-lixeira'), true);
+    assert.equal(html.includes('id="btn-configuracao-projeto"'), true);
 });
 
 test('seções: rótulo "Seção N — título" e renomear seção (1.6.1: sem edição da seção inteira)', () => {
@@ -189,7 +193,7 @@ test('1.6.0: barra de ações no topo e modal no HTML', () => {
     assert.equal(fonte.includes("abrirModalNovaDecisao"), true);
     assert.equal(fonte.includes("abrirModalNovoPadrao"), true);
     assert.equal(fonte.includes("abrirModalAplicarPadrao"), true);
-    assert.equal(fonte.includes("abrirModalSalvarProjeto"), true);
+    assert.equal(fonte.includes("abrirConfiguracaoProjeto"), true);
     assert.equal(fonte.includes("abrirModalInstalar"), true);
     // Nenhum formulário de criação/edição fica no fim de uma aba.
     assert.equal(fonte.includes('desenharFormNovaPendencia'), false);
@@ -569,4 +573,21 @@ test('1.6.1: listas longas com separação visual (balões)', () => {
     assert.equal(css.includes('.lista-simples li {'), true);
     assert.equal(css.includes('.log-lista li {'), true);
     assert.equal(css.includes('border-radius: 8px;'), true);
+});
+
+// ---------------------------------------------------------------- 1.7.0
+
+test('1.7.0: área do git meio a meio, terminal em cima e selo na aba', () => {
+    const { fonte } = carregarPainel();
+    assert.equal(fonte.includes('desenharGit'), true);
+    assert.equal(fonte.includes('desenharFilaGit'), true);
+    assert.equal(fonte.includes('desenharPainelVersao'), true);
+    assert.equal(fonte.includes('desenharTerminalGit'), true);
+    assert.equal(fonte.includes('desenharComandosGit'), true);
+    assert.equal(fonte.includes('selo-aba-git'), true);
+    assert.equal(fonte.includes('abrirModalVersaoTarefa'), true);
+    const css = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.css'), 'utf8');
+    assert.match(css, /\.git-grade\s*\{[^}]*grid-template-columns:\s*1fr 1fr/);
+    // Sem toast para a fila: a notificação é o selo (aba + barra de tarefas).
+    assert.equal(fonte.includes('onFilaAlterada'), true);
 });

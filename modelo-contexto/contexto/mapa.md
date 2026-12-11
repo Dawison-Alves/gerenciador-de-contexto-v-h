@@ -27,7 +27,6 @@
 - Testes: [caminho e como rodar]
 - Docs: `contexto/` — este mapa, `estado-atual.md`, `pendencias.md`, `telas/`,
   `decisoes.md`, `armadilhas.md`, `padroes-projeto.md`, `log.md`,
-  `fila-git.md` (tarefas de git preparadas no checkpoint),
   `ferramentas/`, `arquivo/` (histórico morto, não ler).
 
 ## Como executar

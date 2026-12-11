@@ -1094,6 +1094,44 @@ function registrarIpc() {
         }
     });
 
+    /**
+     * Adicionar projeto (1.8.1): só cadastra nome, pasta e tipo no
+     * Gerenciador. NUNCA escreve no AGENTS.md do projeto — o AGENTS
+     * entra inteiro na instalação do contexto, e a seção gerenciada só
+     * é aplicada ao salvar a configuração com um AGENTS já existente.
+     */
+    ipcMain.handle('painel:adicionarProjeto', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(configuracaoProjeto, 'salvarConfiguracaoProjeto');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const caminho = texto(pedido.caminho).trim();
+            const nome = texto(pedido.nome).trim();
+            if (!caminho) {
+                return { ok: false, erro: 'Escolha a pasta do projeto.' };
+            }
+            const existente = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), caminho);
+            const configuracao = configuracaoProjeto.salvarConfiguracaoProjeto(dadosDir(), caminho, {
+                ...existente,
+                tipo: texto(pedido.tipo) || existente.tipo,
+            });
+            if (projetos && typeof projetos.adicionarProjeto === 'function') {
+                projetos.adicionarProjeto(dadosDir(), nome || path.basename(caminho), caminho);
+            }
+            return {
+                ok: true,
+                dados: {
+                    configuracao,
+                    projetos: projetos ? projetos.carregarProjetos(dadosDir()) : null,
+                },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
     ipcMain.handle('painel:salvarConfiguracaoProjeto', (_evento, entrada) => {
         try {
             const erroFuncao = erroFuncaoAusente(configuracaoProjeto, 'salvarConfiguracaoProjeto');
@@ -1117,8 +1155,10 @@ function registrarIpc() {
                     ? pedido.comandosSalvos
                     : existente.comandosSalvos,
             });
-            // A configuração é do Gerenciador; o AGENTS.md do projeto é
-            // reescrito só na seção gerenciada, preservando o resto.
+            // A configuração é do Gerenciador; no AGENTS.md do projeto só
+            // a seção gerenciada muda, e só se já houver um AGENTS.md.
+            // Sem AGENTS, nada é criado: `agents.aplicada` vem false e a
+            // tela avisa de forma discreta, sem erro bloqueante.
             let agents = null;
             try {
                 agents = configuracaoProjeto.reescreverAgents(

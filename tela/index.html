@@ -19,10 +19,20 @@
         </div>
         <div class="lateral-projetos">
             <label for="campo-projeto">Projeto</label>
-            <select id="campo-projeto" aria-label="Projeto aberto"></select>
+            <div class="lateral-projetos-linha">
+                <select id="campo-projeto" aria-label="Projeto aberto"></select>
+                <button type="button" id="btn-remover-projeto" class="sec btn-lixeira"
+                        title="Excluir projeto da lista" aria-label="Excluir projeto da lista">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                        <path d="M10 11v6"/><path d="M14 11v6"/>
+                    </svg>
+                </button>
+            </div>
             <div class="lateral-projetos-acoes">
-                <button type="button" id="btn-salvar-projeto" class="sec">＋ Salvar atual</button>
-                <button type="button" id="btn-remover-projeto" class="sec">✕ Remover</button>
+                <button type="button" id="btn-adicionar-projeto" class="sec">＋ Adicionar projeto</button>
             </div>
         </div>
         <nav id="abas" class="abas" aria-label="Seções do gerenciador"></nav>
@@ -54,6 +64,14 @@
                 <label><input type="checkbox" id="auto"> Atualizar sozinho (10 s)</label>
                 <button type="button" id="btn-atualizar" class="sec">Atualizar agora</button>
                 <button type="button" id="btn-abrir-pasta" class="sec" disabled>Abrir pasta</button>
+                <button type="button" id="btn-configuracao-projeto" class="sec btn-engrenagem"
+                        title="Configuração do projeto" aria-label="Configuração do projeto">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3"/>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                </button>
                 <span id="lido-em" class="discreto"></span>
             </div>
             <div id="barra-acoes" class="barra-acoes" aria-label="Ações da seção"></div>

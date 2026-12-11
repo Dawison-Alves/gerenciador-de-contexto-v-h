@@ -45,6 +45,7 @@ const ABAS = [
     ['biblioteca', 'Padrões'],
     ['instalar', 'Instalar'],
     ['padroes', 'Mapa'],
+    ['git', 'Git'],
     ['sobre', 'Sobre'],
 ];
 
@@ -66,6 +67,15 @@ const estado = {
     sobre: null,
     atualizacao: { fase: 'ocioso', versao: null, progresso: 0, erro: null },
     tema: null,
+    git: null, // dados da aba Git (fila, estado, versão, configuração)
+    gitErro: null,
+    tarefaSelecionada: null,
+    comandoMontado: null, // { texto, passos, tarefaId }
+    terminalSaida: '',
+    historicoComandos: [],
+    historicoIndice: null,
+    versaoExpandida: null,
+    commitsExpandidos: null,
 };
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -562,6 +572,10 @@ async function carregar(pastaInformada, preservarAviso = false) {
         if (dados.raiz && estado.ultimoProjetoSalvo !== dados.raiz) {
             estado.ultimoProjetoSalvo = dados.raiz;
             salvarProjetoSilencioso(dados.raiz);
+            estado.git = null;
+            estado.tarefaSelecionada = null;
+            estado.comandoMontado = null;
+            carregarGit();
         }
         desenhar();
     } catch (erro) {
@@ -594,6 +608,7 @@ function desenhar() {
         estado.avisoTipo = null;
     }
     const conteudo = $('#conteudo');
+    conteudo.classList.toggle('largo', estado.aba === 'git');
     if (estado.aba === 'biblioteca') {
         conteudo.replaceChildren(...desenharBiblioteca());
         return;
@@ -616,6 +631,7 @@ function desenhar() {
         case 'armadilhas': conteudo.replaceChildren(...desenharArmadilhas()); break;
         case 'telas': conteudo.replaceChildren(...desenharTelas()); break;
         case 'padroes': conteudo.replaceChildren(...desenharMapa()); break;
+        case 'git': conteudo.replaceChildren(...desenharGit()); break;
         default: conteudo.replaceChildren(...desenharPendencias()); break;
     }
 }
@@ -629,9 +645,30 @@ function desenharAbas() {
         const botao = el('button', valor === estado.aba ? 'ativo' : '', rotulo);
         botao.type = 'button';
         botao.dataset.aba = valor;
+        if (valor === 'git') {
+            const selo = el('span', 'selo-aba', '');
+            selo.id = 'selo-aba-git';
+            selo.hidden = true;
+            botao.append(selo);
+        }
         botao.addEventListener('click', () => trocarAba(valor));
         nav.append(botao);
     }
+    atualizarSeloAbaGit();
+}
+
+/** Selo com a contagem de tarefas esperando, na aba Git (1.7.0, sem toast). */
+function atualizarSeloAbaGit() {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return;
+    }
+    const selo = document.querySelector('#selo-aba-git');
+    if (!selo) {
+        return;
+    }
+    const total = estado.git && Array.isArray(estado.git.fila) ? estado.git.fila.length : 0;
+    selo.textContent = total > 9 ? '9+' : String(total);
+    selo.hidden = total === 0;
 }
 
 function atualizarAbas() {
@@ -647,6 +684,9 @@ function trocarAba(aba) {
     }
     if (aba === 'sobre') {
         carregarSobre();
+    }
+    if (aba === 'git') {
+        carregarGit();
     }
     desenhar();
 }
@@ -2331,9 +2371,9 @@ function configurarSeletorProjetos() {
             await carregar(caminho);
         });
     }
-    const botaoSalvar = document.querySelector('#btn-salvar-projeto');
-    if (botaoSalvar) {
-        botaoSalvar.addEventListener('click', () => abrirModalSalvarProjeto(botaoSalvar));
+    const botaoAdicionar = document.querySelector('#btn-adicionar-projeto');
+    if (botaoAdicionar) {
+        botaoAdicionar.addEventListener('click', () => abrirConfiguracaoProjeto(null));
     }
     const botaoRemover = document.querySelector('#btn-remover-projeto');
     if (botaoRemover) {
@@ -2347,58 +2387,6 @@ function configurarSeletorProjetos() {
         });
     }
     carregarProjetos();
-}
-
-/** Salvar projeto atual em modal ancorado ao botão da sidebar (1.6.0: era
- * pela barra de ações da antiga aba Projetos). Também serve para renomear
- * o projeto aberto: o nome novo sobrescreve o salvo. */
-function abrirModalSalvarProjeto(ancora) {
-    if (!estado.dados) {
-        mostrarToast('Carregue um projeto primeiro.', 'erro');
-        return;
-    }
-    const padrao = nomePasta(estado.dados.raiz);
-    const form = document.createElement('form');
-    form.className = 'formulario';
-    form.autocomplete = 'off';
-    form.append(campoRotulado('campo-nome-projeto', 'Nome do projeto', padrao));
-    const botaoSalvar = el('button', null, 'Salvar projeto atual');
-    botaoSalvar.type = 'submit';
-    const botaoCancelar = el('button', 'sec', 'Cancelar');
-    botaoCancelar.type = 'button';
-    botaoCancelar.addEventListener('click', () => fecharModal());
-    form.append(botaoSalvar, botaoCancelar);
-    form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        await salvarProjetoAtual(form.querySelector('#campo-nome-projeto').value);
-    });
-    abrirModal('Salvar projeto atual', form, ancora);
-}
-
-async function salvarProjetoAtual(nome) {
-    if (!estado.dados) {
-        return;
-    }
-    if (!nome || nome.trim() === '') {
-        mostrarToast('Informe o nome do projeto.', 'erro');
-        return;
-    }
-    try {
-        const resposta = await window.painel.salvarProjeto(nome.trim(), estado.dados.raiz);
-        if (!resposta || !resposta.ok) {
-            throw new Error((resposta && resposta.erro) || 'Falha ao salvar o projeto.');
-        }
-        estado.projetos = resposta.dados;
-        estado.aviso = 'Projeto "' + nome.trim() + '" salvo.';
-        estado.avisoTipo = 'ok';
-        fecharModal(true);
-        desenharSeletorProjetos();
-        desenhar();
-    } catch (erro) {
-        estado.aviso = erro.message;
-        estado.avisoTipo = 'erro';
-        desenhar();
-    }
 }
 
 async function removerProjeto(projeto, ancora) {
@@ -2666,6 +2654,909 @@ async function instalarAtualizacao() {
     }
 }
 
+/* ---------- Configuração do projeto (1.7.0) ---------- */
+
+const ROTULO_OPERACAO_GIT = {
+    commit: 'Commit',
+    push: 'Git push',
+    versao: 'Subir o número de versão',
+    tag: 'Criar a tag da versão',
+    release: 'Publicar a release',
+};
+
+/**
+ * Tela de configuração do projeto: "Adicionar projeto" abre vazia; a
+ * engrenagem na barra de cima abre com os dados salvos do projeto
+ * aberto. A configuração é do Gerenciador; ao salvar, ele reescreve a
+ * seção gerenciada do AGENTS.md do projeto.
+ */
+async function abrirConfiguracaoProjeto(caminhoProjeto) {
+    const caminho = caminhoProjeto || (estado.dados ? estado.dados.raiz : '');
+    let dados;
+    try {
+        const resposta = await window.painel.configuracaoProjeto(caminho);
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao ler a configuração.');
+        }
+        dados = resposta.dados;
+    } catch (erro) {
+        mostrarToast(erro.message, 'erro');
+        return;
+    }
+    const novo = !caminhoProjeto && !estado.dados;
+    const configuracao = dados.configuracao || {
+        tipo: 'generico', estagio: 'pre-alfa', granularidade: {}, comandosSalvos: [],
+    };
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-config-nome', 'Nome do projeto',
+        caminho ? nomePasta(caminho) : ''));
+    form.append(campoRotulado('campo-config-pasta', 'Pasta do projeto', caminho || ''));
+    const botaoProcurar = el('button', 'sec', 'Procurar…');
+    botaoProcurar.type = 'button';
+    botaoProcurar.addEventListener('click', async () => {
+        const escolhida = await window.painel.escolherPasta(
+            form.querySelector('#campo-config-pasta').value.trim(),
+        );
+        if (escolhida) {
+            form.querySelector('#campo-config-pasta').value = escolhida;
+            const campoNome = form.querySelector('#campo-config-nome');
+            if (!campoNome.value.trim()) {
+                campoNome.value = nomePasta(escolhida);
+            }
+        }
+    });
+    form.append(botaoProcurar);
+    form.append(campoSelectRotulado('campo-config-tipo', 'Tipo de projeto',
+        dados.tipos.map((tipo) => [tipo.id, tipo.nome]), configuracao.tipo));
+    const descricaoTipo = el('p', 'discreto');
+    const atualizarDescricaoTipo = () => {
+        const tipo = dados.tipos.find(
+            (item) => item.id === form.querySelector('#campo-config-tipo').value,
+        );
+        descricaoTipo.textContent = tipo
+            ? tipo.descricao + ' Publicar: '
+                + (tipo.publicar === 'tag-release' ? 'tag + release com instalador.' : 'só tag.')
+            : '';
+    };
+    form.append(descricaoTipo);
+    form.append(campoSelectRotulado('campo-config-estagio', 'Estágio do produto',
+        dados.estagios.map((estagio) => [estagio.id, estagio.nome]), configuracao.estagio));
+    form.append(el('p', 'discreto',
+        'Pré-alfa é interno e não público. O que o agente faz sozinho e o que '
+        + 'espera você no Gerenciador, operação por operação:'));
+    for (const operacao of dados.operacoes) {
+        form.append(campoSelectRotulado(
+            'campo-config-' + operacao,
+            ROTULO_OPERACAO_GIT[operacao] || operacao,
+            [['manual', 'Manual (fila de tarefas)'], ['automatico', 'Automático (o agente faz)']],
+            (configuracao.granularidade && configuracao.granularidade[operacao]) || 'manual',
+        ));
+    }
+    const acoes = el('div', 'modal-acoes');
+    const botaoSalvar = el('button', null, novo ? 'Adicionar projeto' : 'Salvar configuração');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    acoes.append(botaoSalvar, botaoCancelar);
+    form.append(acoes);
+    form.querySelector('#campo-config-tipo').addEventListener('change', atualizarDescricaoTipo);
+    atualizarDescricaoTipo();
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const granularidade = {};
+        for (const operacao of dados.operacoes) {
+            granularidade[operacao] = form.querySelector('#campo-config-' + operacao).value;
+        }
+        const pasta = form.querySelector('#campo-config-pasta').value.trim();
+        try {
+            const resposta = await window.painel.salvarConfiguracaoProjeto({
+                nome: form.querySelector('#campo-config-nome').value.trim(),
+                caminho: pasta,
+                tipo: form.querySelector('#campo-config-tipo').value,
+                estagio: form.querySelector('#campo-config-estagio').value,
+                granularidade,
+            });
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao salvar a configuração.');
+            }
+            if (resposta.dados && resposta.dados.projetos) {
+                estado.projetos = resposta.dados.projetos;
+                desenharSeletorProjetos();
+            }
+            fecharModal(true);
+            mostrarToast('Configuração salva. O AGENTS.md do projeto foi atualizado.', 'ok');
+            $('#campo-pasta').value = pasta;
+            estado.ultimoProjetoSalvo = null;
+            await carregar(pasta);
+            if (estado.aba === 'git') {
+                await carregarGit();
+            }
+        } catch (erro) {
+            mostrarToast(erro.message, 'erro');
+        }
+    });
+    abrirModal(novo ? 'Adicionar projeto' : 'Configuração do projeto', form);
+}
+
+/* ---------- Área do git (1.7.0) ---------- */
+
+async function carregarGit() {
+    if (!estado.dados || typeof window === 'undefined' || !window.painel
+        || typeof window.painel.gitEstado !== 'function') {
+        return;
+    }
+    try {
+        const resposta = await window.painel.gitEstado(estado.dados.raiz);
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao ler o git.');
+        }
+        estado.git = resposta.dados;
+        estado.gitErro = null;
+    } catch (erro) {
+        estado.gitErro = erro.message;
+    }
+    atualizarSeloAbaGit();
+    if (estado.aba === 'git') {
+        desenhar();
+    }
+}
+
+const ROTULO_TIPO_TAREFA = {
+    commit: 'Commit',
+    'commit+push': 'Commit + push',
+    versao: 'Sugestão de versão',
+    tag: 'Tag',
+    release: 'Release',
+};
+
+/** Tela meio a meio: esquerda tarefas + versionamento; direita terminal + comandos. */
+function desenharGit() {
+    const partes = [];
+    if (estado.gitErro) {
+        partes.push(el('div', 'alerta', estado.gitErro));
+    }
+    if (!estado.git) {
+        partes.push(el('p', 'vazio', 'Carregando a área do git…'));
+        return partes;
+    }
+    const grade = el('div', 'git-grade');
+    const esquerda = el('div', 'git-coluna');
+    esquerda.append(desenharFilaGit(), desenharPainelVersao());
+    const direita = el('div', 'git-coluna');
+    direita.append(desenharTerminalGit(), desenharComandosGit());
+    grade.append(esquerda, direita);
+    partes.push(grade);
+    return partes;
+}
+
+function desenharFilaGit() {
+    const secao = el('section', 'secao');
+    const cab = el('div', 'secao-cab');
+    cab.append(el('h2', null, 'Tarefas do git'));
+    const botaoAtualizar = el('button', 'sec', 'Atualizar');
+    botaoAtualizar.type = 'button';
+    botaoAtualizar.addEventListener('click', carregarGit);
+    cab.append(botaoAtualizar);
+    secao.append(cab);
+    const fila = estado.git.fila || [];
+    if (!estado.git.filaExiste) {
+        secao.append(el('p', 'discreto',
+            'Este projeto ainda não tem contexto/fila-git.md. Ele nasce no próximo '
+            + 'checkpoint do agente ou ao instalar um contexto novo.'));
+    }
+    if (!fila.length) {
+        secao.append(el('p', 'discreto',
+            'Nenhuma tarefa esperando. O agente prepara as tarefas no checkpoint '
+            + '"atualize o contexto".'));
+        return secao;
+    }
+    const lista = el('div', 'lista');
+    for (const tarefa of fila) {
+        lista.append(desenharTarefaGit(tarefa));
+    }
+    secao.append(lista);
+    return secao;
+}
+
+function desenharTarefaGit(tarefa) {
+    const card = el('article', 'pend tarefa-git'
+        + (estado.tarefaSelecionada === tarefa.id ? ' selecionada' : ''));
+    const cab = el('div', 'pend-cab');
+    cab.append(el('span', 'pend-id', tarefa.id));
+    cab.append(el('span', 'selo ' + tarefa.status,
+        tarefa.status === 'falhou' ? 'falhou' : 'preparada'));
+    cab.append(el('span', 'selo pri', ROTULO_TIPO_TAREFA[tarefa.tipo] || tarefa.tipo));
+    const acoes = el('span', 'acoes-linha');
+    const botaoExcluir = el('button', 'sec', 'Excluir');
+    botaoExcluir.type = 'button';
+    botaoExcluir.addEventListener('click', async (evento) => {
+        evento.stopPropagation();
+        if (!(await confirmarModal('Excluir a tarefa ' + tarefa.id + ' da fila?', botaoExcluir))) {
+            return;
+        }
+        await excluirTarefaGit(tarefa.id);
+    });
+    acoes.append(botaoExcluir);
+    cab.append(acoes);
+    card.append(cab);
+    if (tarefa.mensagem) {
+        card.append(el('p', 'pend-titulo', tarefa.mensagem));
+    }
+    if (tarefa.tipo === 'versao') {
+        card.append(el('p', 'pend-motivo',
+            'Versão sugerida: ' + (tarefa.versaoSugerida || '—')
+            + (tarefa.motivo ? ' · ' + tarefa.motivo : '')));
+    }
+    if (tarefa.arquivos && tarefa.arquivos.length) {
+        card.append(el('p', 'discreto', 'Arquivos: ' + tarefa.arquivos.join(', ')));
+    }
+    if (tarefa.erro) {
+        card.append(el('p', 'pend-motivo', 'Erro: ' + tarefa.erro));
+    }
+    card.addEventListener('click', () => selecionarTarefaGit(tarefa));
+    return card;
+}
+
+/** Clicar na tarefa pré-configura a janela como o agente preparou. */
+async function selecionarTarefaGit(tarefa) {
+    estado.tarefaSelecionada = tarefa.id;
+    if (tarefa.tipo === 'versao') {
+        desenhar();
+        abrirModalVersaoTarefa(tarefa);
+        return;
+    }
+    const passos = [];
+    if (tarefa.tipo === 'commit' || tarefa.tipo === 'commit+push') {
+        passos.push(tarefa.arquivos && tarefa.arquivos.length
+            ? { argv: ['git', 'add', '--', ...tarefa.arquivos] }
+            : { argv: ['git', 'add', '.'] });
+        passos.push({ argv: ['git', 'commit', '-m', tarefa.mensagem || ''] });
+        if (tarefa.tipo === 'commit+push') {
+            passos.push({ argv: ['git', 'push'] });
+        }
+    } else {
+        const versao = (tarefa.versaoSugerida || '').replace(/^v/, '');
+        passos.push({ argv: ['git', 'tag', '-a', 'v' + versao, '-m', tarefa.mensagem || ('Versão ' + versao)] });
+        passos.push({ argv: ['git', 'push', 'origin', 'v' + versao] });
+    }
+    estado.comandoMontado = {
+        passos,
+        texto: passos.map((passo) => passo.argv.join(' ')).join(' && '),
+        tarefaId: tarefa.id,
+        mensagem: tarefa.mensagem || '',
+    };
+    desenhar();
+    // Diff visível junto da tarefa preparada.
+    try {
+        const resposta = await window.painel.gitDiff({
+            pasta: estado.dados.raiz,
+            arquivos: tarefa.arquivos && tarefa.arquivos.length ? tarefa.arquivos : null,
+        });
+        if (resposta && resposta.ok && resposta.dados.texto.trim()) {
+            escreverTerminal('\n--- diff da tarefa ' + tarefa.id + ' ---\n' + resposta.dados.texto);
+        }
+    } catch {
+        // Sem diff, a tarefa continua publicável.
+    }
+}
+
+async function excluirTarefaGit(id) {
+    try {
+        const resposta = await window.painel.gitExcluirTarefa({ pasta: estado.dados.raiz, id });
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao excluir a tarefa.');
+        }
+        if (estado.tarefaSelecionada === id) {
+            estado.tarefaSelecionada = null;
+            estado.comandoMontado = null;
+        }
+        mostrarToast('Tarefa ' + id + ' excluída da fila.', 'ok');
+        await carregarGit();
+    } catch (erro) {
+        mostrarToast(erro.message, 'erro');
+    }
+}
+
+/** Modal da sugestão de versão: aplicar, trocar o número ou cancelar. */
+function abrirModalVersaoTarefa(tarefa) {
+    const caixa = el('div');
+    caixa.append(el('p', null,
+        'O agente sugere subir para a versão ' + (tarefa.versaoSugerida || '—') + '.'));
+    if (tarefa.motivo) {
+        caixa.append(el('p', 'discreto', tarefa.motivo));
+    }
+    if (tarefa.changelog) {
+        caixa.append(el('h3', null, 'Entrada do CHANGELOG preparada'));
+        caixa.append(el('pre', 'texto-md', tarefa.changelog));
+    }
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-versao-tarefa', 'Versão a aplicar', tarefa.versaoSugerida || ''));
+    const acoes = el('div', 'modal-acoes');
+    const botaoAplicar = el('button', null, 'Aplicar versão sugerida');
+    botaoAplicar.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    acoes.append(botaoAplicar, botaoCancelar);
+    form.append(acoes);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const versao = form.querySelector('#campo-versao-tarefa').value.trim();
+        try {
+            const resposta = await window.painel.gitAplicarVersaoTarefa({
+                pasta: estado.dados.raiz, id: tarefa.id, versao,
+            });
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao aplicar a versão.');
+            }
+            fecharModal(true);
+            estado.tarefaSelecionada = null;
+            mostrarToast('Versão ' + versao + ' aplicada nos arquivos. '
+                + 'A sequência continua no painel de versionamento.', 'ok');
+            await carregarGit();
+        } catch (erro) {
+            mostrarToast(erro.message, 'erro');
+            await carregarGit();
+        }
+    });
+    caixa.append(form);
+    abrirModal('Aplicar a versão sugerida?', caixa);
+}
+
+function linhaVersao(rotulo, valor) {
+    const linha = el('div');
+    linha.append(el('b', null, rotulo + ': '));
+    linha.append(document.createTextNode(valor));
+    return linha;
+}
+
+function desenharPainelVersao() {
+    const secao = el('section', 'secao');
+    secao.append(el('h2', null, 'Versionamento'));
+    const dados = estado.git;
+    const config = dados.configuracao || {};
+    const tipo = dados.preconfiguracao || {};
+    const estadoRepo = dados.estado || {};
+    const linhas = el('div', 'versao-linhas');
+    linhas.append(linhaVersao('Tipo / estágio',
+        (tipo.nome || config.tipo || '—') + ' · ' + (config.estagio || '—')));
+    if (config.estagio === 'pre-alfa') {
+        linhas.append(linhaVersao('Versão', 'pré-alfa: ainda não publicado, sem tag'));
+    } else {
+        linhas.append(linhaVersao('Versão atual', dados.versao.atual || 'não encontrada nos arquivos'));
+    }
+    if (!dados.versao.consistente) {
+        const divergentes = dados.versao.divergentes
+            .map((item) => item.arquivo + ' diz ' + item.versao).join('; ');
+        secao.append(el('div', 'alerta',
+            'Versão inconsistente entre os arquivos: ' + divergentes + '.'));
+    }
+    if (!estadoRepo.ehRepositorio) {
+        linhas.append(linhaVersao('Git', 'esta pasta ainda não é um repositório git'));
+        secao.append(linhas);
+        return secao;
+    }
+    linhas.append(linhaVersao('Branch', estadoRepo.branch || '—'));
+    linhas.append(linhaVersao('Última tag', estadoRepo.ultimaTag || 'nenhuma'));
+    if (estadoRepo.commitsDesdeTag !== null && estadoRepo.commitsDesdeTag !== undefined) {
+        linhas.append(linhaVersao('Commits desde a tag', String(estadoRepo.commitsDesdeTag)));
+    }
+    linhas.append(linhaVersao('Mudanças não commitadas', String(estadoRepo.naoCommitados)));
+    if (estadoRepo.push && estadoRepo.push.temRemoto) {
+        linhas.append(linhaVersao('Push',
+            estadoRepo.push.aFrente + ' commit(s) local(is) não enviado(s), '
+            + estadoRepo.push.atras + ' no remoto sem baixar'));
+        if (estadoRepo.push.ultimoEnviado) {
+            linhas.append(linhaVersao('Último commit enviado',
+                estadoRepo.push.ultimoEnviado.hash + ' · ' + estadoRepo.push.ultimoEnviado.data
+                + ' · ' + estadoRepo.push.ultimoEnviado.mensagem));
+        }
+    } else {
+        linhas.append(linhaVersao('Push', 'sem remoto configurado'));
+    }
+    if (dados.proximaVersao && dados.proximaVersao.versao) {
+        linhas.append(linhaVersao('Próxima versão sugerida',
+            dados.proximaVersao.versao + (dados.proximaVersao.motivo
+                ? ' — ' + dados.proximaVersao.motivo : '')));
+    }
+    secao.append(linhas);
+
+    // Sequência do passo a passo daquele tipo de projeto.
+    const versaoAlvo = (dados.proximaVersao && dados.proximaVersao.versao) || dados.versao.atual || '';
+    const sequencia = el('div', 'sequencia-versao');
+    const passosSequencia = [
+        ['Subir o número', 'versao', () => montarSequenciaVersao(versaoAlvo)],
+        ['Commit da versão', 'commit', () => montarPassosTerminal([
+            { argv: ['git', 'add', '.'] },
+            { argv: ['git', 'commit', '-m', 'chore: versão ' + versaoAlvo] },
+        ])],
+        ['Tag v' + versaoAlvo, 'tag', () => montarPassosTerminal([
+            { argv: ['git', 'tag', '-a', 'v' + versaoAlvo, '-m', 'Versão ' + versaoAlvo] },
+        ])],
+        ['Push', 'push', () => montarPassosTerminal([{ argv: ['git', 'push'] }])],
+        ['Push da tag', 'release', () => montarPassosTerminal([
+            { argv: ['git', 'push', 'origin', 'v' + versaoAlvo] },
+        ])],
+    ];
+    for (const [rotulo, operacao, montar] of passosSequencia) {
+        const automatico = config.granularidade && config.granularidade[operacao] === 'automatico';
+        const botao = el('button', 'sec', rotulo + (automatico ? ' (automático)' : ''));
+        botao.type = 'button';
+        botao.disabled = !versaoAlvo;
+        botao.title = automatico
+            ? 'O agente faz esta operação sozinho (granularidade automática).'
+            : 'Monta o comando no terminal para você revisar e executar.';
+        botao.addEventListener('click', montar);
+        sequencia.append(botao);
+    }
+    secao.append(sequencia);
+    secao.append(el('p', 'discreto',
+        tipo.publicar === 'tag-release'
+            ? 'Publicar aqui é tag + push da tag: a release com instalador nasce pelo GitHub Actions.'
+            : 'Publicar aqui é só tag + push da tag, sem release com anexo.'));
+
+    // Histórico de versões, abrindo para os commits de cada uma.
+    if (estadoRepo.historico && estadoRepo.historico.length) {
+        secao.append(el('h3', null, 'Histórico de versões'));
+        const lista = el('ul', 'historico-versoes');
+        estadoRepo.historico.forEach((item, indice) => {
+            const li = el('li');
+            const cab = el('div', 'secao-cab');
+            cab.append(el('span', null, item.tag + ' · ' + item.data + ' · ' + item.hash));
+            const botao = el('button', 'sec',
+                estado.versaoExpandida === item.tag ? 'Fechar commits' : 'Ver commits');
+            botao.type = 'button';
+            botao.addEventListener('click', async () => {
+                if (estado.versaoExpandida === item.tag) {
+                    estado.versaoExpandida = null;
+                    estado.commitsExpandidos = null;
+                    desenhar();
+                    return;
+                }
+                const anterior = estadoRepo.historico[indice + 1];
+                try {
+                    const resposta = await window.painel.gitCommitsVersao({
+                        pasta: estado.dados.raiz,
+                        tag: item.tag,
+                        tagAnterior: anterior ? anterior.tag : null,
+                    });
+                    estado.versaoExpandida = item.tag;
+                    estado.commitsExpandidos = resposta && resposta.ok
+                        ? resposta.dados.commits : [];
+                } catch {
+                    estado.commitsExpandidos = [];
+                }
+                desenhar();
+            });
+            cab.append(botao);
+            li.append(cab);
+            if (estado.versaoExpandida === item.tag && estado.commitsExpandidos) {
+                const commits = el('ul', 'commits-versao');
+                for (const commit of estado.commitsExpandidos) {
+                    const linha = el('li', null,
+                        commit.hash + ' · ' + commit.data + ' · ' + commit.mensagem);
+                    const botaoDiff = el('button', 'sec', 'Diff');
+                    botaoDiff.type = 'button';
+                    botaoDiff.addEventListener('click', () => mostrarDiffCommit(commit.hash));
+                    linha.append(botaoDiff);
+                    commits.append(linha);
+                }
+                if (!estado.commitsExpandidos.length) {
+                    commits.append(el('li', 'discreto', 'Sem commits nesta faixa.'));
+                }
+                li.append(commits);
+            }
+            lista.append(li);
+        });
+        secao.append(lista);
+    }
+    return secao;
+}
+
+async function mostrarDiffCommit(hash) {
+    try {
+        const resposta = await window.painel.gitDiff({ pasta: estado.dados.raiz, commit: hash });
+        const caixa = el('div');
+        caixa.append(el('pre', 'texto-md diff-git',
+            (resposta && resposta.dados && resposta.dados.texto) || 'Sem diff.'));
+        abrirModal('Diff do commit ' + hash, caixa);
+    } catch (erro) {
+        mostrarToast(erro.message, 'erro');
+    }
+}
+
+function montarPassosTerminal(passos, tarefaId) {
+    estado.comandoMontado = {
+        passos,
+        texto: passos.map((passo) => (passo.argv ? passo.argv.join(' ') : passo.texto)).join(' && '),
+        tarefaId: tarefaId || null,
+    };
+    desenhar();
+}
+
+async function montarSequenciaVersao(versaoAlvo) {
+    try {
+        const resposta = await window.painel.gitSequenciaVersao({
+            pasta: estado.dados.raiz, versao: versaoAlvo,
+        });
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao montar a sequência.');
+        }
+        const passos = resposta.dados.passos.filter((passo) => passo.argv);
+        montarPassosTerminal(passos);
+        escreverTerminal('\nSequência de versão ' + versaoAlvo + ' montada. '
+            + 'Subir o número e a entrada do CHANGELOG vêm da tarefa de versão da fila '
+            + '(ou da sugestão do painel); os comandos abaixo são commit, tag e push.\n');
+    } catch (erro) {
+        mostrarToast(erro.message, 'erro');
+    }
+}
+
+/* ---------- Terminal fake ---------- */
+
+const CLASSES_ANSI = {
+    1: 'ansi-negrito', 31: 'ansi-vermelho', 32: 'ansi-verde', 33: 'ansi-amarelo',
+    34: 'ansi-azul', 35: 'ansi-magenta', 36: 'ansi-ciano',
+};
+
+/** Converte códigos ANSI em spans, sempre via textContent (nunca innerHTML). */
+function nosAnsi(texto) {
+    const nos = [];
+    const partes = String(texto).split(/(\x1b\[[0-9;]*m)/);
+    let classeAtual = '';
+    for (const parte of partes) {
+        const codigo = parte.match(/^\x1b\[([0-9;]*)m$/);
+        if (codigo) {
+            const numeros = codigo[1].split(';').map(Number);
+            classeAtual = numeros.includes(0) ? ''
+                : (numeros.map((numero) => CLASSES_ANSI[numero]).filter(Boolean).join(' ') || classeAtual);
+            continue;
+        }
+        if (parte) {
+            nos.push(el('span', classeAtual || null, parte));
+        }
+    }
+    return nos;
+}
+
+function escreverTerminal(texto) {
+    estado.terminalSaida += texto;
+    if (estado.terminalSaida.length > 200000) {
+        estado.terminalSaida = estado.terminalSaida.slice(-200000);
+    }
+    const terminal = document.querySelector('#terminal-git');
+    if (terminal) {
+        terminal.replaceChildren(...nosAnsi(estado.terminalSaida));
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+}
+
+function desenharTerminalGit() {
+    const secao = el('section', 'secao');
+    const cab = el('div', 'secao-cab');
+    cab.append(el('h2', null, 'Terminal'));
+    const botaoExterno = el('button', 'sec', 'Abrir terminal externo');
+    botaoExterno.type = 'button';
+    botaoExterno.addEventListener('click', async () => {
+        const resposta = await window.painel.gitAbrirTerminalExterno(estado.dados.raiz);
+        if (!resposta || !resposta.ok) {
+            mostrarToast((resposta && resposta.erro) || 'Falha ao abrir o terminal externo.', 'erro');
+        }
+    });
+    const botaoLimpar = el('button', 'sec', 'Limpar');
+    botaoLimpar.type = 'button';
+    botaoLimpar.addEventListener('click', () => {
+        estado.terminalSaida = '';
+        desenhar();
+    });
+    cab.append(botaoExterno, botaoLimpar);
+    secao.append(cab);
+
+    const terminal = el('div', 'terminal');
+    terminal.id = 'terminal-git';
+    terminal.replaceChildren(...nosAnsi(
+        estado.terminalSaida
+        || 'Terminal do projeto. Monte um comando abaixo ou clique numa tarefa; '
+            + 'nada roda sem você clicar em executar/publicar.\n',
+    ));
+    secao.append(terminal);
+    requestAnimationFrame(() => { terminal.scrollTop = terminal.scrollHeight; });
+
+    if (estado.comandoMontado) {
+        const montado = el('div', 'terminal-comando-montado',
+            '$ ' + estado.comandoMontado.texto);
+        secao.append(montado);
+        const acoes = el('div', 'terminal-acoes');
+        const ehTarefa = Boolean(estado.comandoMontado.tarefaId);
+        const botaoExecutar = el('button', null, ehTarefa ? 'Publicar' : 'Executar');
+        botaoExecutar.type = 'button';
+        botaoExecutar.addEventListener('click', executarComandoMontado);
+        const botaoSalvarComando = el('button', 'sec', 'Salvar comando');
+        botaoSalvarComando.type = 'button';
+        botaoSalvarComando.addEventListener('click', () => abrirModalSalvarComando(botaoSalvarComando));
+        const botaoDescartar = el('button', 'sec', 'Descartar');
+        botaoDescartar.type = 'button';
+        botaoDescartar.addEventListener('click', () => {
+            estado.comandoMontado = null;
+            desenhar();
+        });
+        acoes.append(botaoExecutar, botaoSalvarComando, botaoDescartar);
+        secao.append(acoes);
+    }
+
+    const entrada = el('form', 'terminal-entrada');
+    entrada.autocomplete = 'off';
+    const campo = document.createElement('input');
+    campo.type = 'text';
+    campo.id = 'campo-comando-livre';
+    campo.placeholder = 'Digite um comando (ex.: git status) e Enter';
+    campo.spellcheck = false;
+    campo.addEventListener('keydown', (evento) => {
+        if (evento.key === 'ArrowUp' && estado.historicoComandos.length) {
+            evento.preventDefault();
+            estado.historicoIndice = estado.historicoIndice === null
+                ? estado.historicoComandos.length - 1
+                : Math.max(0, estado.historicoIndice - 1);
+            campo.value = estado.historicoComandos[estado.historicoIndice];
+        } else if (evento.key === 'ArrowDown' && estado.historicoIndice !== null) {
+            evento.preventDefault();
+            estado.historicoIndice += 1;
+            if (estado.historicoIndice >= estado.historicoComandos.length) {
+                estado.historicoIndice = null;
+                campo.value = '';
+            } else {
+                campo.value = estado.historicoComandos[estado.historicoIndice];
+            }
+        }
+    });
+    const botaoRodar = el('button', null, 'Rodar');
+    botaoRodar.type = 'submit';
+    entrada.append(campo, botaoRodar);
+    entrada.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const texto = campo.value.trim();
+        if (!texto) {
+            return;
+        }
+        estado.historicoComandos.push(texto);
+        estado.historicoIndice = null;
+        campo.value = '';
+        await executarTextoTerminal(texto);
+    });
+    secao.append(entrada);
+    return secao;
+}
+
+async function confirmarSeDestrutivo(texto) {
+    const destrutivo = /push\s+.*(--force|-f(\s|$))|reset\s+--hard|clean\s+-[a-z]*f|branch\s+-D|tag\s+-d/
+        .test(texto);
+    if (!destrutivo) {
+        return true;
+    }
+    return confirmarModal(
+        'Este comando é destrutivo e pode apagar trabalho ou reescrever o histórico:\n\n'
+        + texto + '\n\nExecutar mesmo assim?',
+    );
+}
+
+async function executarTextoTerminal(texto) {
+    if (!(await confirmarSeDestrutivo(texto))) {
+        return;
+    }
+    escreverTerminal('$ ' + texto + '\n');
+    try {
+        const resposta = await window.painel.gitExecutar({
+            pasta: estado.dados.raiz, texto, confirmacaoHumana: true,
+        });
+        if (resposta && !resposta.ok && resposta.erro) {
+            escreverTerminal(resposta.erro + '\n');
+        }
+    } catch (erro) {
+        escreverTerminal(erro.message + '\n');
+    }
+    await carregarGit();
+}
+
+async function executarComandoMontado() {
+    const montado = estado.comandoMontado;
+    if (!montado) {
+        return;
+    }
+    if (!(await confirmarSeDestrutivo(montado.texto))) {
+        return;
+    }
+    try {
+        let resposta;
+        if (montado.tarefaId) {
+            escreverTerminal('$ ' + montado.texto + '\n');
+            resposta = await window.painel.gitPublicarTarefa({
+                pasta: estado.dados.raiz,
+                id: montado.tarefaId,
+                mensagem: montado.mensagem || undefined,
+            });
+        } else {
+            resposta = await window.painel.gitExecutar({
+                pasta: estado.dados.raiz,
+                passos: montado.passos,
+                confirmacaoHumana: true,
+            });
+        }
+        if (resposta && resposta.ok) {
+            mostrarToast(montado.tarefaId
+                ? 'Tarefa ' + montado.tarefaId + ' publicada e apagada da fila.'
+                : 'Comando executado.', 'ok');
+            estado.comandoMontado = null;
+            estado.tarefaSelecionada = null;
+        } else {
+            mostrarToast((resposta && resposta.erro) || 'O comando falhou.', 'erro');
+            if (montado.tarefaId) {
+                escreverTerminal('A tarefa ficou na fila marcada como falhou.\n');
+            }
+        }
+    } catch (erro) {
+        mostrarToast(erro.message, 'erro');
+    }
+    await carregarGit();
+}
+
+function abrirModalSalvarComando(ancora) {
+    if (!estado.comandoMontado) {
+        return;
+    }
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(el('p', 'discreto', estado.comandoMontado.texto));
+    form.append(campoRotulado('campo-nome-comando', 'Nome do comando salvo', ''));
+    const acoes = el('div', 'modal-acoes');
+    const botaoSalvar = el('button', null, 'Salvar comando');
+    botaoSalvar.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    acoes.append(botaoSalvar, botaoCancelar);
+    form.append(acoes);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nome = form.querySelector('#campo-nome-comando').value.trim();
+        if (!nome) {
+            mostrarToast('Informe um nome para o comando.', 'erro');
+            return;
+        }
+        try {
+            const resposta = await window.painel.gitSalvarComando({
+                pasta: estado.dados.raiz, nome, comando: estado.comandoMontado.texto,
+            });
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao salvar o comando.');
+            }
+            fecharModal(true);
+            mostrarToast('Comando "' + nome + '" salvo.', 'ok');
+            await carregarGit();
+        } catch (erro) {
+            mostrarToast(erro.message, 'erro');
+        }
+    });
+    abrirModal('Salvar comando', form, ancora);
+}
+
+/* ---------- Árvore de comandos + comandos salvos ---------- */
+
+function desenharComandosGit() {
+    const secao = el('section', 'secao');
+    secao.append(el('h2', null, 'Comandos'));
+    const salvos = (estado.git.configuracao && estado.git.configuracao.comandosSalvos) || [];
+    if (salvos.length) {
+        secao.append(el('h3', null, 'Comandos salvos'));
+        const linha = el('div', 'comandos-salvos');
+        for (const salvo of salvos) {
+            const grupo = el('span', 'salvo');
+            const botao = el('button', 'sec', salvo.nome);
+            botao.type = 'button';
+            botao.title = salvo.comando;
+            botao.addEventListener('click', () => montarPassosTerminal([{ texto: salvo.comando }]));
+            const botaoExcluir = el('button', 'sec', '✕');
+            botaoExcluir.type = 'button';
+            botaoExcluir.title = 'Excluir comando salvo';
+            botaoExcluir.addEventListener('click', async () => {
+                await window.painel.gitExcluirComandoSalvo({
+                    pasta: estado.dados.raiz, nome: salvo.nome,
+                });
+                await carregarGit();
+            });
+            grupo.append(botao, botaoExcluir);
+            linha.append(grupo);
+        }
+        secao.append(linha);
+    }
+    const arvore = el('div', 'arvore-comandos');
+    for (const categoria of estado.git.arvore || []) {
+        const bloco = el('div', 'arvore-categoria');
+        bloco.append(el('h3', null, categoria.nome));
+        const botoes = el('div', 'arvore-botoes');
+        for (const comando of categoria.comandos) {
+            for (const variacao of comando.variacoes) {
+                const botao = el('button', 'sec',
+                    comando.nome.replace(/^git /, '') + ' — ' + variacao.nome);
+                botao.type = 'button';
+                botao.addEventListener('click', () => {
+                    if (!variacao.campos.length) {
+                        montarDaArvoreTela(categoria.id, comando.id, variacao.id, {});
+                    } else {
+                        abrirModalVariacaoComando(categoria, comando, variacao, botao);
+                    }
+                });
+                botoes.append(botao);
+            }
+        }
+        bloco.append(botoes);
+        arvore.append(bloco);
+    }
+    secao.append(arvore);
+    return secao;
+}
+
+function abrirModalVariacaoComando(categoria, comando, variacao, ancora) {
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    for (const campo of variacao.campos) {
+        if (campo.tipo === 'arquivo') {
+            const alterados = (estado.git.estado && estado.git.estado.alterados) || [];
+            if (alterados.length) {
+                form.append(campoSelectRotulado('campo-comando-' + campo.id, campo.rotulo,
+                    alterados.map((item) => [item.arquivo, item.arquivo]), alterados[0].arquivo));
+            } else {
+                form.append(campoRotulado('campo-comando-' + campo.id, campo.rotulo, ''));
+            }
+        } else {
+            form.append(campoRotulado('campo-comando-' + campo.id, campo.rotulo, ''));
+        }
+    }
+    const acoes = el('div', 'modal-acoes');
+    const botaoMontar = el('button', null, 'Montar comando');
+    botaoMontar.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    acoes.append(botaoMontar, botaoCancelar);
+    form.append(acoes);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const campos = {};
+        for (const campo of variacao.campos) {
+            campos[campo.id] = form.querySelector('#campo-comando-' + campo.id).value.trim();
+        }
+        fecharModal(true);
+        await montarDaArvoreTela(categoria.id, comando.id, variacao.id, campos);
+    });
+    abrirModal(comando.nome + ' — ' + variacao.nome, form, ancora);
+}
+
+async function montarDaArvoreTela(categoria, comando, variacao, campos) {
+    try {
+        const resposta = await window.painel.gitMontarComando({
+            categoria, comando, variacao, campos,
+        });
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao montar o comando.');
+        }
+        estado.comandoMontado = {
+            passos: resposta.dados.passos,
+            texto: resposta.dados.texto,
+            tarefaId: null,
+        };
+        desenhar();
+    } catch (erro) {
+        mostrarToast(erro.message, 'erro');
+    }
+}
+
 /* ---------- Início ---------- */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -2681,6 +3572,22 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#btn-procurar').addEventListener('click', abrirDialogo);
     $('#btn-atualizar').addEventListener('click', () => carregar());
     $('#btn-abrir-pasta').addEventListener('click', abrirPastaAtual);
+    const botaoConfiguracao = $('#btn-configuracao-projeto');
+    if (botaoConfiguracao) {
+        botaoConfiguracao.addEventListener('click', () => {
+            if (!estado.dados) {
+                mostrarToast('Carregue um projeto primeiro, ou use "Adicionar projeto".', 'erro');
+                return;
+            }
+            abrirConfiguracaoProjeto(estado.dados.raiz);
+        });
+    }
+    if (window.painel && typeof window.painel.onGitSaida === 'function') {
+        window.painel.onGitSaida((textoSaida) => escreverTerminal(textoSaida));
+    }
+    if (window.painel && typeof window.painel.onFilaAlterada === 'function') {
+        window.painel.onFilaAlterada(() => carregarGit());
+    }
     $('#auto').addEventListener('change', (e) => configurarAuto(e.target.checked));
 
     mostrarVersao();

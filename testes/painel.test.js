@@ -615,7 +615,6 @@ test('1.8.0: adicionar projeto é modal menor; configurações é tela independe
     assert.equal(fonte.includes('agentePrevia'), true);
     assert.equal(fonte.includes('agenteAplicar'), true);
     assert.equal(fonte.includes('Aviso: aplicar mudanças no agente'), true);
-    // Atualização automática mora em Configurações, não no Sobre.
     assert.equal(fonte.includes('desenharAtualizacaoApp'), true);
     const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.js'), 'utf8');
     assert.equal(main.includes('painel:agenteConfiguracao'), true);
@@ -649,7 +648,7 @@ test('1.8.1: adicionar projeto não escreve no AGENTS; agente fica embaixo, Func
         true,
     );
     assert.equal(
-        tela.indexOf('desenharAtualizacaoApp()')
+        tela.indexOf('desenharAtualizarPagina()')
             < tela.indexOf('desenharConfiguracaoAgente()'),
         true,
     );
@@ -665,4 +664,54 @@ test('1.8.1: adicionar projeto não escreve no AGENTS; agente fica embaixo, Func
     assert.equal(handlerAdicionar.includes('reescreverAgents'), false);
     const preload = fs.readFileSync(path.join(__dirname, '..', 'electron', 'preload.js'), 'utf8');
     assert.equal(preload.includes('adicionarProjeto:'), true);
+});
+
+test('1.8.2: modo de agente embaixo, caixinha nas configurações, auto-update no Sobre', () => {
+    const { fonte } = carregarPainel();
+    // Modo de agente é a primeira opção da configuração do agente.
+    const agente = fonte.slice(
+        fonte.indexOf('function desenharConfiguracaoAgente'),
+        fonte.indexOf('function coletarAlteracoesAgente'),
+    );
+    assert.equal(agente.includes("'campo-agente-modo', 'Modo de agente'"), true);
+    assert.equal(
+        agente.indexOf('campo-agente-modo') < agente.indexOf("'Comandos'"),
+        true,
+    );
+    assert.equal(agente.includes("'campo-agente-op-' + operacao"), true);
+    assert.equal(agente.includes("seletorModo.value !== 'personalizado'"), true);
+    // Granularidade não mora mais no bloco do projeto.
+    const projeto = fonte.slice(
+        fonte.indexOf('function desenharConfiguracaoProjeto'),
+        fonte.indexOf('function desenharConfiguracaoAgente'),
+    );
+    assert.equal(projeto.includes("'campo-config-' + operacao"), false);
+    // Salvar projeto passa pelo modal de aviso com a prévia da coerência.
+    assert.equal(projeto.includes('configuracaoPrevia'), true);
+    assert.equal(projeto.includes('Aviso: salvar configuração do projeto'), true);
+    assert.equal(projeto.includes('plano.bloqueado'), true);
+    // Caixinha de 10s nas Configurações; botão Atualizar continua no topo.
+    assert.equal(fonte.includes('campo-auto-atualizar-pagina'), true);
+    assert.equal(fonte.includes('Atualizar automaticamente a cada 10s'), true);
+    const html = fs.readFileSync(path.join(__dirname, '..', 'tela', 'index.html'), 'utf8');
+    assert.equal(html.includes('id="auto"'), false);
+    assert.equal(html.includes('id="btn-atualizar"'), true);
+    // Atualização do Gerenciador de volta ao Sobre.
+    const sobre = fonte.slice(
+        fonte.indexOf('function desenharSobre'),
+        fonte.indexOf('async function verificarAtualizacao'),
+    );
+    assert.equal(sobre.includes('desenharAtualizacaoApp()'), true);
+    assert.equal(fonte.includes("'Atualização do Gerenciador'"), true);
+    const configuracoes = fonte.slice(
+        fonte.indexOf('function desenharConfiguracoes'),
+        fonte.indexOf('function desenharConfiguracaoProjeto'),
+    );
+    assert.equal(configuracoes.includes('desenharAtualizacaoApp'), false);
+    // IPC novo da prévia.
+    const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.js'), 'utf8');
+    assert.equal(main.includes('painel:configuracaoPrevia'), true);
+    assert.equal(main.includes('coerencia-contexto'), true);
+    const preload = fs.readFileSync(path.join(__dirname, '..', 'electron', 'preload.js'), 'utf8');
+    assert.equal(preload.includes('configuracaoPrevia:'), true);
 });

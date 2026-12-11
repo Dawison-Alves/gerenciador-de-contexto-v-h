@@ -12,6 +12,7 @@ const preconfiguracoes = require('../nucleo/preconfiguracoes');
 const configuracaoProjeto = require('../nucleo/configuracao-projeto');
 const versionamento = require('../nucleo/versionamento');
 const git = require('../nucleo/git');
+const coerencia = require('../nucleo/coerencia-contexto');
 
 function limpar(raiz) {
     fs.rmSync(raiz, { recursive: true, force: true });
@@ -190,7 +191,8 @@ test('configuração: salvar por projeto com granularidade, formato versionado',
     try {
         const padrao = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir, '/projetos/imob');
         assert.equal(padrao.tipo, 'generico');
-        assert.equal(padrao.granularidade.commit, 'manual');
+        assert.equal(padrao.modoAgente, 'automatico'); // padrão de hoje (1.8.2)
+        assert.equal(padrao.granularidade.commit, 'automatico');
 
         configuracaoProjeto.salvarConfiguracaoProjeto(dadosDir, '/projetos/imob', {
             tipo: 'laravel',
@@ -402,4 +404,177 @@ test('1.8.1: seção gerenciada mora em Comandos e não toca o Funcionamento', (
     } finally {
         limpar(raiz);
     }
+});
+
+/* ---------- 1.8.2: modo de agente, coerência e bug da fila ---------- */
+
+function criarProjetoComContexto() {
+    const raiz = pastaTemporaria('gerenciador-contexto-vh-coerencia-');
+    const modelo = path.join(__dirname, '..', 'modelo-contexto');
+    fs.cpSync(path.join(modelo, 'contexto'), path.join(raiz, 'contexto'), { recursive: true });
+    fs.copyFileSync(path.join(modelo, 'AGENTS.md'), path.join(raiz, 'AGENTS.md'));
+    return raiz;
+}
+
+test('1.8.2: modo de agente — padrão automático e migração sem mudar comportamento', () => {
+    const dadosDir = pastaTemporaria('gerenciador-contexto-vh-modo-');
+    try {
+        // Projeto novo/nunca configurado: Automático, tudo automático.
+        const novo = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir, '/projetos/novo');
+        assert.equal(novo.modoAgente, 'automatico');
+        assert.equal(preconfiguracoes.temOperacaoManual(novo.granularidade), false);
+
+        // Salva antiga sem modoAgente: o modo sai da granularidade salva.
+        const manual = configuracaoProjeto.normalizarConfiguracao({
+            granularidade: { commit: 'manual', push: 'manual', versao: 'manual', tag: 'manual', release: 'manual' },
+        });
+        assert.equal(manual.modoAgente, 'manual');
+        const mista = configuracaoProjeto.normalizarConfiguracao({
+            granularidade: { commit: 'automatico', push: 'manual', versao: 'manual', tag: 'manual', release: 'manual' },
+        });
+        assert.equal(mista.modoAgente, 'personalizado');
+        assert.equal(mista.granularidade.commit, 'automatico');
+        assert.equal(mista.granularidade.push, 'manual');
+
+        // Modo escolhido manda na granularidade; personalizado guarda o detalhe.
+        assert.equal(preconfiguracoes.temOperacaoManual(
+            configuracaoProjeto.normalizarConfiguracao({ modoAgente: 'manual' }).granularidade,
+        ), true);
+        const personalizado = configuracaoProjeto.normalizarConfiguracao({
+            modoAgente: 'personalizado',
+            granularidade: { commit: 'automatico', push: 'automatico', versao: 'manual', tag: 'manual', release: 'manual' },
+        });
+        assert.equal(personalizado.modoAgente, 'personalizado');
+        assert.equal(personalizado.granularidade.versao, 'manual');
+
+        // Pré-configurações nascem automáticas.
+        for (const tipo of preconfiguracoes.listarPreconfiguracoes().tipos) {
+            assert.equal(preconfiguracoes.temOperacaoManual(tipo.granularidadePadrao), false, tipo.id);
+        }
+    } finally {
+        limpar(dadosDir);
+    }
+});
+
+test('1.8.2: coerência — automático sem fila/mapa/regra; manual cria os três; voltar apaga', () => {
+    const raiz = criarProjetoComContexto();
+    try {
+        const contexto = path.join(raiz, 'contexto');
+        const mapaAntes = fs.readFileSync(path.join(contexto, 'mapa.md'), 'utf8');
+        const agentsAntes = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
+        // Template (padrão Automático): sem fila e sem resíduo no mapa/AGENTS.
+        assert.equal(fs.existsSync(path.join(contexto, 'fila-git.md')), false);
+        assert.equal(mapaAntes.includes('fila-git'), false);
+        assert.equal(agentsAntes.includes('fila-git'), false);
+
+        // Manual: cria fila com cabeçalho, linha no mapa e regra no AGENTS.
+        const manual = configuracaoProjeto.normalizarConfiguracao({ tipo: 'laravel', modoAgente: 'manual' });
+        const planoManual = coerencia.planejarCoerencia(raiz, manual, preconfiguracoes.lerPreconfiguracao('laravel'));
+        assert.equal(planoManual.bloqueado, false);
+        assert.equal(planoManual.arquivos.fila, 'criar');
+        assert.equal(planoManual.arquivos.mapa, 'editar');
+        assert.equal(planoManual.arquivos.agents, 'editar');
+        assert.equal(planoManual.mudancas.length, 3);
+        // Planejar não escreve nada.
+        assert.equal(fs.existsSync(path.join(contexto, 'fila-git.md')), false);
+
+        coerencia.aplicarCoerencia(raiz, manual, preconfiguracoes.lerPreconfiguracao('laravel'));
+        const fila = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
+        assert.match(fila, /Formato de cada tarefa/);
+        assert.deepEqual(filaGit.interpretarFila(fila), []); // exemplo em blockquote não é tarefa
+        const mapaManual = fs.readFileSync(path.join(contexto, 'mapa.md'), 'utf8');
+        assert.match(mapaManual, /`pendencias\.md`, `fila-git\.md`,/);
+        assert.match(mapaManual, /\| tarefas de git preparadas pelo agente \(fila\) \| `fila-git\.md` \|/);
+        const agentsManual = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
+        assert.match(agentsManual, /Fila do git: `contexto\/fila-git\.md`/);
+        assert.match(agentsManual, /Modo de agente: Manual\./);
+        // Funcionamento intocado.
+        const funcionamento = (t) => t.slice(t.indexOf('# Funcionamento do contexto'));
+        assert.equal(funcionamento(agentsManual), funcionamento(agentsAntes));
+
+        // Voltar para Automático (fila vazia): apaga fila e resíduos.
+        const automatico = configuracaoProjeto.normalizarConfiguracao({ tipo: 'laravel', modoAgente: 'automatico' });
+        const planoAuto = coerencia.planejarCoerencia(raiz, automatico, preconfiguracoes.lerPreconfiguracao('laravel'));
+        assert.equal(planoAuto.arquivos.fila, 'apagar');
+        coerencia.aplicarCoerencia(raiz, automatico, preconfiguracoes.lerPreconfiguracao('laravel'));
+        assert.equal(fs.existsSync(path.join(contexto, 'fila-git.md')), false);
+        assert.equal(fs.readFileSync(path.join(contexto, 'mapa.md'), 'utf8'), mapaAntes);
+        const agentsAuto = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
+        assert.equal(agentsAuto.includes('fila-git'), false);
+        assert.match(agentsAuto, /Modo de agente: Automático\./);
+        assert.equal(funcionamento(agentsAuto), funcionamento(agentsAntes));
+    } finally {
+        limpar(raiz);
+    }
+});
+
+test('1.8.2: tarefa esperando na fila bloqueia voltar para Automático', () => {
+    const raiz = criarProjetoComContexto();
+    try {
+        const contexto = path.join(raiz, 'contexto');
+        const manual = configuracaoProjeto.normalizarConfiguracao({ modoAgente: 'manual' });
+        coerencia.aplicarCoerencia(raiz, manual, null);
+        filaGit.adicionarTarefa(contexto, {
+            tipo: 'commit+push', mensagem: 'feat: tarefa de teste da fila', arquivos: ['README.md'],
+        });
+        const automatico = configuracaoProjeto.normalizarConfiguracao({ modoAgente: 'automatico' });
+        const plano = coerencia.planejarCoerencia(raiz, automatico, null);
+        assert.equal(plano.bloqueado, true);
+        assert.match(plano.motivoBloqueio, /G-001/);
+        assert.throws(() => coerencia.aplicarCoerencia(raiz, automatico, null), /bloqueada/);
+        // Nada foi apagado nem editado.
+        assert.equal(fs.existsSync(path.join(contexto, 'fila-git.md')), true);
+        assert.equal(filaGit.lerFila(contexto).tarefas.length, 1);
+        assert.match(fs.readFileSync(path.join(contexto, 'mapa.md'), 'utf8'), /fila-git/);
+    } finally {
+        limpar(raiz);
+    }
+});
+
+test('1.8.2: excluir tarefa preserva cabeçalho e exemplo byte a byte (regressão)', () => {
+    const contexto = pastaTemporaria('gerenciador-contexto-vh-fila-regressao-');
+    try {
+        // O caso real do Dawison: cabeçalho com exemplo em blockquote +
+        // tarefa de teste colada no fim do arquivo.
+        const original = filaGit.CABECALHO + '\n'
+            + '## G-001 — commit+push\n'
+            + '- Status: preparada\n'
+            + '- Mensagem: feat: tarefa de teste da fila\n'
+            + '- Arquivos: README.md\n';
+        fs.writeFileSync(path.join(contexto, 'fila-git.md'), original);
+        assert.equal(filaGit.lerFila(contexto).tarefas.length, 1);
+        assert.equal(filaGit.removerTarefa(contexto, 'G-001'), true);
+        const depois = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
+        assert.equal(depois, filaGit.CABECALHO + '\n');
+        assert.match(depois, /Formato de cada tarefa/);
+        assert.equal(depois.includes('README.mduivos'), false);
+
+        // Marcar falha e adicionar também são cirúrgicos.
+        filaGit.adicionarTarefa(contexto, { tipo: 'commit', mensagem: 'fix: x', arquivos: ['a.js'] });
+        filaGit.adicionarTarefa(contexto, { tipo: 'commit', mensagem: 'fix: y', arquivos: ['b.js'] });
+        assert.equal(filaGit.marcarFalha(contexto, 'G-001', 'push recusado'), true);
+        let texto = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
+        assert.equal(texto.startsWith(filaGit.CABECALHO), true);
+        assert.match(texto, /## G-001 — commit\n- Status: falhou\n- Erro: push recusado\n- Mensagem: fix: x/);
+        assert.match(texto, /## G-002 — commit\n- Status: preparada\n- Mensagem: fix: y/);
+        assert.equal(filaGit.removerTarefa(contexto, 'G-001'), true);
+        texto = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
+        assert.equal(texto, filaGit.CABECALHO + '\n'
+            + '## G-002 — commit\n- Status: preparada\n- Mensagem: fix: y\n- Arquivos: b.js\n');
+    } finally {
+        limpar(contexto);
+    }
+});
+
+test('1.8.2: template coerente — sem fila, sem placeholder, sem linha vazia', () => {
+    const modelo = path.join(__dirname, '..', 'modelo-contexto', 'contexto');
+    assert.equal(fs.existsSync(path.join(modelo, 'fila-git.md')), false);
+    const mapa = fs.readFileSync(path.join(modelo, 'mapa.md'), 'utf8');
+    assert.equal(mapa.includes('fila-git'), false);
+    assert.equal(mapa.includes('[node_modules/'), false);
+    assert.match(mapa, /`node_modules\/`, `vendor\/`,/);
+    assert.match(mapa, /default em\r?\n  `padroes-projeto\.md`; desvio ou particularidade em `decisoes\.md`/);
+    assert.match(mapa, /Sem repositório git na pasta/);
+    const pendencias = fs.readFileSync(path.join(modelo, 'pendencias.md'), 'utf8');
+    assert.equal(/^\|[\s|]*\|$/m.test(pendencias), false);
 });

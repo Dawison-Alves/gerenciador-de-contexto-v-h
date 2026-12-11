@@ -36,18 +36,52 @@ const OPCOES_STATUS = [
     ['concluido', 'Concluído'],
     ['descartado', 'Descartado'],
 ];
+/* 1.8.0 — regra da UI: gerenciamento do contexto na barra lateral;
+   configuração do Gerenciador (instalar, tema, configurações, sobre)
+   na barra superior. */
 const ABAS = [
     ['pendencias', 'Pendências'],
     ['estado', 'Estado e Log'],
+    ['biblioteca', 'Padrões'],
     ['decisoes', 'Decisões'],
     ['armadilhas', 'Armadilhas'],
     ['telas', 'Telas'],
-    ['biblioteca', 'Padrões'],
-    ['instalar', 'Instalar'],
     ['padroes', 'Mapa'],
     ['git', 'Git'],
-    ['sobre', 'Sobre'],
 ];
+const ABAS_TOPO = ['instalar', 'configuracoes', 'sobre'];
+const ICONES_ABAS = {
+    pendencias: ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01'],
+    estado: ['M12 8v4l3 3', 'M3.05 11a9 9 0 1 1 .5 4', 'M3 5v6h6'],
+    biblioteca: ['M4 19.5A2.5 2.5 0 0 1 6.5 17H20', 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'],
+    decisoes: ['m9 12 2 2 4-4', 'M12 3a9 9 0 1 0 9 9', 'M12 3v3'],
+    armadilhas: ['M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', 'M12 9v4', 'M12 17h.01'],
+    telas: ['M2 4h20v13H2z', 'M8 21h8', 'M12 17v4'],
+    padroes: ['M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z', 'M9 4v14', 'M15 6v14'],
+    git: ['M6 3v12', 'M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 9a9 9 0 0 1-9 9'],
+};
+const ICONE_LIXEIRA = ['M3 6h18', 'M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2',
+    'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6', 'M10 11v6', 'M14 11v6'];
+
+/** Ícone SVG inline (traços estáticos do próprio app, nunca texto de .md). */
+function criarIcone(caminhos, tamanho) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', String(tamanho || 15));
+    svg.setAttribute('height', String(tamanho || 15));
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const caminho of caminhos || []) {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', caminho);
+        svg.append(path);
+    }
+    return svg;
+}
 
 const estado = {
     dados: null,
@@ -76,6 +110,8 @@ const estado = {
     historicoIndice: null,
     versaoExpandida: null,
     commitsExpandidos: null,
+    configuracao: null, // dados da tela de configurações (projeto + agente)
+    configuracaoErro: null,
 };
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -119,7 +155,7 @@ function revisaoDe(tipo) {
 }
 
 function pastaAtual() {
-    return estado.dados ? estado.dados.raiz : $('#campo-pasta').value.trim();
+    return estado.dados ? estado.dados.raiz : (localStorage.getItem(CHAVE_PASTA) || '');
 }
 
 /** Depois de uma gravação: guarda a mensagem e recarrega; o `desenhar`
@@ -329,49 +365,78 @@ function sincronizarControlesTema() {
     }
 }
 
-function configurarTema() {
-    if (typeof document === 'undefined' || !document.querySelector) {
-        return;
-    }
-    const seletor = document.querySelector('#campo-tema');
-    if (!seletor) {
-        return;
-    }
+/** Tema na barra superior (1.8.0): botão abre o modal com os controles. */
+function abrirModalTema(ancora) {
+    const caixa = el('div', 'formulario');
+    const rotuloTema = el('label', null, 'Tema');
+    const seletor = document.createElement('select');
+    seletor.id = 'campo-tema';
+    seletor.setAttribute('aria-label', 'Tema de cores');
     for (const tema of TEMAS) {
         const opcao = document.createElement('option');
         opcao.value = tema.id;
         opcao.textContent = tema.nome;
         seletor.append(opcao);
     }
+    rotuloTema.append(seletor);
+    const rotuloModo = el('label', null, 'Modo');
+    const modo = document.createElement('select');
+    modo.id = 'campo-tema-modo';
+    modo.setAttribute('aria-label', 'Modo claro ou escuro');
+    for (const [valor, rotulo] of [['claro', 'Claro'], ['escuro', 'Escuro']]) {
+        const opcao = document.createElement('option');
+        opcao.value = valor;
+        opcao.textContent = rotulo;
+        modo.append(opcao);
+    }
+    rotuloModo.append(modo);
+    const cores = el('div', 'tema-cores');
+    cores.id = 'tema-cores';
+    const rotuloPrimaria = el('label', null, 'Cor principal ');
+    const primaria = document.createElement('input');
+    primaria.type = 'color';
+    primaria.id = 'campo-tema-primaria';
+    rotuloPrimaria.append(primaria);
+    const rotuloFundo = el('label', null, 'Fundo ');
+    const fundo = document.createElement('input');
+    fundo.type = 'color';
+    fundo.id = 'campo-tema-fundo';
+    rotuloFundo.append(fundo);
+    cores.append(rotuloPrimaria, rotuloFundo);
+    caixa.append(rotuloTema, rotuloModo, cores,
+        el('span', 'discreto', 'Cada tema tem uma variação clara e uma escura.'));
     seletor.addEventListener('change', () => {
-        const escolhido = TEMAS.find((t) => t.id === seletor.value) || TEMAS[0];
+        const escolhido = TEMAS.find((tema) => tema.id === seletor.value) || TEMAS[0];
         aplicarTema(escolhido, estado.tema ? estado.tema.modo : MODO_PADRAO);
         mostrarToast('Tema "' + escolhido.nome + '" aplicado.', 'ok');
     });
-    const modo = document.querySelector('#campo-tema-modo');
-    if (modo) {
-        modo.addEventListener('change', () => {
-            const base = TEMAS.find((t) => t.id === (estado.tema ? estado.tema.id : TEMA_PADRAO)) || TEMAS[0];
-            const temaAtual = estado.tema && estado.tema.id === 'personalizado'
-                ? { id: 'personalizado', nome: 'Personalizado', primaria: estado.tema.primaria, fundo: estado.tema.fundo }
-                : base;
-            aplicarTema(temaAtual, modo.value);
-            mostrarToast('Modo ' + (modo.value === 'escuro' ? 'escuro' : 'claro') + ' aplicado.', 'ok');
-        });
-    }
-    const primaria = document.querySelector('#campo-tema-primaria');
-    const fundo = document.querySelector('#campo-tema-fundo');
+    modo.addEventListener('change', () => {
+        const base = TEMAS.find((tema) => tema.id === (estado.tema ? estado.tema.id : TEMA_PADRAO)) || TEMAS[0];
+        const temaAtual = estado.tema && estado.tema.id === 'personalizado'
+            ? { id: 'personalizado', nome: 'Personalizado', primaria: estado.tema.primaria, fundo: estado.tema.fundo }
+            : base;
+        aplicarTema(temaAtual, modo.value);
+        mostrarToast('Modo ' + (modo.value === 'escuro' ? 'escuro' : 'claro') + ' aplicado.', 'ok');
+    });
     const aoMudarCor = () => {
-        if (!primaria || !fundo) {
-            return;
-        }
-        aplicarTema({ id: 'personalizado', nome: 'Personalizado', primaria: primaria.value, fundo: fundo.value }, estado.tema ? estado.tema.modo : MODO_PADRAO);
+        aplicarTema(
+            { id: 'personalizado', nome: 'Personalizado', primaria: primaria.value, fundo: fundo.value },
+            estado.tema ? estado.tema.modo : MODO_PADRAO,
+        );
     };
-    if (primaria) {
-        primaria.addEventListener('change', aoMudarCor);
+    primaria.addEventListener('change', aoMudarCor);
+    fundo.addEventListener('change', aoMudarCor);
+    abrirModal('Tema', caixa, ancora);
+    sincronizarControlesTema();
+}
+
+function configurarTema() {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return;
     }
-    if (fundo) {
-        fundo.addEventListener('change', aoMudarCor);
+    const botao = document.querySelector('#btn-topo-tema');
+    if (botao) {
+        botao.addEventListener('click', () => abrirModalTema(botao));
     }
     carregarTema();
 }
@@ -531,15 +596,15 @@ function configurarModal() {
 /* ---------- Carregar e desenhar ---------- */
 
 async function carregar(pastaInformada, preservarAviso = false) {
-    const pasta = (typeof pastaInformada === 'string' ? pastaInformada : $('#campo-pasta').value).trim();
+    const pasta = (typeof pastaInformada === 'string' ? pastaInformada : pastaAtual()).trim();
     const conteudo = $('#conteudo');
     if (!pasta) {
         estado.dados = null;
         estado.completo = false;
         estado.erroCompleto = null;
         estado.aviso = null;
-        $('#btn-abrir-pasta').disabled = true;
-        conteudo.replaceChildren(el('p', 'vazio', 'Informe a pasta do projeto ou do contexto.'));
+        conteudo.replaceChildren(el('p', 'vazio',
+            'Escolha um projeto na lista ao lado, ou clique em Adicionar projeto.'));
         return;
     }
     try {
@@ -565,9 +630,8 @@ async function carregar(pastaInformada, preservarAviso = false) {
         localStorage.setItem(CHAVE_PASTA, pasta);
         localStorage.removeItem(CHAVE_PASTA_ANTIGA);
         $('#lido-em').textContent = 'Lido em ' + dados.lidoEm + ' — ' + dados.contexto;
-        $('#btn-abrir-pasta').disabled = false;
         /* A pasta carregada já vira projeto salvo (1.6.1): aparece no
-           seletor da sidebar sem precisar salvar à mão. Silencioso e só
+           lista da sidebar sem precisar salvar à mão. Silencioso e só
            uma vez por pasta (o auto-refresh de 10 s não regrava). */
         if (dados.raiz && estado.ultimoProjetoSalvo !== dados.raiz) {
             estado.ultimoProjetoSalvo = dados.raiz;
@@ -590,7 +654,6 @@ async function carregar(pastaInformada, preservarAviso = false) {
         estado.aviso = null;
         estado.avisoTipo = null;
         $('#lido-em').textContent = '';
-        $('#btn-abrir-pasta').disabled = true;
         conteudo.replaceChildren(el('div', 'erro', erro.message));
     }
 }
@@ -621,8 +684,14 @@ function desenhar() {
         conteudo.replaceChildren(...desenharSobre());
         return;
     }
+    if (estado.aba === 'configuracoes') {
+        conteudo.replaceChildren(...desenharConfiguracoes());
+        return;
+    }
     if (!estado.dados) {
-        conteudo.replaceChildren(el('p', 'vazio', 'Informe a pasta e clique em Carregar.'));
+        conteudo.replaceChildren(el('p', 'vazio',
+            'Escolha um projeto na lista ao lado, ou clique em Adicionar projeto. '
+            + 'O conteúdo carrega sozinho quando o projeto abre.'));
         return;
     }
     switch (estado.aba) {
@@ -642,7 +711,8 @@ function desenharAbas() {
     const nav = $('#abas');
     nav.replaceChildren();
     for (const [valor, rotulo] of ABAS) {
-        const botao = el('button', valor === estado.aba ? 'ativo' : '', rotulo);
+        const botao = el('button', valor === estado.aba ? 'ativo' : '');
+        botao.append(criarIcone(ICONES_ABAS[valor]), el('span', null, rotulo));
         botao.type = 'button';
         botao.dataset.aba = valor;
         if (valor === 'git') {
@@ -675,6 +745,9 @@ function atualizarAbas() {
     for (const botao of document.querySelectorAll('#abas button')) {
         botao.classList.toggle('ativo', botao.dataset.aba === estado.aba);
     }
+    for (const botao of document.querySelectorAll('[data-aba-topo]')) {
+        botao.classList.toggle('ativo', botao.dataset.abaTopo === estado.aba);
+    }
 }
 
 function trocarAba(aba) {
@@ -687,6 +760,9 @@ function trocarAba(aba) {
     }
     if (aba === 'git') {
         carregarGit();
+    }
+    if (aba === 'configuracoes') {
+        carregarConfiguracoes();
     }
     desenhar();
 }
@@ -2270,7 +2346,7 @@ async function aplicarPadraoSelecionado(nome, projetoAlvo) {
     }
 }
 
-/* ---------- Projetos: seletor na sidebar (1.6.1) ---------- */
+/* ---------- Projetos: lista na lateral (1.8.0) ---------- */
 
 /* A antiga aba Projetos virou um menu compacto no topo da sidebar: um
    seletor com os projetos salvos. A pasta carregada já é salva como
@@ -2292,11 +2368,11 @@ async function carregarProjetos() {
     } catch (erro) {
         estado.projetos = { projetos: [], erro: erro.message };
     }
-    desenharSeletorProjetos();
+    desenharListaProjetos();
 }
 
 /** Salva a pasta carregada como projeto, sem modal e sem toast: é o que
- * faz o seletor da sidebar já trazer a pasta que acabou de ser aberta. */
+ * faz o lista da sidebar já trazer a pasta que acabou de ser aberta. */
 async function salvarProjetoSilencioso(caminho) {
     try {
         if (typeof window === 'undefined' || !window.painel
@@ -2306,85 +2382,69 @@ async function salvarProjetoSilencioso(caminho) {
         const resposta = await window.painel.salvarProjeto(nomePasta(caminho), caminho);
         if (resposta && resposta.ok) {
             estado.projetos = resposta.dados;
-            desenharSeletorProjetos();
+            desenharListaProjetos();
         }
     } catch {
         // O projeto continua usável sem estar na lista.
     }
 }
 
-function desenharSeletorProjetos() {
+/** Lista de projetos na lateral (1.8.0): sem dropdown, item clicável
+ * abre o projeto e o conteúdo carrega sozinho; lixeira por projeto. */
+function desenharListaProjetos() {
     if (typeof document === 'undefined' || !document.querySelector) {
         return;
     }
-    const seletor = document.querySelector('#campo-projeto');
-    if (!seletor) {
+    const listaEl = document.querySelector('#lista-projetos');
+    if (!listaEl) {
         return;
     }
     const lista = estado.projetos && Array.isArray(estado.projetos.projetos)
         ? estado.projetos.projetos
         : [];
     const atual = estado.dados ? estado.dados.raiz : null;
-    seletor.replaceChildren();
+    listaEl.replaceChildren();
     const vistos = new Set();
-    const adicionarOpcao = (valor, rotulo) => {
-        if (!valor || vistos.has(valor)) {
+    const adicionarItem = (projeto) => {
+        if (!projeto.caminho || vistos.has(projeto.caminho)) {
             return;
         }
-        vistos.add(valor);
-        const opcao = document.createElement('option');
-        opcao.value = valor;
-        opcao.textContent = rotulo;
-        if (valor === atual) {
-            opcao.selected = true;
-        }
-        seletor.append(opcao);
+        vistos.add(projeto.caminho);
+        const item = el('li', projeto.caminho === atual ? 'projeto ativo' : 'projeto');
+        const botao = el('button', 'projeto-nome', projeto.nome || nomePasta(projeto.caminho));
+        botao.type = 'button';
+        botao.title = projeto.caminho;
+        botao.addEventListener('click', async () => {
+            estado.aba = 'pendencias';
+            await carregar(projeto.caminho);
+        });
+        const lixeira = el('button', 'sec btn-lixeira');
+        lixeira.type = 'button';
+        lixeira.title = 'Excluir projeto da lista';
+        lixeira.setAttribute('aria-label', 'Excluir projeto da lista');
+        lixeira.append(criarIcone(ICONE_LIXEIRA, 14));
+        lixeira.addEventListener('click', () => removerProjeto(projeto, lixeira));
+        item.append(botao, lixeira);
+        listaEl.append(item);
     };
-    if (atual) {
-        const salvo = lista.find((projeto) => projeto.caminho === atual);
-        adicionarOpcao(atual, (salvo ? salvo.nome : nomePasta(atual)) + ' (aberto)');
+    if (atual && !lista.some((projeto) => projeto.caminho === atual)) {
+        adicionarItem({ nome: nomePasta(atual), caminho: atual });
     }
     for (const projeto of lista) {
-        adicionarOpcao(projeto.caminho, projeto.nome || projeto.caminho);
+        adicionarItem(projeto);
     }
-    if (!seletor.options.length) {
-        const opcao = document.createElement('option');
-        opcao.value = '';
-        opcao.textContent = 'Nenhum projeto salvo';
-        seletor.append(opcao);
+    if (!listaEl.children.length) {
+        listaEl.append(el('li', 'discreto', 'Nenhum projeto salvo'));
     }
 }
 
-function configurarSeletorProjetos() {
+function configurarListaProjetos() {
     if (typeof document === 'undefined' || !document.querySelector) {
         return;
     }
-    const seletor = document.querySelector('#campo-projeto');
-    if (seletor) {
-        seletor.addEventListener('change', async () => {
-            const caminho = seletor.value;
-            if (!caminho) {
-                return;
-            }
-            $('#campo-pasta').value = caminho;
-            estado.aba = 'pendencias';
-            await carregar(caminho);
-        });
-    }
     const botaoAdicionar = document.querySelector('#btn-adicionar-projeto');
     if (botaoAdicionar) {
-        botaoAdicionar.addEventListener('click', () => abrirConfiguracaoProjeto(null));
-    }
-    const botaoRemover = document.querySelector('#btn-remover-projeto');
-    if (botaoRemover) {
-        botaoRemover.addEventListener('click', async () => {
-            const caminho = seletor ? seletor.value : '';
-            const projeto = (estado.projetos && estado.projetos.projetos
-                ? estado.projetos.projetos : []).find((item) => item.caminho === caminho);
-            if (projeto) {
-                await removerProjeto(projeto, botaoRemover);
-            }
-        });
+        botaoAdicionar.addEventListener('click', () => abrirModalAdicionarProjeto(botaoAdicionar));
     }
     carregarProjetos();
 }
@@ -2401,7 +2461,7 @@ async function removerProjeto(projeto, ancora) {
         estado.projetos = resposta.dados;
         estado.aviso = 'Projeto removido da lista.';
         estado.avisoTipo = 'ok';
-        desenharSeletorProjetos();
+        desenharListaProjetos();
         desenhar();
     } catch (erro) {
         estado.aviso = erro.message;
@@ -2500,27 +2560,6 @@ async function instalar(tipo, destinoInformado) {
     desenhar();
 }
 
-/* ---------- Escolher e abrir pasta ---------- */
-
-async function abrirDialogo() {
-    try {
-        const escolhida = await window.painel.escolherPasta($('#campo-pasta').value.trim());
-        if (!escolhida) return;
-        $('#campo-pasta').value = escolhida;
-        await carregar();
-    } catch (erro) {
-        $('#conteudo').replaceChildren(el('div', 'erro', erro.message));
-    }
-}
-
-async function abrirPastaAtual() {
-    if (!estado.dados) return;
-    const resposta = await window.painel.abrirPasta(estado.dados.raiz);
-    if (!resposta.ok) {
-        $('#lido-em').textContent = resposta.erro;
-    }
-}
-
 /* ---------- Atualização automática ---------- */
 
 function configurarAuto(ligado) {
@@ -2544,7 +2583,7 @@ async function mostrarVersao() {
     }
 }
 
-/* ---------- Aba Sobre e atualização automática ---------- */
+/* ---------- Sobre (barra superior) ---------- */
 
 async function carregarSobre() {
     try {
@@ -2593,21 +2632,7 @@ function desenharSobre() {
     }
     partes.push(caixaVersao);
 
-    const caixaAtualizacao = el('section', 'secao');
-    caixaAtualizacao.append(el('h2', null, 'Atualização'));
-    caixaAtualizacao.append(el('p', null, textoEstadoAtualizacao()));
-    /* 1.6.1: os botões ficam dentro da janela da tela, não na barra de ações. */
-    const acoesAtualizacao = el('div', 'modal-acoes');
-    acoesAtualizacao.append(
-        botaoAcao('Verificar atualizações', verificarAtualizacao, estado.atualizacao.fase === 'verificando' || estado.atualizacao.fase === 'baixando'),
-        botaoAcao('Instalar atualização e reiniciar', instalarAtualizacao, estado.atualizacao.fase !== 'pronta'),
-    );
-    caixaAtualizacao.append(acoesAtualizacao);
-    if (estado.atualizacao.fase === 'pronta') {
-        caixaAtualizacao.append(el('p', 'discreto', 'Use "Instalar atualização e reiniciar" acima. O app fecha e instala a versão nova.'));
-    }
-    partes.push(caixaAtualizacao);
-
+    /* 1.8.0: a atualização automática mora em Configurações, não aqui. */
     const caixaLog = el('section', 'secao');
     caixaLog.append(el('h2', null, 'Log de alterações'));
     if (sobre && !sobre.erro && sobre.changelog) {
@@ -2654,7 +2679,7 @@ async function instalarAtualizacao() {
     }
 }
 
-/* ---------- Configuração do projeto (1.7.0) ---------- */
+/* ---------- Adicionar projeto × Configurações (1.8.0) ---------- */
 
 const ROTULO_OPERACAO_GIT = {
     commit: 'Commit',
@@ -2665,49 +2690,180 @@ const ROTULO_OPERACAO_GIT = {
 };
 
 /**
- * Tela de configuração do projeto: "Adicionar projeto" abre vazia; a
- * engrenagem na barra de cima abre com os dados salvos do projeto
- * aberto. A configuração é do Gerenciador; ao salvar, ele reescreve a
- * seção gerenciada do AGENTS.md do projeto.
+ * Adicionar projeto: modal menor, só nome, pasta e tipo. Ao criar, cai
+ * direto na tela de configurações, onde fica o resto.
  */
-async function abrirConfiguracaoProjeto(caminhoProjeto) {
-    const caminho = caminhoProjeto || (estado.dados ? estado.dados.raiz : '');
+async function abrirModalAdicionarProjeto(ancora) {
     let dados;
     try {
-        const resposta = await window.painel.configuracaoProjeto(caminho);
+        const resposta = await window.painel.configuracaoProjeto('');
         if (!resposta || !resposta.ok) {
-            throw new Error((resposta && resposta.erro) || 'Falha ao ler a configuração.');
+            throw new Error((resposta && resposta.erro) || 'Falha ao ler os tipos de projeto.');
         }
         dados = resposta.dados;
     } catch (erro) {
         mostrarToast(erro.message, 'erro');
         return;
     }
-    const novo = !caminhoProjeto && !estado.dados;
-    const configuracao = dados.configuracao || {
-        tipo: 'generico', estagio: 'pre-alfa', granularidade: {}, comandosSalvos: [],
-    };
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
-    form.append(campoRotulado('campo-config-nome', 'Nome do projeto',
-        caminho ? nomePasta(caminho) : ''));
-    form.append(campoRotulado('campo-config-pasta', 'Pasta do projeto', caminho || ''));
+    form.append(campoRotulado('campo-novo-projeto-nome', 'Nome do projeto', ''));
+    form.append(campoRotulado('campo-novo-projeto-pasta', 'Pasta do projeto', ''));
     const botaoProcurar = el('button', 'sec', 'Procurar…');
     botaoProcurar.type = 'button';
     botaoProcurar.addEventListener('click', async () => {
         const escolhida = await window.painel.escolherPasta(
-            form.querySelector('#campo-config-pasta').value.trim(),
+            form.querySelector('#campo-novo-projeto-pasta').value.trim(),
         );
         if (escolhida) {
-            form.querySelector('#campo-config-pasta').value = escolhida;
-            const campoNome = form.querySelector('#campo-config-nome');
+            form.querySelector('#campo-novo-projeto-pasta').value = escolhida;
+            const campoNome = form.querySelector('#campo-novo-projeto-nome');
             if (!campoNome.value.trim()) {
                 campoNome.value = nomePasta(escolhida);
             }
         }
     });
     form.append(botaoProcurar);
+    form.append(campoSelectRotulado('campo-novo-projeto-tipo', 'Tipo de projeto',
+        dados.tipos.map((tipo) => [tipo.id, tipo.nome]), 'generico'));
+    const acoes = el('div', 'modal-acoes');
+    const botaoCriar = el('button', null, 'Adicionar projeto');
+    botaoCriar.type = 'submit';
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    acoes.append(botaoCriar, botaoCancelar);
+    form.append(acoes);
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pasta = form.querySelector('#campo-novo-projeto-pasta').value.trim();
+        if (!pasta) {
+            mostrarToast('Escolha a pasta do projeto.', 'erro');
+            return;
+        }
+        try {
+            const resposta = await window.painel.salvarConfiguracaoProjeto({
+                nome: form.querySelector('#campo-novo-projeto-nome').value.trim(),
+                caminho: pasta,
+                tipo: form.querySelector('#campo-novo-projeto-tipo').value,
+                estagio: 'pre-alfa',
+                granularidade: {},
+            });
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao adicionar o projeto.');
+            }
+            if (resposta.dados && resposta.dados.projetos) {
+                estado.projetos = resposta.dados.projetos;
+            }
+            fecharModal(true);
+            estado.ultimoProjetoSalvo = null;
+            await carregar(pasta);
+            desenharListaProjetos();
+            mostrarToast('Projeto adicionado. Configure o resto aqui.', 'ok');
+            trocarAba('configuracoes');
+        } catch (erro) {
+            mostrarToast(erro.message, 'erro');
+        }
+    });
+    abrirModal('Adicionar projeto', form, ancora);
+}
+
+async function carregarConfiguracoes(forcar) {
+    const caminho = estado.dados ? estado.dados.raiz : '';
+    /* Não recarregar por cima de edições em andamento na tela: só busca
+       de novo ao trocar de projeto ou quando forçado (após salvar/aplicar). */
+    if (!forcar && estado.configuracao && estado.configuracaoRaiz === caminho) {
+        return;
+    }
+    try {
+        const resposta = await window.painel.configuracaoProjeto(caminho);
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao ler a configuração.');
+        }
+        let agente = null;
+        let agenteErro = null;
+        if (caminho && typeof window.painel.agenteConfiguracao === 'function') {
+            const respostaAgente = await window.painel.agenteConfiguracao(caminho);
+            if (respostaAgente && respostaAgente.ok) {
+                agente = respostaAgente.dados;
+            } else {
+                agenteErro = (respostaAgente && respostaAgente.erro) || 'Falha ao ler o AGENTS.md.';
+            }
+        }
+        estado.configuracao = { projeto: resposta.dados, agente, agenteErro };
+        estado.configuracaoRaiz = caminho;
+        estado.configuracaoErro = null;
+    } catch (erro) {
+        estado.configuracao = null;
+        estado.configuracaoErro = erro.message;
+    }
+    if (estado.aba === 'configuracoes') {
+        desenhar();
+    }
+}
+
+/** Atualização automática do app: mora em Configurações (1.8.0). */
+function desenharAtualizacaoApp() {
+    const caixa = el('section', 'secao');
+    caixa.append(el('h2', null, 'Atualização automática'));
+    caixa.append(el('p', null, textoEstadoAtualizacao()));
+    const acoes = el('div', 'modal-acoes');
+    acoes.append(
+        botaoAcao('Verificar atualizações', verificarAtualizacao,
+            estado.atualizacao.fase === 'verificando' || estado.atualizacao.fase === 'baixando'),
+        botaoAcao('Instalar atualização e reiniciar', instalarAtualizacao,
+            estado.atualizacao.fase !== 'pronta'),
+    );
+    caixa.append(acoes);
+    if (estado.atualizacao.fase === 'pronta') {
+        caixa.append(el('p', 'discreto', 'Use "Instalar atualização e reiniciar" acima. O app fecha e instala a versão nova.'));
+    }
+    return caixa;
+}
+
+/**
+ * Tela de configurações, independente (não é modal): projeto, agente e
+ * Gerenciador. A configuração padrão do agente é a de hoje — abrir a
+ * tela não altera nada; só muda o que for editado e aplicado.
+ */
+function desenharConfiguracoes() {
+    const partes = [];
+    if (estado.configuracaoErro) {
+        partes.push(el('div', 'alerta', estado.configuracaoErro));
+    }
+    if (!estado.dados) {
+        const caixa = el('div', 'janela-simples');
+        caixa.append(el('h2', null, 'Configurações'));
+        caixa.append(el('p', 'discreto',
+            'Abra um projeto na lista ao lado para configurar o projeto e o agente.'));
+        partes.push(caixa, desenharAtualizacaoApp());
+        return partes;
+    }
+    if (!estado.configuracao) {
+        partes.push(el('p', 'discreto', 'Carregando configurações…'));
+        return partes;
+    }
+    partes.push(desenharConfiguracaoProjeto());
+    partes.push(desenharConfiguracaoAgente());
+    partes.push(desenharAtualizacaoApp());
+    return partes;
+}
+
+function desenharConfiguracaoProjeto() {
+    const dados = estado.configuracao.projeto;
+    const configuracao = dados.configuracao || {
+        tipo: 'generico', estagio: 'pre-alfa', granularidade: {}, comandosSalvos: [],
+    };
+    const caminho = estado.dados.raiz;
+    const secao = el('section', 'secao');
+    secao.append(el('h2', null, 'Projeto'));
+    const form = document.createElement('form');
+    form.className = 'formulario';
+    form.autocomplete = 'off';
+    form.append(campoRotulado('campo-config-nome', 'Nome do projeto', nomePasta(caminho)));
+    form.append(campoRotulado('campo-config-pasta', 'Pasta do projeto', caminho));
+    form.querySelector('#campo-config-pasta').readOnly = true;
     form.append(campoSelectRotulado('campo-config-tipo', 'Tipo de projeto',
         dados.tipos.map((tipo) => [tipo.id, tipo.nome]), configuracao.tipo));
     const descricaoTipo = el('p', 'discreto');
@@ -2735,12 +2891,9 @@ async function abrirConfiguracaoProjeto(caminhoProjeto) {
         ));
     }
     const acoes = el('div', 'modal-acoes');
-    const botaoSalvar = el('button', null, novo ? 'Adicionar projeto' : 'Salvar configuração');
+    const botaoSalvar = el('button', null, 'Salvar configuração do projeto');
     botaoSalvar.type = 'submit';
-    const botaoCancelar = el('button', 'sec', 'Cancelar');
-    botaoCancelar.type = 'button';
-    botaoCancelar.addEventListener('click', () => fecharModal());
-    acoes.append(botaoSalvar, botaoCancelar);
+    acoes.append(botaoSalvar);
     form.append(acoes);
     form.querySelector('#campo-config-tipo').addEventListener('change', atualizarDescricaoTipo);
     atualizarDescricaoTipo();
@@ -2750,11 +2903,10 @@ async function abrirConfiguracaoProjeto(caminhoProjeto) {
         for (const operacao of dados.operacoes) {
             granularidade[operacao] = form.querySelector('#campo-config-' + operacao).value;
         }
-        const pasta = form.querySelector('#campo-config-pasta').value.trim();
         try {
             const resposta = await window.painel.salvarConfiguracaoProjeto({
                 nome: form.querySelector('#campo-config-nome').value.trim(),
-                caminho: pasta,
+                caminho,
                 tipo: form.querySelector('#campo-config-tipo').value,
                 estagio: form.querySelector('#campo-config-estagio').value,
                 granularidade,
@@ -2764,21 +2916,205 @@ async function abrirConfiguracaoProjeto(caminhoProjeto) {
             }
             if (resposta.dados && resposta.dados.projetos) {
                 estado.projetos = resposta.dados.projetos;
-                desenharSeletorProjetos();
+                desenharListaProjetos();
             }
-            fecharModal(true);
             mostrarToast('Configuração salva. O AGENTS.md do projeto foi atualizado.', 'ok');
-            $('#campo-pasta').value = pasta;
-            estado.ultimoProjetoSalvo = null;
-            await carregar(pasta);
-            if (estado.aba === 'git') {
-                await carregarGit();
-            }
+            estado.git = null;
+            await carregarConfiguracoes(true);
         } catch (erro) {
             mostrarToast(erro.message, 'erro');
         }
     });
-    abrirModal(novo ? 'Adicionar projeto' : 'Configuração do projeto', form);
+    secao.append(form);
+    return secao;
+}
+
+/**
+ * Área de configurações do agente: comportamento, comandos e o AGENTS
+ * inteiro, seção por seção. Nada é escrito sem "Aplicar mudanças" e o
+ * modal de aviso com a prévia do que vai mudar.
+ */
+function desenharConfiguracaoAgente() {
+    const secao = el('section', 'secao');
+    secao.append(el('h2', null, 'Agente'));
+    const agente = estado.configuracao.agente;
+    if (estado.configuracao.agenteErro) {
+        secao.append(el('div', 'alerta', estado.configuracao.agenteErro));
+        return secao;
+    }
+    if (!agente || !agente.existe) {
+        secao.append(el('p', 'discreto',
+            'Este projeto ainda não tem AGENTS.md. Instale o contexto para configurar o agente.'));
+        return secao;
+    }
+    secao.append(el('p', 'discreto',
+        'A configuração padrão é a de hoje: abrir esta tela não altera nada. '
+        + 'Edite o que quiser e clique em Aplicar mudanças — antes de gravar, '
+        + 'um aviso mostra exatamente o que vai mudar no AGENTS.md.'));
+
+    secao.append(el('h3', null, 'Comandos'));
+    for (const comando of agente.comandos) {
+        const linha = el('div', 'agente-comando');
+        linha.append(el('span', 'discreto', comando.descricao));
+        const campo = document.createElement('input');
+        campo.type = 'text';
+        campo.value = comando.nome;
+        campo.dataset.comandoOriginal = comando.nome;
+        campo.setAttribute('aria-label', 'Nome do comando ' + comando.nome);
+        linha.append(campo);
+        secao.append(linha);
+    }
+    const novoComando = el('div', 'formulario');
+    novoComando.append(el('h3', null, 'Comando customizado novo'));
+    novoComando.append(campoRotulado('campo-agente-novo-comando', 'Nome do comando', ''));
+    novoComando.append(campoRotulado('campo-agente-novo-comando-descricao',
+        'O que ele faz (o protocolo que o agente segue)', ''));
+    secao.append(novoComando);
+
+    if (agente.novaSessao) {
+        secao.append(el('h3', null, 'Comportamento de nova sessão'));
+        secao.append(campoTextareaRotulado('campo-agente-nova-sessao',
+            'Início de sessão (automático)', agente.novaSessao, 6));
+    }
+
+    secao.append(el('h3', null, 'Seções do AGENTS.md'));
+    secao.append(el('p', 'discreto',
+        'Edite seção por seção, ponto a ponto. O resto do arquivo fica intacto.'));
+    for (const parte of agente.secoes) {
+        if (parte.titulo === '') {
+            continue;
+        }
+        const campo = campoTextareaRotulado(
+            'campo-agente-secao-' + parte.titulo,
+            parte.titulo,
+            parte.texto.replace(/\n$/, ''),
+            Math.min(18, Math.max(4, parte.texto.split('\n').length)),
+        );
+        campo.querySelector('textarea').dataset.secaoTitulo = parte.titulo;
+        secao.append(campo);
+    }
+
+    const acoes = el('div', 'modal-acoes');
+    const botaoAplicar = el('button', null, 'Aplicar mudanças');
+    botaoAplicar.type = 'button';
+    botaoAplicar.addEventListener('click', () => aplicarMudancasAgente(botaoAplicar));
+    acoes.append(botaoAplicar);
+    secao.append(acoes);
+    return secao;
+}
+
+/** Coleta só o que o usuário realmente editou na área do agente. */
+function coletarAlteracoesAgente() {
+    const agente = estado.configuracao && estado.configuracao.agente;
+    const alteracoes = { secoes: {}, renomearComandos: [], novosComandos: [] };
+    if (!agente) {
+        return alteracoes;
+    }
+    for (const campo of document.querySelectorAll('[data-comando-original]')) {
+        const novo = campo.value.trim();
+        if (novo && novo.toLowerCase() !== campo.dataset.comandoOriginal.toLowerCase()) {
+            alteracoes.renomearComandos.push({ de: campo.dataset.comandoOriginal, para: novo });
+        }
+    }
+    const nomeNovo = document.querySelector('#campo-agente-novo-comando');
+    const descricaoNovo = document.querySelector('#campo-agente-novo-comando-descricao');
+    if (nomeNovo && nomeNovo.value.trim()) {
+        alteracoes.novosComandos.push({
+            nome: nomeNovo.value.trim(),
+            descricao: descricaoNovo ? descricaoNovo.value.trim() : '',
+        });
+    }
+    const novaSessao = document.querySelector('#campo-agente-nova-sessao');
+    if (novaSessao && agente.novaSessao
+        && novaSessao.value.trim() !== agente.novaSessao.trim()) {
+        alteracoes.novaSessao = novaSessao.value.trim();
+    }
+    for (const campo of document.querySelectorAll('[data-secao-titulo]')) {
+        const original = agente.secoes.find((parte) => parte.titulo === campo.dataset.secaoTitulo);
+        if (original && campo.value.replace(/\n+$/, '') !== original.texto.replace(/\n+$/, '')) {
+            // Preserva as quebras finais da seção: editar o texto não pode
+            // comer a linha em branco que separa uma seção da outra.
+            const quebras = (original.texto.match(/\n+$/) || ['\n'])[0];
+            alteracoes.secoes[campo.dataset.secaoTitulo] = campo.value.replace(/\n+$/, '') + quebras;
+        }
+    }
+    return alteracoes;
+}
+
+function temAlteracoesAgente(alteracoes) {
+    return Object.keys(alteracoes.secoes).length > 0
+        || alteracoes.renomearComandos.length > 0
+        || alteracoes.novosComandos.length > 0
+        || typeof alteracoes.novaSessao === 'string';
+}
+
+/** Aplicar mudanças: prévia no modal de aviso antes de gravar qualquer coisa. */
+async function aplicarMudancasAgente(ancora) {
+    const alteracoes = coletarAlteracoesAgente();
+    if (!temAlteracoesAgente(alteracoes)) {
+        mostrarToast('Nenhuma mudança para aplicar. A configuração continua a de hoje.', 'ok');
+        return;
+    }
+    let previa;
+    try {
+        const resposta = await window.painel.agentePrevia({
+            pasta: estado.dados.raiz, alteracoes,
+        });
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao montar a prévia.');
+        }
+        previa = resposta.dados;
+    } catch (erro) {
+        mostrarToast(erro.message, 'erro');
+        return;
+    }
+    if (!previa.mudou) {
+        mostrarToast('Nenhuma mudança para aplicar. A configuração continua a de hoje.', 'ok');
+        return;
+    }
+    const caixa = el('div');
+    caixa.append(el('p', null,
+        'Estas mudanças vão ser gravadas no AGENTS.md do projeto. '
+        + 'O agente passa a seguir o texto novo na próxima sessão.'));
+    const lista = el('ul', 'agente-resumo');
+    for (const item of previa.resumo) {
+        lista.append(el('li', null, item));
+    }
+    caixa.append(lista);
+    const diff = el('pre', 'agente-diff');
+    for (const linha of previa.diff) {
+        const prefixo = linha.tipo === 'remove' ? '- '
+            : linha.tipo === 'adiciona' ? '+ ' : '  ';
+        const span = el('span', 'diff-' + linha.tipo, prefixo + linha.texto + '\n');
+        diff.append(span);
+    }
+    caixa.append(diff);
+    const botoes = el('div', 'modal-acoes');
+    const botaoConfirmar = el('button', null, 'Aplicar no AGENTS.md');
+    botaoConfirmar.type = 'button';
+    botaoConfirmar.addEventListener('click', async () => {
+        try {
+            const resposta = await window.painel.agenteAplicar({
+                pasta: estado.dados.raiz, alteracoes,
+            });
+            if (!resposta || !resposta.ok) {
+                throw new Error((resposta && resposta.erro) || 'Falha ao aplicar as mudanças.');
+            }
+            fecharModal(true);
+            mostrarToast('Mudanças aplicadas no AGENTS.md.', 'ok');
+            await carregarConfiguracoes(true);
+        } catch (erro) {
+            mostrarToast(erro.message, 'erro');
+        }
+    });
+    const botaoCancelar = el('button', 'sec', 'Cancelar');
+    botaoCancelar.type = 'button';
+    botaoCancelar.addEventListener('click', () => fecharModal());
+    botoes.append(botaoConfirmar, botaoCancelar);
+    caixa.append(botoes);
+    /* Modal de aviso centralizado, não ancorado: é grande (resumo + diff)
+       e não pode fechar ao rolar a tela de configurações. */
+    abrirModal('Aviso: aplicar mudanças no agente', caixa);
 }
 
 /* ---------- Área do git (1.7.0) ---------- */
@@ -3564,24 +3900,11 @@ document.addEventListener('DOMContentLoaded', () => {
     configurarBotaoTopo();
     configurarModal();
     configurarTema();
-    configurarSeletorProjetos();
-    $('#form-pasta').addEventListener('submit', (e) => {
-        e.preventDefault();
-        carregar();
-    });
-    $('#btn-procurar').addEventListener('click', abrirDialogo);
-    $('#btn-atualizar').addEventListener('click', () => carregar());
-    $('#btn-abrir-pasta').addEventListener('click', abrirPastaAtual);
-    const botaoConfiguracao = $('#btn-configuracao-projeto');
-    if (botaoConfiguracao) {
-        botaoConfiguracao.addEventListener('click', () => {
-            if (!estado.dados) {
-                mostrarToast('Carregue um projeto primeiro, ou use "Adicionar projeto".', 'erro');
-                return;
-            }
-            abrirConfiguracaoProjeto(estado.dados.raiz);
-        });
+    configurarListaProjetos();
+    for (const botao of document.querySelectorAll('[data-aba-topo]')) {
+        botao.addEventListener('click', () => trocarAba(botao.dataset.abaTopo));
     }
+    $('#btn-atualizar').addEventListener('click', () => carregar());
     if (window.painel && typeof window.painel.onGitSaida === 'function') {
         window.painel.onGitSaida((textoSaida) => escreverTerminal(textoSaida));
     }
@@ -3595,17 +3918,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.painel && typeof window.painel.onAtualizacao === 'function') {
         window.painel.onAtualizacao((novoEstado) => {
             estado.atualizacao = novoEstado;
-            if (estado.aba === 'sobre') {
+            if (estado.aba === 'configuracoes') {
                 desenhar();
             }
         });
     }
 
+    /* O conteúdo carrega sempre que o projeto abre (1.8.0): o último
+       projeto aberto reabre sozinho, sem botão de carregar. */
     const salva = localStorage.getItem(CHAVE_PASTA) || localStorage.getItem(CHAVE_PASTA_ANTIGA);
     if (salva) {
-        $('#campo-pasta').value = salva;
         localStorage.setItem(CHAVE_PASTA, salva);
         localStorage.removeItem(CHAVE_PASTA_ANTIGA);
-        carregar();
+        carregar(salva);
     }
 });

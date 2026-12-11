@@ -8,7 +8,7 @@ aprendendo. Explicar o porquê, em etapas pequenas, sem presumir conceito
 avançado. Diferenciar: decisão confirmada · proposta · implementado/testado ·
 pendente.
 
-## Autorização (regra central)
+## Permissões
 - **Sem comando: só leitura.** Nada de escrita, criação, exclusão, comando que
   altere o projeto ou instalação.
 - **"Pode executar" / "Execute"**: executa a tarefa combinada na conversa (só
@@ -16,10 +16,12 @@ pendente.
 - **`AGENTS.md` é intocável pelo agente**: só alterar com comando explícito de
   alteração. Normalmente o próprio usuário edita esse arquivo; sem comando, no
   máximo propor o trecho e parar.
+<!-- gerenciador:inicio permissoes-git -->
 - **Git:** o agente controla o repositório. Commit no fim de tarefa coerente e
   no checkpoint não é tarefa nova nem exige "pode" separado; avisar na resposta
   o que entrou no commit. Nunca commitar `.env`, segredos ou uploads gerados
   (conforme `.gitignore`).
+<!-- gerenciador:fim permissoes-git -->
 - Mesmo com o comando, avisar antes e confirmar: migrations/banco, instalar ou
   atualizar dependências, apagar arquivos/dados, ação irreversível.
 - Depois de executar, explicar o que mudou, em qual arquivo e por quê.
@@ -42,7 +44,6 @@ ENCERRE O DIA/FECHE O DIA - Fecha o dia.
 NÃO FAÇA NADA SEM OS COMANDOS EXPLÍCITOS DE EXECUÇÃO
 SEMPRE AVISAR ANTES DE EXECUTAR ALGO
 
-## Protocolos
 **Início de sessão (automático):** `Get-Date` (fuso sempre `America/Fortaleza`; no Linux, `TZ=America/Fortaleza date`); ler mapa + estado + pendências;
 se `ultima_atualizacao` for `null`, avisar que não há base de comparação e
 pular a varredura; caso contrário, listar código modificado depois de
@@ -88,8 +89,11 @@ resto vira/permanece em `pendencias.md`.
 - Não afirmar que algo funciona em `estado-atual.md`/`telas/` enquanto houver pendência aberta sobre isso — escrever "funciona, exceto <P-###>" ou omitir a afirmação.
 - Decisão que alterou um padrão: registrar "Altera: <arquivo> §N" na decisão e atualizar o padrão no mesmo checkpoint.
 - Teste funcional não deixa dados de teste em `[arquivo de dados do projeto]`: restaurar o arquivo após o teste e conferir o conteúdo (reler ou diff) antes do checkpoint; só afirmar a restauração após a conferência.
-**Git:** commitar o que mudou em um commit por assunto (código e docs juntos;
-só docs = `docs: ...`); mensagem curta no imperativo. `git push` no fim.
+<!-- gerenciador:inicio checkpoint-git -->
+**Git:** cada alteração é um commit — um commit por assunto (código e
+docs juntos; só docs = `docs: ...`); mensagem curta no imperativo. No
+fim do checkpoint, um `git push`.
+<!-- gerenciador:fim checkpoint-git -->
 
 **Captura de anotações manuais (em checkpoint ou tarefa autorizada):** para
 cada anotação sem ID, inserir **somente** o prefixo `P-###` na linha (não

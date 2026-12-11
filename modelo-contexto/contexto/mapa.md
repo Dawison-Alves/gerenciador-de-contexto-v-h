@@ -8,7 +8,8 @@
 ## Visão geral
 
 - **Projeto:** [NOME DO PROJETO] — [1 linha do que faz].
-- **Stack/versões:** [linguagem, framework, banco e versões] — detalhe em `decisoes.md`.
+- **Stack/versões:** [linguagem, framework, banco e versões] — default em
+  `padroes-projeto.md`; desvio ou particularidade em `decisoes.md`.
 - **Áreas:** [ex.: pública, administrativa] — detalhe abaixo.
 - **Ponto de partida:** [ex.: projeto existente / projeto novo em branco]. Instalação não faz parte deste contexto.
 - Dono dos fatos e escolhas: `decisoes.md`. Dono dos defaults:
@@ -33,6 +34,8 @@
 
 - Dev: [comando]
 - Testes: [comando]
+- Sem repositório git na pasta: avisar o usuário e não inventar commit,
+  tag ou push; seguir o trabalho sem git até ele inicializar o repositório.
 - Requisitos: [versões]; Node é opcional, só para o script de sincronia
   (há conferência manual sem Node).
 
@@ -66,8 +69,9 @@ armadilha — não substitui abrir o arquivo antes de alterar.
 
 ## Leitura no início de sessão
 
-Ignorar na varredura de arquivos alterados: `[node_modules/, dist/,
-build/, .git/, contexto/, ...]`.
+Ignorar na varredura de arquivos alterados: `node_modules/`, `vendor/`,
+`dist/`, `build/`, `coverage/`, `.git/` e `contexto/` (pastas geradas ou de
+dependência; outra pasta gerada do projeto entra nesta lista ao ser criada).
 A base da varredura é `ultima_atualizacao`; se for `null`, não há o que comparar.
 
 ## Ao mudar de assunto

@@ -36,16 +36,13 @@ ultimo_id: P-000
 
 | ID | Pri | Status | Origem | Título | Dono (ponteiro) | Motivo | Atualizado |
 |---|---:|---|---|---|---|---|---|
-| | | | | | | | |
 
 ## Concluídas sem dono (somente após validação do usuário)
 
 | ID | Pri | Título | Origem | Evidência/Commit | Validado em |
 |---|---:|---|---|---|---|
-| | | | | | |
 
 ## Descartadas (somente por decisão do usuário)
 
 | ID | Pri | Título | Motivo | Data |
 |---|---:|---|---|---|
-| | | | | |

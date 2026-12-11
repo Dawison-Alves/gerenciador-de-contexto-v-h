@@ -8,12 +8,21 @@
  *       granularidade: { commit, push, versao, tag, release },
  *       comandosSalvos: [{ nome, comando }] } } }
  *
- * Ao salvar, o Gerenciador REESCREVE a seção gerenciada do `AGENTS.md`
- * do projeto (delimitada por marcadores) com as regras daquele projeto:
- * SemVer, estágio, modo automático/manual de cada operação, dever de
- * preparar CHANGELOG e sugestão de versão, e a fila do git. Nenhum
+ * Ao salvar a configuração do projeto, o Gerenciador REESCREVE a seção
+ * gerenciada do `AGENTS.md` do projeto (delimitada por marcadores) com
+ * as regras daquele projeto: SemVer, estágio, modo automático/manual de
+ * cada operação, dever de preparar CHANGELOG e sugestão de versão, e a
+ * fila do git. A seção pertence à área de Comandos do AGENTS. Nenhum
  * arquivo novo para o agente ler, e o resto do AGENTS.md do usuário é
- * preservado exatamente como está.
+ * preservado exatamente como está — em especial o Funcionamento do
+ * contexto, a única parte que o Gerenciador não mexe.
+ *
+ * Contrato do AGENTS (1.8.1): o Gerenciador nunca cria o `AGENTS.md`.
+ * Ele entra inteiro, palavra por palavra, na instalação do contexto.
+ * Abrir ou adicionar um projeto não escreve no AGENTS. Salvar a
+ * configuração só mexe na seção gerenciada se já houver um AGENTS.md;
+ * sem ele, a configuração fica salva aqui e a seção só entra depois da
+ * instalação.
  */
 
 const fs = require('node:fs');
@@ -208,8 +217,12 @@ function textoSecaoGerenciada(configuracao, preconfiguracao) {
 
 /**
  * Reescreve só a seção gerenciada do AGENTS.md da raiz do projeto,
- * preservando todo o resto do arquivo. Sem AGENTS.md, cria um só com a
- * seção. Respeita o fim de linha predominante do arquivo (CRLF/LF).
+ * preservando todo o resto do arquivo. A seção mora na área de
+ * Comandos: com os títulos de área presentes, ela entra (ou volta)
+ * antes do `# Funcionamento do contexto`, nunca dentro dele. Sem
+ * AGENTS.md (ou com ele vazio), NÃO cria arquivo órfão: devolve
+ * `aplicada: false` e a seção só entra depois da instalação do
+ * contexto. Respeita o fim de linha predominante (CRLF/LF).
  */
 function reescreverAgents(raizProjeto, configuracao, preconfiguracao) {
     const raiz = path.resolve(String(raizProjeto ?? '').trim());
@@ -217,30 +230,43 @@ function reescreverAgents(raizProjeto, configuracao, preconfiguracao) {
         throw new Error('Pasta do projeto não encontrada.');
     }
     const caminho = path.join(raiz, 'AGENTS.md');
-    const secao = textoSecaoGerenciada(configuracao, preconfiguracao);
-    let atual = '';
+    let atual;
     try {
         atual = fs.readFileSync(caminho, 'utf8');
     } catch (erro) {
-        if (!erro || erro.code !== 'ENOENT') {
-            throw erro;
+        if (erro && erro.code === 'ENOENT') {
+            return { caminho, criou: false, aplicada: false, motivo: 'sem-agents' };
         }
+        throw erro;
     }
+    if (atual.trim() === '') {
+        return { caminho, criou: false, aplicada: false, motivo: 'agents-vazio' };
+    }
+    const secao = textoSecaoGerenciada(configuracao, preconfiguracao);
     const crlf = atual.includes('\r\n');
     const secaoFinal = crlf ? secao.replace(/\n/g, '\r\n') : secao;
     const quebra = crlf ? '\r\n' : '\n';
-    let novo;
+    // Remove a seção gerenciada anterior, onde ela estiver (inclusive
+    // no fim do arquivo, onde versões antigas a colocavam).
+    let semSecao = atual;
     const inicio = atual.indexOf(MARCADOR_INICIO);
     const fim = atual.indexOf(MARCADOR_FIM);
     if (inicio !== -1 && fim !== -1 && fim > inicio) {
-        novo = atual.slice(0, inicio) + secaoFinal + atual.slice(fim + MARCADOR_FIM.length);
-    } else if (atual.trim() === '') {
-        novo = secaoFinal + quebra;
+        const antes = atual.slice(0, inicio).replace(/\s+$/, '');
+        const depois = atual.slice(fim + MARCADOR_FIM.length).replace(/^\s+/, '');
+        semSecao = depois === '' ? antes + quebra : antes + quebra + quebra + depois;
+    }
+    const tituloFuncionamento = semSecao.search(/^# Funcionamento do contexto\s*$/m);
+    let novo;
+    if (tituloFuncionamento !== -1) {
+        const antes = semSecao.slice(0, tituloFuncionamento).replace(/\s+$/, '');
+        const depois = semSecao.slice(tituloFuncionamento);
+        novo = antes + quebra + quebra + secaoFinal + quebra + quebra + depois;
     } else {
-        novo = atual.replace(/\s+$/, '') + quebra + quebra + secaoFinal + quebra;
+        novo = semSecao.replace(/\s+$/, '') + quebra + quebra + secaoFinal + quebra;
     }
     escreverAtomico(caminho, novo);
-    return { caminho, criou: atual === '' };
+    return { caminho, criou: false, aplicada: true };
 }
 
 module.exports = {

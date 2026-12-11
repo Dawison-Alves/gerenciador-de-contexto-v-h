@@ -1,14 +1,21 @@
 'use strict';
 
 /**
- * Configuração do agente (1.8.0) — editar o `AGENTS.md` do projeto
- * através do Gerenciador, seção por seção, nunca o arquivo inteiro.
+ * Configuração do agente (1.8.0; contrato corrigido na 1.8.1) — editar
+ * o `AGENTS.md` do projeto através do Gerenciador, seção por seção,
+ * nunca o arquivo inteiro.
+ *
+ * O AGENTS se organiza em três áreas: Posicionamento (quem o agente é e
+ * como se comporta), Comandos (quais instruções seguir e como) e
+ * Funcionamento do contexto (como ele usa o contexto). A ÚNICA parte
+ * que o Gerenciador não mexe é o Funcionamento do contexto: nenhuma
+ * operação daqui altera esse trecho. Todo o resto é modificável.
  *
  * A configuração padrão é a de hoje: abrir a área do agente mostra o
  * comportamento e os comandos atuais sem alterar nada. Só muda o que o
  * usuário editar e aplicar — e nada é escrito sem a prévia (diff) e o
  * modal de aviso na tela. Configurações novas derivam da padrão: renomear
- * um comando troca o nome em todo o arquivo (preservando maiúsculas/
+ * um comando troca o nome nas áreas editáveis (preservando maiúsculas/
  * minúsculas de cada ocorrência), comando customizado entra na lista da
  * REGRA NÚMERO 1 e ganha um protocolo próprio, e o comportamento de nova
  * sessão é o parágrafo "Início de sessão (automático)" dos Protocolos.
@@ -34,37 +41,93 @@ function restaurarQuebras(texto, crlf) {
     return crlf ? texto.replace(/\n/g, '\r\n') : texto;
 }
 
+/* ---------- Áreas do AGENTS ---------- */
+
+const AREA_POSICIONAMENTO = 'Posicionamento';
+const AREA_COMANDOS = 'Comandos';
+const AREA_FUNCIONAMENTO = 'Funcionamento do contexto';
+const AREAS = [AREA_POSICIONAMENTO, AREA_COMANDOS, AREA_FUNCIONAMENTO];
+
+/**
+ * Área de cada seção conhecida, para AGENTS antigos sem os títulos de
+ * área (`# Posicionamento` etc.). Com os títulos, vale a área em que a
+ * seção está. A seção gerenciada de git/versionamento é de Comandos.
+ */
+function areaDoTitulo(titulo) {
+    if (titulo === 'Perfil' || titulo.startsWith('Autorização')) {
+        return AREA_POSICIONAMENTO;
+    }
+    if (/^REGRA/i.test(titulo) || titulo === 'Protocolos'
+        || titulo.startsWith('Git e versionamento')) {
+        return AREA_COMANDOS;
+    }
+    if (titulo.startsWith('Leitura') || titulo === 'Sessão × dia'
+        || titulo === 'Documentação' || titulo === 'Camadas do contexto') {
+        return AREA_FUNCIONAMENTO;
+    }
+    return null;
+}
+
 /**
  * Divide o AGENTS.md em seções `## ...`, preservando cada fatia exata do
  * texto (juntar as fatias reproduz o arquivo). O que vem antes da
- * primeira seção é a seção de título '' (o comentário de versão).
+ * primeira seção é a seção de título '' (o comentário de versão). Os
+ * títulos de área (`# Posicionamento`, `# Comandos`,
+ * `# Funcionamento do contexto`) viram fatias próprias com
+ * `cabecalho: true`. Cada seção carrega `area` e `editavel`: o
+ * Funcionamento do contexto nunca é editável pelo Gerenciador.
  */
 function dividirSecoes(texto) {
     const limpo = paraLf(texto);
     const secoes = [];
-    const regex = /^## .+$/gm;
+    const regex = /^(#{1,2}) (.+)$/gm;
     let anterior = null;
+    let areaAtual = null;
     let casamento;
-    while ((casamento = regex.exec(limpo)) !== null) {
+    const fechar = (fim) => {
         if (anterior === null) {
-            if (casamento.index > 0) {
-                secoes.push({ titulo: '', texto: limpo.slice(0, casamento.index) });
+            if (fim > 0) {
+                secoes.push({
+                    titulo: '', texto: limpo.slice(0, fim),
+                    area: null, cabecalho: false, editavel: false,
+                });
             }
-        } else {
-            secoes.push({
-                titulo: anterior.titulo,
-                texto: limpo.slice(anterior.inicio, casamento.index),
-            });
+            return;
         }
-        anterior = {
-            titulo: casamento[0].replace(/^## /, '').trim(),
-            inicio: casamento.index,
-        };
+        secoes.push({
+            titulo: anterior.titulo,
+            texto: limpo.slice(anterior.inicio, fim),
+            area: anterior.area,
+            cabecalho: anterior.cabecalho,
+            editavel: !anterior.cabecalho
+                && anterior.area !== AREA_FUNCIONAMENTO,
+        });
+    };
+    while ((casamento = regex.exec(limpo)) !== null) {
+        const titulo = casamento[2].trim();
+        const ehArea = casamento[1] === '#' && AREAS.includes(titulo);
+        if (casamento[1] === '#' && !ehArea) {
+            continue; // título de nível 1 fora das áreas: faz parte da seção atual
+        }
+        fechar(casamento.index);
+        if (ehArea) {
+            areaAtual = titulo;
+            anterior = { titulo, inicio: casamento.index, area: titulo, cabecalho: true };
+        } else {
+            anterior = {
+                titulo,
+                inicio: casamento.index,
+                area: areaAtual || areaDoTitulo(titulo),
+                cabecalho: false,
+            };
+        }
     }
     if (anterior === null) {
-        return limpo === '' ? [] : [{ titulo: '', texto: limpo }];
+        return limpo === '' ? [] : [{
+            titulo: '', texto: limpo, area: null, cabecalho: false, editavel: false,
+        }];
     }
-    secoes.push({ titulo: anterior.titulo, texto: limpo.slice(anterior.inicio) });
+    fechar(limpo.length);
     return secoes;
 }
 
@@ -104,13 +167,14 @@ const MARCA_NOVA_SESSAO = '**Início de sessão (automático):**';
 
 /** Parágrafo do comportamento de nova sessão, ou null se não houver. */
 function extrairNovaSessao(texto) {
-    const limpo = paraLf(texto);
-    const inicio = limpo.indexOf(MARCA_NOVA_SESSAO);
-    if (inicio === -1) {
+    const secao = dividirSecoes(texto)
+        .find((parte) => parte.editavel && parte.texto.includes(MARCA_NOVA_SESSAO));
+    if (!secao) {
         return null;
     }
-    const fim = limpo.indexOf('\n\n', inicio);
-    return limpo.slice(inicio, fim === -1 ? limpo.length : fim);
+    const inicio = secao.texto.indexOf(MARCA_NOVA_SESSAO);
+    const fim = secao.texto.indexOf('\n\n', inicio);
+    return secao.texto.slice(inicio, fim === -1 ? secao.texto.length : fim);
 }
 
 /** O que a tela mostra ao abrir a área do agente: o estado atual, sem mudar nada. */
@@ -119,6 +183,9 @@ function descreverAgente(texto) {
         secoes: dividirSecoes(texto).map((secao) => ({
             titulo: secao.titulo,
             texto: secao.texto,
+            area: secao.area,
+            cabecalho: secao.cabecalho,
+            editavel: secao.editavel,
         })),
         comandos: extrairComandos(texto),
         novaSessao: extrairNovaSessao(texto),
@@ -137,9 +204,11 @@ function capitalizar(texto) {
 }
 
 /**
- * Renomeia um comando em todo o arquivo, preservando o padrão de caixa
- * de cada ocorrência: `ATUALIZE O CONTEXTO`, `Atualize o contexto` e
- * `"atualize o contexto"` viram o nome novo na mesma caixa.
+ * Renomeia um comando nas áreas editáveis (Posicionamento e Comandos),
+ * preservando o padrão de caixa de cada ocorrência: `ATUALIZE O
+ * CONTEXTO`, `Atualize o contexto` e `"atualize o contexto"` viram o
+ * nome novo na mesma caixa. O Funcionamento do contexto não é tocado,
+ * mesmo se o nome aparecer lá.
  */
 function renomearComando(texto, de, para) {
     const origem = String(de ?? '').trim();
@@ -155,20 +224,26 @@ function renomearComando(texto, de, para) {
         'giu',
     );
     let trocas = 0;
-    const novo = texto.replace(regex, (ocorrencia) => {
-        trocas += 1;
-        if (ocorrencia === ocorrencia.toUpperCase()) {
-            return destino.toUpperCase();
+    const secoes = dividirSecoes(texto);
+    for (const secao of secoes) {
+        if (!secao.editavel) {
+            continue;
         }
-        if (ocorrencia === ocorrencia.toLowerCase()) {
-            return destino.toLowerCase();
-        }
-        return capitalizar(destino);
-    });
+        secao.texto = secao.texto.replace(regex, (ocorrencia) => {
+            trocas += 1;
+            if (ocorrencia === ocorrencia.toUpperCase()) {
+                return destino.toUpperCase();
+            }
+            if (ocorrencia === ocorrencia.toLowerCase()) {
+                return destino.toLowerCase();
+            }
+            return capitalizar(destino);
+        });
+    }
     if (trocas === 0) {
         throw new Error('Comando "' + origem + '" não encontrado no AGENTS.md.');
     }
-    return novo;
+    return juntarSecoes(secoes);
 }
 
 /** Insere um comando customizado na REGRA NÚMERO 1 e um protocolo para ele. */
@@ -231,9 +306,16 @@ function montarAgents(textoAtual, alteracoes) {
             if (!secao) {
                 throw new Error('Seção "' + titulo + '" não encontrada no AGENTS.md.');
             }
+            if (!secao.editavel) {
+                throw new Error('A seção "' + titulo + '" é do Funcionamento do contexto, '
+                    + 'a única parte do AGENTS.md que o Gerenciador não altera.');
+            }
             const limpo = paraLf(textoNovo);
-            if (titulo !== '' && !limpo.startsWith('## ')) {
+            if (!limpo.startsWith('## ')) {
                 throw new Error('A seção "' + titulo + '" precisa continuar começando com "## ".');
+            }
+            if (/^# (Posicionamento|Comandos|Funcionamento do contexto)\s*$/m.test(limpo)) {
+                throw new Error('A seção "' + titulo + '" não pode conter título de área do AGENTS.md.');
             }
             secao.texto = limpo.endsWith('\n') || limpo === '' ? limpo : limpo + '\n';
         }
@@ -245,7 +327,10 @@ function montarAgents(textoAtual, alteracoes) {
         if (atual === null) {
             throw new Error('Parágrafo de início de sessão não encontrado no AGENTS.md.');
         }
-        texto = texto.replace(atual, paraLf(pedido.novaSessao).trim());
+        const secoes = dividirSecoes(texto);
+        const secao = secoes.find((parte) => parte.editavel && parte.texto.includes(atual));
+        secao.texto = secao.texto.replace(atual, paraLf(pedido.novaSessao).trim());
+        texto = juntarSecoes(secoes);
     }
 
     for (const renomear of Array.isArray(pedido.renomearComandos) ? pedido.renomearComandos : []) {
@@ -366,18 +451,22 @@ function lerAgents(raizProjeto) {
 
 /**
  * Grava as alterações no AGENTS.md do projeto, preservando CRLF/LF e
- * tudo o que não foi alterado. Sem mudança, não grava nada. A tela só
+ * tudo o que não foi alterado. Sem mudança, não grava nada. Sem
+ * AGENTS.md, recusa: o Gerenciador nunca cria esse arquivo — ele entra
+ * inteiro, palavra por palavra, na instalação do contexto. A tela só
  * chama isto depois do modal de aviso com a prévia.
  */
 function aplicarAgents(raizProjeto, alteracoes) {
     const caminho = caminhoAgents(raizProjeto);
-    let atual = '';
+    let atual;
     try {
         atual = fs.readFileSync(caminho, 'utf8');
     } catch (erro) {
-        if (!erro || erro.code !== 'ENOENT') {
-            throw erro;
+        if (erro && erro.code === 'ENOENT') {
+            throw new Error('Este projeto ainda não tem AGENTS.md. '
+                + 'Instale o contexto para configurar o agente.');
         }
+        throw erro;
     }
     const previa = previaAlteracoes(atual, alteracoes);
     if (!previa.mudou) {
@@ -403,6 +492,11 @@ function aplicarAgents(raizProjeto, alteracoes) {
 }
 
 module.exports = {
+    AREAS,
+    AREA_POSICIONAMENTO,
+    AREA_COMANDOS,
+    AREA_FUNCIONAMENTO,
+    areaDoTitulo,
     dividirSecoes,
     juntarSecoes,
     extrairComandos,

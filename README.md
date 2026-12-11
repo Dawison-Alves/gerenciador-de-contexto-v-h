@@ -7,7 +7,7 @@ alterar o que é do humano alterar. É um app desktop em Electron, sem
 navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
 com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.6.1
+**Versão atual:** 1.7.0
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
@@ -59,6 +59,18 @@ função do contexto original foi perdida).
   direto do app (só funciona no app instalado).
 - Lê o contexto completo: `pendencias.md`, `estado-atual.md`, `log.md`,
   `decisoes.md`, `armadilhas.md`, `padroes-projeto.md`, `mapa.md` e `telas/`.
+- **Área do git** (1.7.0): fila de tarefas preparadas pelo agente no
+  checkpoint (`contexto/fila-git.md`), terminal embutido, árvore de comandos
+  com variações, comandos salvos e painel de versionamento SemVer — quem
+  commita, dá push, taggeia e publica é você, pelo Gerenciador, conforme a
+  granularidade configurada por projeto. Selo na aba e na barra de tarefas
+  avisa tarefa esperando, sem toast.
+- **Configuração do projeto** (1.7.0): tipo de projeto por arquivo de
+  pré-configuração (`preconfiguracoes/` — Laravel, Electron, Unity, Android
+  Studio, Genérico; tipo novo é arquivo novo), estágio do produto
+  (pré-alfa/alfa/beta/estável) e o que o agente faz sozinho ou espera você,
+  operação por operação. A configuração é do Gerenciador e reescreve a seção
+  de git/versionamento do `AGENTS.md` do projeto.
 
 ## Rodar o app
 
@@ -145,9 +157,12 @@ conforme o projeto.
 
 ## Projetos salvos
 
-Na aba **Projetos** você vê os projetos guardados, abre um deles, remove da
-lista ou adiciona o projeto atual. A lista vive em `dados/projetos.json`, ao
-lado do executável; apagar o arquivo só limpa a lista, não apaga os projetos.
+Os projetos salvos ficam no seletor no topo da sidebar: **Adicionar projeto**
+abre a tela de configuração, a lixeira ao lado do seletor exclui o projeto da
+lista (com confirmação) e a engrenagem na barra de cima abre a configuração
+do projeto aberto. A lista vive em `dados/projetos.json` e a configuração de
+cada projeto em `dados/configuracao-projetos.json`; apagar os arquivos só
+limpa a lista/configuração, não apaga os projetos.
 
 ## Biblioteca de padrões
 

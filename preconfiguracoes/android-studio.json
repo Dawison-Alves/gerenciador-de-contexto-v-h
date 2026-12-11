@@ -1,0 +1,35 @@
+{
+  "descricao": "Projeto Android (Android Studio/Gradle). A vers\u00e3o mora no build.gradle; publicar \u00e9 tag + push.",
+  "granularidadePadrao": {
+    "commit": "manual",
+    "push": "manual",
+    "release": "manual",
+    "tag": "manual",
+    "versao": "manual"
+  },
+  "id": "android-studio",
+  "nome": "Android Studio",
+  "particularidades": "versionCode \u00e9 inteiro crescente \u00e0 parte do versionName; nunca commitar keystore nem local.properties.",
+  "publicar": "tag",
+  "sequenciaVersao": [
+    "subir-numero",
+    "changelog",
+    "commit",
+    "tag",
+    "push",
+    "push-tag"
+  ],
+  "versaoOnde": [
+    {
+      "arquivo": "app/build.gradle",
+      "campo": "versionName",
+      "formato": "texto",
+      "padrao": "versionName\\s+\"(\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)\""
+    },
+    {
+      "arquivo": "CHANGELOG.md",
+      "campo": null,
+      "formato": "changelog"
+    }
+  ]
+}

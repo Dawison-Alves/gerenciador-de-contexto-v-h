@@ -1,0 +1,28 @@
+{
+  "descricao": "Projeto sem tipo espec\u00edfico. Publicar \u00e9 s\u00f3 a tag marcando a vers\u00e3o, com o CHANGELOG registrando o que mudou.",
+  "granularidadePadrao": {
+    "commit": "manual",
+    "push": "manual",
+    "release": "manual",
+    "tag": "manual",
+    "versao": "manual"
+  },
+  "id": "generico",
+  "nome": "Gen\u00e9rico",
+  "particularidades": "Sem arquivo de vers\u00e3o pr\u00f3prio: a vers\u00e3o vive na tag e no CHANGELOG.",
+  "publicar": "tag",
+  "sequenciaVersao": [
+    "changelog",
+    "commit",
+    "tag",
+    "push",
+    "push-tag"
+  ],
+  "versaoOnde": [
+    {
+      "arquivo": "CHANGELOG.md",
+      "campo": null,
+      "formato": "changelog"
+    }
+  ]
+}

@@ -1101,8 +1101,9 @@ function registrarIpc() {
     /**
      * Adicionar projeto (1.8.1): só cadastra nome, pasta e tipo no
      * Gerenciador. NUNCA escreve no AGENTS.md do projeto — o AGENTS
-     * entra inteiro na instalação do contexto, e a seção gerenciada só
-     * é aplicada ao salvar a configuração com um AGENTS já existente.
+     * entra inteiro na instalação do contexto, e os trechos de git
+     * (Permissões e checkpoint) só são aplicados ao salvar a
+     * configuração com um AGENTS já existente.
      */
     ipcMain.handle('painel:adicionarProjeto', (_evento, entrada) => {
         try {
@@ -1148,9 +1149,6 @@ function registrarIpc() {
         if (texto(pedido.tipo)) proposta.tipo = texto(pedido.tipo);
         if (texto(pedido.estagio)) proposta.estagio = texto(pedido.estagio);
         if (texto(pedido.modoAgente)) proposta.modoAgente = texto(pedido.modoAgente);
-        if (pedido.granularidade && typeof pedido.granularidade === 'object') {
-            proposta.granularidade = pedido.granularidade;
-        }
         if (Array.isArray(pedido.comandosSalvos)) {
             proposta.comandosSalvos = pedido.comandosSalvos;
         }
@@ -1210,7 +1208,7 @@ function registrarIpc() {
                 dadosDir(), caminho, proposta,
             );
             // A configuração adapta o contexto inteiro (AGENTS, mapa e
-            // fila), não só a seção gerenciada. Sem AGENTS, nada é
+            // fila), sem seção separada. Sem AGENTS, nada é
             // criado para ele: `agents.aplicada` vem false e a tela
             // avisa de forma discreta, sem erro bloqueante.
             let coerencia = null;
@@ -1333,7 +1331,7 @@ function registrarIpc() {
             if (temEdicaoAgents) {
                 resultado = configuracaoAgente.aplicarAgents(caminho, alteracoes);
             }
-            if (alteracoes.modoAgente || alteracoes.granularidade) {
+            if (alteracoes.modoAgente) {
                 configuracaoProjeto.salvarConfiguracaoProjeto(dadosDir(), caminho, configuracao);
             }
             const coerencia = coerenciaContexto.aplicarCoerencia(caminho, configuracao, preconfiguracao);

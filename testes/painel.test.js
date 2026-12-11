@@ -51,8 +51,8 @@ function carregarPainel() {
         + '\n;globalThis.__configurarBotaoTopo = typeof configurarBotaoTopo;'
         + '\n;globalThis.__resolverVariante = typeof resolverVariante;'
         + '\n;globalThis.__calcularPosicaoAncora = typeof calcularPosicaoAncora;'
-        + '\n;globalThis.__desenharSeletorProjetos = typeof desenharSeletorProjetos;'
-        + '\n;globalThis.__configurarSeletorProjetos = typeof configurarSeletorProjetos;'
+        + '\n;globalThis.__desenharListaProjetos = typeof desenharListaProjetos;'
+        + '\n;globalThis.__configurarListaProjetos = typeof configurarListaProjetos;'
         + '\n;globalThis.__salvarProjetoSilencioso = typeof salvarProjetoSilencioso;'
         + '\n;globalThis.__nomePasta = typeof nomePasta;'
         + '\n;globalThis.__acoesDaAbaSrc = acoesDaAba.toString();'
@@ -86,8 +86,8 @@ function carregarPainel() {
         configurarBotaoTopo: caixa.__configurarBotaoTopo,
         resolverVariante: caixa.__resolverVariante,
         calcularPosicaoAncora: caixa.__calcularPosicaoAncora,
-        desenharSeletorProjetos: caixa.__desenharSeletorProjetos,
-        configurarSeletorProjetos: caixa.__configurarSeletorProjetos,
+        desenharListaProjetos: caixa.__desenharListaProjetos,
+        configurarListaProjetos: caixa.__configurarListaProjetos,
         salvarProjetoSilencioso: caixa.__salvarProjetoSilencioso,
         nomePasta: caixa.__nomePasta,
         acoesDaAbaSrc: caixa.__acoesDaAbaSrc,
@@ -97,30 +97,37 @@ function carregarPainel() {
     };
 }
 
-test('abas: Mapa, Git e Sobre no fim, sem "Padrões e Mapa" — e sem aba Projetos (1.7.0)', () => {
+test('1.8.0: lateral é contexto, topo é Gerenciador; projetos em lista, sem dropdown', () => {
     const { fonte, abas, desenharMapa, desenharPadroesMapa } = carregarPainel();
+    // Lateral, na ordem de Dawison: só gerenciamento do contexto.
     assert.deepEqual(
         abas.map((aba) => aba[1]),
-        ['Pendências', 'Estado e Log', 'Decisões', 'Armadilhas', 'Telas', 'Padrões', 'Instalar', 'Mapa', 'Git', 'Sobre'],
+        ['Pendências', 'Estado e Log', 'Padrões', 'Decisões', 'Armadilhas', 'Telas', 'Mapa', 'Git'],
     );
-    const indiceMapa = abas.findIndex((aba) => aba[0] === 'padroes');
-    const indiceSobre = abas.findIndex((aba) => aba[0] === 'sobre');
-    assert.equal(indiceSobre, indiceMapa + 2); // Git entre Mapa e Sobre (1.7.0)
     assert.equal(desenharMapa, 'function');
     assert.equal(desenharPadroesMapa, 'undefined');
     assert.equal(fonte.includes('Padrões e Mapa'), false);
-    assert.equal(fonte.includes('desenharPadroesMapa'), false);
-    // A aba Projetos virou o seletor na sidebar: não há mais aba nem tela própria.
-    assert.equal(abas.some((aba) => aba[0] === 'projetos'), false);
-    assert.equal(fonte.includes('desenharProjetos'), false);
-    const html = fs.readFileSync(path.join(__dirname, '..', 'tela', 'index.html'), 'utf8');
-    assert.equal(html.includes('id="campo-projeto"'), true);
-    // 1.7.0: só o botão de adicionar projeto e a lixeira SVG ao lado do seletor.
+    const html = fs.readFileSync(path.join(__dirname, '..', 'tela', 'index.html'), 'utf8')
+        .replace(/\r\n/g, '\n');
+    // Projetos: lista clicável, sem dropdown; adicionar + lixeira por projeto.
+    assert.equal(html.includes('id="lista-projetos"'), true);
+    assert.equal(html.includes('id="campo-projeto"'), false);
     assert.equal(html.includes('id="btn-adicionar-projeto"'), true);
-    assert.equal(html.includes('id="btn-salvar-projeto"'), false);
-    assert.equal(html.includes('id="btn-remover-projeto"'), true);
-    assert.equal(html.includes('btn-lixeira'), true);
-    assert.equal(html.includes('id="btn-configuracao-projeto"'), true);
+    assert.equal(fonte.includes('btn-lixeira'), true);
+    assert.equal(fonte.includes('ICONE_LIXEIRA'), true);
+    // Barra superior: instalar, tema, configurações, sobre.
+    for (const id of ['btn-topo-instalar', 'btn-topo-tema', 'btn-configuracao-projeto', 'btn-topo-sobre']) {
+        assert.equal(html.includes('id="' + id + '"'), true, id);
+    }
+    // Botões que perderam o sentido saíram; "atualizar agora" virou "atualizar".
+    for (const removido of ['btn-abrir-pasta', 'btn-procurar', 'form-pasta', 'campo-pasta', 'Atualizar agora']) {
+        assert.equal(html.includes(removido), false, removido);
+        assert.equal(fonte.includes(removido), false, removido);
+    }
+    assert.equal(html.includes('>Atualizar<') || html.includes('Atualizar\n'), true);
+    // Ícones SVG na navegação lateral.
+    assert.equal(fonte.includes('ICONES_ABAS'), true);
+    assert.equal(fonte.includes('criarIcone'), true);
 });
 
 test('seções: rótulo "Seção N — título" e renomear seção (1.6.1: sem edição da seção inteira)', () => {
@@ -184,16 +191,17 @@ test('1.6.0: barra de ações no topo e modal no HTML', () => {
     assert.equal(html.includes('id="modal-titulo"'), true);
     assert.equal(html.includes('id="modal-conteudo"'), true);
     assert.equal(html.includes('id="modal-fechar"'), true);
-    // A barra lateral tem a navegação e o seletor de tema.
+    // A barra lateral tem a navegação do contexto; o tema fica no topo (1.8.0).
     assert.equal(html.includes('class="lateral"'), true);
-    assert.equal(html.includes('id="campo-tema"'), true);
+    assert.equal(html.includes('id="btn-topo-tema"'), true);
+    assert.equal(fonte.includes("'campo-tema'"), true);
     // Cada aba contribui com ações para a barra do topo.
     assert.equal(fonte.includes('acoesDaAba'), true);
     assert.equal(fonte.includes("abrirModalNovaPendencia"), true);
     assert.equal(fonte.includes("abrirModalNovaDecisao"), true);
     assert.equal(fonte.includes("abrirModalNovoPadrao"), true);
     assert.equal(fonte.includes("abrirModalAplicarPadrao"), true);
-    assert.equal(fonte.includes("abrirConfiguracaoProjeto"), true);
+    assert.equal(fonte.includes("desenharConfiguracoes"), true);
     assert.equal(fonte.includes("abrirModalInstalar"), true);
     // Nenhum formulário de criação/edição fica no fim de uma aba.
     assert.equal(fonte.includes('desenharFormNovaPendencia'), false);
@@ -409,10 +417,10 @@ test('1.6.1: temas com variação clara e escura, modo padrão claro', () => {
     const personalizado = temas.find((t) => t.id === 'personalizado');
     const escuroDerivado = JSON.parse(JSON.stringify(caixa.__resolverVariante(personalizado, 'escuro')));
     assert.notEqual(escuroDerivado.fundo, personalizado.fundo);
-    // O seletor de modo existe no HTML.
-    const html = fs.readFileSync(path.join(__dirname, '..', 'tela', 'index.html'), 'utf8');
-    assert.equal(html.includes('id="campo-tema-modo"'), true);
-    assert.equal(html.includes('value="escuro"'), true);
+    // O seletor de modo existe no modal de tema (barra superior, 1.8.0).
+    const fontePainel = fs.readFileSync(path.join(__dirname, '..', 'tela', 'painel.js'), 'utf8');
+    assert.equal(fontePainel.includes("'campo-tema-modo'"), true);
+    assert.equal(fontePainel.includes("'escuro'"), true);
 });
 
 test('1.6.1: tema salvo em arquivo (userData), não só no localStorage', () => {
@@ -556,16 +564,16 @@ test('1.6.1: telas simples em janela pequena, botões dentro dela', () => {
     assert.equal(css.includes('.janela-acoes'), true);
 });
 
-test('1.6.1: pasta carregada já vira projeto salvo e aparece na sidebar', () => {
-    const { fonte, desenharSeletorProjetos, configurarSeletorProjetos, salvarProjetoSilencioso, nomePasta } = carregarPainel();
-    assert.equal(desenharSeletorProjetos, 'function');
-    assert.equal(configurarSeletorProjetos, 'function');
+test('1.8.0: pasta carregada já vira projeto salvo e aparece na lista lateral', () => {
+    const { fonte, desenharListaProjetos, configurarListaProjetos, salvarProjetoSilencioso, nomePasta } = carregarPainel();
+    assert.equal(desenharListaProjetos, 'function');
+    assert.equal(configurarListaProjetos, 'function');
     assert.equal(salvarProjetoSilencioso, 'function');
     assert.equal(nomePasta, 'function');
     // O carregar salva a pasta silenciosamente, uma vez por pasta.
     assert.equal(fonte.includes('salvarProjetoSilencioso(dados.raiz)'), true);
     assert.equal(fonte.includes('ultimoProjetoSalvo'), true);
-    assert.equal(fonte.includes('configurarSeletorProjetos()'), true);
+    assert.equal(fonte.includes('configurarListaProjetos()'), true);
 });
 
 test('1.6.1: listas longas com separação visual (balões)', () => {
@@ -590,4 +598,29 @@ test('1.7.0: área do git meio a meio, terminal em cima e selo na aba', () => {
     assert.match(css, /\.git-grade\s*\{[^}]*grid-template-columns:\s*1fr 1fr/);
     // Sem toast para a fila: a notificação é o selo (aba + barra de tarefas).
     assert.equal(fonte.includes('onFilaAlterada'), true);
+});
+
+test('1.8.0: adicionar projeto é modal menor; configurações é tela independente com área do agente', () => {
+    const { fonte } = carregarPainel();
+    assert.equal(fonte.includes('abrirModalAdicionarProjeto'), true);
+    assert.equal(fonte.includes('campo-novo-projeto-nome'), true);
+    assert.equal(fonte.includes('campo-novo-projeto-pasta'), true);
+    assert.equal(fonte.includes('campo-novo-projeto-tipo'), true);
+    // Ao criar, redireciona para a tela de configurações.
+    assert.equal(fonte.includes("trocarAba('configuracoes')"), true);
+    assert.equal(fonte.includes('desenharConfiguracoes'), true);
+    assert.equal(fonte.includes('desenharConfiguracaoAgente'), true);
+    // Aplicar mudanças com modal de aviso e prévia antes de gravar.
+    assert.equal(fonte.includes("'Aplicar mudanças'"), true);
+    assert.equal(fonte.includes('agentePrevia'), true);
+    assert.equal(fonte.includes('agenteAplicar'), true);
+    assert.equal(fonte.includes('Aviso: aplicar mudanças no agente'), true);
+    // Atualização automática mora em Configurações, não no Sobre.
+    assert.equal(fonte.includes('desenharAtualizacaoApp'), true);
+    const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.js'), 'utf8');
+    assert.equal(main.includes('painel:agenteConfiguracao'), true);
+    assert.equal(main.includes('painel:agentePrevia'), true);
+    assert.equal(main.includes('painel:agenteAplicar'), true);
+    const preload = fs.readFileSync(path.join(__dirname, '..', 'electron', 'preload.js'), 'utf8');
+    assert.equal(preload.includes('agenteAplicar:'), true);
 });

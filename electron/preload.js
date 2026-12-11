@@ -114,6 +114,7 @@ contextBridge.exposeInMainWorld('painel', {
     configuracaoProjeto: (pasta) => ipcRenderer.invoke('painel:configuracaoProjeto', pasta),
     adicionarProjeto: (dados) => ipcRenderer.invoke('painel:adicionarProjeto', dados),
     salvarConfiguracaoProjeto: (dados) => ipcRenderer.invoke('painel:salvarConfiguracaoProjeto', dados),
+    configuracaoPrevia: (dados) => ipcRenderer.invoke('painel:configuracaoPrevia', dados),
     agenteConfiguracao: (pasta) => ipcRenderer.invoke('painel:agenteConfiguracao', pasta),
     agentePrevia: (dados) => ipcRenderer.invoke('painel:agentePrevia', dados),
     agenteAplicar: (dados) => ipcRenderer.invoke('painel:agenteAplicar', dados),

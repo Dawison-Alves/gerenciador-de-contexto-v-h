@@ -30,6 +30,7 @@ const filaGit = carregarModulo('../nucleo/fila-git');
 const versionamento = carregarModulo('../nucleo/versionamento');
 const git = carregarModulo('../nucleo/git');
 const configuracaoAgente = carregarModulo('../nucleo/configuracao-agente');
+const coerenciaContexto = carregarModulo('../nucleo/coerencia-contexto');
 
 app.setName('Gerenciador de Contexto');
 
@@ -1084,6 +1085,9 @@ function registrarIpc() {
                         id, nome: preconfiguracoes.ROTULO_ESTAGIO[id],
                     })),
                     operacoes: preconfiguracoes.OPERACOES,
+                    modosAgente: preconfiguracoes.MODOS_AGENTE.map((id) => ({
+                        id, nome: preconfiguracoes.ROTULO_MODO_AGENTE[id],
+                    })),
                     configuracao: caminho
                         ? configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), caminho)
                         : null,
@@ -1132,9 +1136,59 @@ function registrarIpc() {
         }
     });
 
+
+    /**
+     * Configuração proposta a partir do pedido da tela, sobre a salva:
+     * campo ausente mantém o valor atual (salvar o projeto não reseta o
+     * modo do agente, e vice-versa).
+     */
+    function configuracaoProposta(caminho, pedido) {
+        const existente = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), caminho);
+        const proposta = { ...existente };
+        if (texto(pedido.tipo)) proposta.tipo = texto(pedido.tipo);
+        if (texto(pedido.estagio)) proposta.estagio = texto(pedido.estagio);
+        if (texto(pedido.modoAgente)) proposta.modoAgente = texto(pedido.modoAgente);
+        if (pedido.granularidade && typeof pedido.granularidade === 'object') {
+            proposta.granularidade = pedido.granularidade;
+        }
+        if (Array.isArray(pedido.comandosSalvos)) {
+            proposta.comandosSalvos = pedido.comandosSalvos;
+        }
+        return configuracaoProjeto.normalizarConfiguracao(
+            proposta, preconfiguracoes.lerPreconfiguracao(proposta.tipo),
+        );
+    }
+
+    /**
+     * Prévia da coerência (1.8.2): o que salvar/aplicar a configuração
+     * criaria, apagaria e editaria no contexto inteiro — para o modal
+     * de aviso mostrar a lista completa antes de qualquer escrita.
+     */
+    ipcMain.handle('painel:configuracaoPrevia', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(coerenciaContexto, 'planejarCoerencia');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const caminho = texto(pedido.caminho).trim();
+            if (!caminho) {
+                return { ok: false, erro: 'Escolha a pasta do projeto.' };
+            }
+            const configuracao = configuracaoProposta(caminho, pedido);
+            const plano = coerenciaContexto.planejarCoerencia(
+                caminho, configuracao, preconfiguracoes.lerPreconfiguracao(configuracao.tipo),
+            );
+            return { ok: true, dados: { configuracao, plano } };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
     ipcMain.handle('painel:salvarConfiguracaoProjeto', (_evento, entrada) => {
         try {
-            const erroFuncao = erroFuncaoAusente(configuracaoProjeto, 'salvarConfiguracaoProjeto');
+            const erroFuncao = erroFuncaoAusente(configuracaoProjeto, 'salvarConfiguracaoProjeto')
+                || erroFuncaoAusente(coerenciaContexto, 'aplicarCoerencia');
             if (erroFuncao) {
                 return { ok: false, erro: erroFuncao };
             }
@@ -1144,31 +1198,29 @@ function registrarIpc() {
             if (!caminho) {
                 return { ok: false, erro: 'Escolha a pasta do projeto.' };
             }
-            const existente = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), caminho);
-            const configuracao = configuracaoProjeto.salvarConfiguracaoProjeto(dadosDir(), caminho, {
-                tipo: texto(pedido.tipo),
-                estagio: texto(pedido.estagio),
-                granularidade: pedido.granularidade && typeof pedido.granularidade === 'object'
-                    ? pedido.granularidade
-                    : {},
-                comandosSalvos: Array.isArray(pedido.comandosSalvos)
-                    ? pedido.comandosSalvos
-                    : existente.comandosSalvos,
-            });
-            // A configuração é do Gerenciador; no AGENTS.md do projeto só
-            // a seção gerenciada muda, e só se já houver um AGENTS.md.
-            // Sem AGENTS, nada é criado: `agents.aplicada` vem false e a
-            // tela avisa de forma discreta, sem erro bloqueante.
-            let agents = null;
+            const proposta = configuracaoProposta(caminho, pedido);
+            const preconfiguracao = preconfiguracoes.lerPreconfiguracao(proposta.tipo);
+            // Coerência primeiro: com tarefa esperando na fila, voltar
+            // para Automático é bloqueado ANTES de salvar qualquer coisa.
+            const plano = coerenciaContexto.planejarCoerencia(caminho, proposta, preconfiguracao);
+            if (plano.bloqueado) {
+                return { ok: false, erro: plano.motivoBloqueio };
+            }
+            const configuracao = configuracaoProjeto.salvarConfiguracaoProjeto(
+                dadosDir(), caminho, proposta,
+            );
+            // A configuração adapta o contexto inteiro (AGENTS, mapa e
+            // fila), não só a seção gerenciada. Sem AGENTS, nada é
+            // criado para ele: `agents.aplicada` vem false e a tela
+            // avisa de forma discreta, sem erro bloqueante.
+            let coerencia = null;
             try {
-                agents = configuracaoProjeto.reescreverAgents(
-                    caminho, configuracao, preconfiguracoes.lerPreconfiguracao(configuracao.tipo),
-                );
-            } catch (erroAgents) {
+                coerencia = coerenciaContexto.aplicarCoerencia(caminho, configuracao, preconfiguracao);
+            } catch (erroCoerencia) {
                 return {
                     ok: false,
-                    erro: 'Configuração salva, mas não consegui reescrever o AGENTS.md: '
-                        + erroAgents.message,
+                    erro: 'Configuração salva, mas não consegui adaptar o contexto: '
+                        + erroCoerencia.message,
                 };
             }
             if (projetos && typeof projetos.adicionarProjeto === 'function') {
@@ -1178,7 +1230,8 @@ function registrarIpc() {
                 ok: true,
                 dados: {
                     configuracao,
-                    agents,
+                    agents: coerencia.agents,
+                    coerencia,
                     projetos: projetos ? projetos.carregarProjetos(dadosDir()) : null,
                 },
             };
@@ -1210,16 +1263,42 @@ function registrarIpc() {
     ipcMain.handle('painel:agentePrevia', (_evento, entrada) => {
         try {
             const erroFuncao = erroFuncaoAusente(configuracaoAgente, 'lerAgents')
-                || erroFuncaoAusente(configuracaoAgente, 'previaAlteracoes');
+                || erroFuncaoAusente(configuracaoAgente, 'previaAlteracoes')
+                || erroFuncaoAusente(coerenciaContexto, 'planejarCoerencia');
             if (erroFuncao) {
                 return { ok: false, erro: erroFuncao };
             }
             const pedido = pedidoObj(entrada);
-            const atual = configuracaoAgente.lerAgents(texto(pedido.pasta).trim());
-            const previa = configuracaoAgente.previaAlteracoes(atual.texto, pedido.alteracoes);
+            const caminho = texto(pedido.pasta).trim();
+            const alteracoes = pedido.alteracoes && typeof pedido.alteracoes === 'object'
+                ? pedido.alteracoes : {};
+            const atual = configuracaoAgente.lerAgents(caminho);
+            const previa = atual.existe
+                ? configuracaoAgente.previaAlteracoes(atual.texto, alteracoes)
+                : { mudou: false, novoTexto: atual.texto, diff: [], resumo: [] };
+            const configuracao = configuracaoProposta(caminho, alteracoes);
+            const plano = coerenciaContexto.planejarCoerencia(
+                caminho, configuracao,
+                preconfiguracoes.lerPreconfiguracao(configuracao.tipo),
+                atual.existe ? previa.novoTexto : null,
+            );
+            const resumo = [...previa.resumo];
+            if (alteracoes.modoAgente) {
+                resumo.push('Modo de agente: '
+                    + (preconfiguracoes.ROTULO_MODO_AGENTE[configuracao.modoAgente]
+                        || configuracao.modoAgente) + '.');
+            }
+            resumo.push(...plano.mudancas);
             return {
                 ok: true,
-                dados: { mudou: previa.mudou, diff: previa.diff, resumo: previa.resumo },
+                dados: {
+                    mudou: previa.mudou || plano.mudancas.length > 0
+                        || Boolean(alteracoes.modoAgente),
+                    diff: previa.diff,
+                    resumo,
+                    plano,
+                    configuracao,
+                },
             };
         } catch (erro) {
             return { ok: false, erro: erro.message };
@@ -1228,16 +1307,39 @@ function registrarIpc() {
 
     ipcMain.handle('painel:agenteAplicar', (_evento, entrada) => {
         try {
-            const erroFuncao = erroFuncaoAusente(configuracaoAgente, 'aplicarAgents');
+            const erroFuncao = erroFuncaoAusente(configuracaoAgente, 'aplicarAgents')
+                || erroFuncaoAusente(coerenciaContexto, 'aplicarCoerencia');
             if (erroFuncao) {
                 return { ok: false, erro: erroFuncao };
             }
             const pedido = pedidoObj(entrada);
+            const caminho = texto(pedido.pasta).trim();
+            const alteracoes = pedido.alteracoes && typeof pedido.alteracoes === 'object'
+                ? pedido.alteracoes : {};
+            const configuracao = configuracaoProposta(caminho, alteracoes);
+            const preconfiguracao = preconfiguracoes.lerPreconfiguracao(configuracao.tipo);
+            // Bloqueio antes de escrever qualquer coisa (AGENTS incluído).
+            const plano = coerenciaContexto.planejarCoerencia(caminho, configuracao, preconfiguracao);
+            if (plano.bloqueado) {
+                return { ok: false, erro: plano.motivoBloqueio };
+            }
+            const temEdicaoAgents = Boolean(
+                (alteracoes.secoes && Object.keys(alteracoes.secoes).length)
+                || alteracoes.novaSessao
+                || (Array.isArray(alteracoes.renomearComandos) && alteracoes.renomearComandos.length)
+                || (Array.isArray(alteracoes.novosComandos) && alteracoes.novosComandos.length),
+            );
+            let resultado = { mudou: false, resumo: [] };
+            if (temEdicaoAgents) {
+                resultado = configuracaoAgente.aplicarAgents(caminho, alteracoes);
+            }
+            if (alteracoes.modoAgente || alteracoes.granularidade) {
+                configuracaoProjeto.salvarConfiguracaoProjeto(dadosDir(), caminho, configuracao);
+            }
+            const coerencia = coerenciaContexto.aplicarCoerencia(caminho, configuracao, preconfiguracao);
             return {
                 ok: true,
-                dados: configuracaoAgente.aplicarAgents(
-                    texto(pedido.pasta).trim(), pedido.alteracoes,
-                ),
+                dados: { ...resultado, configuracao, coerencia },
             };
         } catch (erro) {
             return { ok: false, erro: erro.message };

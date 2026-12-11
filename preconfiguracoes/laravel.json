@@ -1,11 +1,11 @@
 {
   "descricao": "Projeto Laravel que roda num servidor. Sem instalador: publicar \u00e9 tag + push (o deploy no servidor \u00e9 etapa separada, ainda n\u00e3o automatizada).",
   "granularidadePadrao": {
-    "commit": "manual",
-    "push": "manual",
-    "release": "manual",
-    "tag": "manual",
-    "versao": "manual"
+    "commit": "automatico",
+    "push": "automatico",
+    "release": "automatico",
+    "tag": "automatico",
+    "versao": "automatico"
   },
   "id": "laravel",
   "nome": "Laravel",

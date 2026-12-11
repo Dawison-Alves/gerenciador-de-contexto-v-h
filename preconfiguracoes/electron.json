@@ -1,11 +1,11 @@
 {
   "descricao": "App desktop Electron com instalador. Publicar \u00e9 tag + push da tag: o GitHub Actions gera o instalador e anexa na Release.",
   "granularidadePadrao": {
-    "commit": "manual",
-    "push": "manual",
-    "release": "manual",
-    "tag": "manual",
-    "versao": "manual"
+    "commit": "automatico",
+    "push": "automatico",
+    "release": "automatico",
+    "tag": "automatico",
+    "versao": "automatico"
   },
   "id": "electron",
   "nome": "Electron",

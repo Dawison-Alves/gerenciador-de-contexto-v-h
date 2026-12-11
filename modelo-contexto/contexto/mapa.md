@@ -26,6 +26,8 @@
 - JS: [caminho]
 - Dados: [caminho e formato — detalhe em `decisoes.md`]
 - Testes: [caminho e como rodar]
+- Versões: `CHANGELOG.md` na raiz do projeto — nasce na primeira versão a
+  registrar (não vem na instalação); cada versão ganha uma entrada nele.
 - Docs: `contexto/` — este mapa, `estado-atual.md`, `pendencias.md`, `telas/`,
   `decisoes.md`, `armadilhas.md`, `padroes-projeto.md`, `log.md`,
   `ferramentas/`, `arquivo/` (histórico morto, não ler).
@@ -51,6 +53,7 @@
 | anotações manuais (ideias brutas do usuário) | `estado-atual.md` § Anotações manuais |
 | registro, ID, prioridade e status das pendências | `pendencias.md` (registro único) |
 | quando mudou e por quê | `log.md` |
+| o que mudou em cada versão | `CHANGELOG.md` (raiz; criado na primeira versão) |
 
 Fora do dono, só ponteiro de 1 linha. **Nunca repetir a mesma frase em 2
 arquivos**: quando um muda, o outro passa a mentir.

@@ -1,25 +1,29 @@
 'use strict';
 
 /**
- * Coerência da configuração com o contexto inteiro (1.8.2).
+ * Coerência da configuração com o contexto inteiro (1.8.2; trechos de
+ * git sem seção separada na 1.8.3).
  *
  * Princípio (Dawison, 2026-12-11): cada modificação relevante adapta
  * não só o AGENTS, mas o contexto como um todo. O Gerenciador cria,
  * apaga e edita os arquivos de acordo com cada configuração:
  *
- * - Modo Automático (nenhuma operação manual): NÃO existe
- *   `contexto/fila-git.md`, NÃO existe linha da fila no
- *   `contexto/mapa.md` (nem nos Docs, nem na tabela de donos) e o
- *   AGENTS não traz regra de fila — vale o commit direto. Um modelo
- *   só, sem resíduo do outro.
- * - Qualquer operação manual (Manual, ou Personalizado com algo
- *   manual): o Gerenciador cria a `fila-git.md` com o cabeçalho de
- *   formato, adiciona a linha dela no mapa (Docs + dono) e a regra
- *   correspondente na área de Comandos do AGENTS (seção gerenciada).
- * - Voltar para Automático apaga a fila e a linha do mapa e remove a
- *   regra de fila do AGENTS. SEGURANÇA: com tarefa esperando na fila,
- *   a troca é BLOQUEADA com aviso claro — nunca apaga por cima de
+ * - Modo Automático: NÃO existe `contexto/fila-git.md`, NÃO existe
+ *   linha da fila no `contexto/mapa.md` (nem nos Docs, nem na tabela
+ *   de donos) e as Permissões/checkpoint do AGENTS dizem que o agente
+ *   commita e dá push direto. Um modelo só, sem resíduo do outro.
+ * - Modo Manual: o Gerenciador cria a `fila-git.md` (cabeçalho só com
+ *   os tipos que o projeto permite), adiciona a linha dela no mapa
+ *   (Docs + dono) e reescreve Permissões e checkpoint para o agente
+ *   preparar tarefas na fila em vez de executar git.
+ * - Sem seção separada: a configuração reescreve os dois lugares que
+ *   já falam de git no AGENTS; a seção gerenciada antiga é removida.
+ * - Voltar para Automático apaga a fila e a linha do mapa e restaura
+ *   os textos automáticos. SEGURANÇA: com tarefa esperando na fila, a
+ *   troca é BLOQUEADA com aviso claro — nunca apaga por cima de
  *   trabalho pendente.
+ * - Estágio/tipo mudou com a fila existindo: o cabeçalho da fila é
+ *   atualizado para os tipos permitidos, tarefas preservadas.
  *
  * Tudo passa pela prévia (`planejarCoerencia`) antes de aplicar: a
  * tela mostra no modal de aviso a lista completa do que será criado,
@@ -27,7 +31,7 @@
  * só se aplica ao salvar/aplicar configuração, com o modal.
  *
  * Contrato do AGENTS (1.8.1) continua: sem AGENTS.md, nada é criado
- * para ele; a seção gerenciada só entra depois da instalação. O
+ * para ele; os trechos de git só entram depois da instalação. O
  * Funcionamento do contexto nunca é tocado.
  */
 
@@ -122,7 +126,7 @@ function mapaSemFila(textoMapa) {
 function planejarCoerencia(raizProjeto, configuracao, preconfiguracao, textoAgentsBase) {
     const raiz = path.resolve(String(raizProjeto ?? '').trim());
     const config = configuracaoProjeto.normalizarConfiguracao(configuracao, preconfiguracao);
-    const precisaFila = preconfiguracoes.temOperacaoManual(config.granularidade);
+    const precisaFila = config.modoAgente === 'manual';
     const contextoDir = path.join(raiz, 'contexto');
     const caminhoAgents = path.join(raiz, 'AGENTS.md');
     const caminhoMapa = path.join(contextoDir, 'mapa.md');
@@ -133,6 +137,10 @@ function planejarCoerencia(raizProjeto, configuracao, preconfiguracao, textoAgen
         : lerSeExistir(caminhoAgents);
     const textoMapa = lerSeExistir(caminhoMapa);
     const fila = filaGit.lerFila(contextoDir);
+    const tipo = preconfiguracao || preconfiguracoes.lerPreconfiguracao(config.tipo);
+    const tiposFila = filaGit.tiposPermitidos(
+        config.estagio, tipo ? tipo.publicar : 'tag',
+    );
 
     const mudancas = [];
     let bloqueado = false;
@@ -159,6 +167,14 @@ function planejarCoerencia(raizProjeto, configuracao, preconfiguracao, textoAgen
                 mudancas.push('A fila `contexto/fila-git.md` só é criada depois que o contexto for instalado.');
             }
         }
+        if (fila.existe) {
+            const bruto = filaGit.lerTextoFila(contextoDir);
+            if (filaGit.atualizarCabecalho(bruto.texto, tiposFila) !== bruto.texto) {
+                mudancas.push('Editar `contexto/fila-git.md`: cabeçalho só com os tipos '
+                    + 'que o projeto permite (' + tiposFila.join(', ') + '), tarefas preservadas.');
+                arquivos.fila = 'editar-cabecalho';
+            }
+        }
         if (textoMapa !== null && mapaComFila(textoMapa) !== textoMapa) {
             mudancas.push('Editar `contexto/mapa.md`: adicionar a fila nos Docs e na tabela de donos.');
             arquivos.mapa = 'editar';
@@ -179,13 +195,17 @@ function planejarCoerencia(raizProjeto, configuracao, preconfiguracao, textoAgen
             textoAgents, config, preconfiguracao,
         );
         if (novoAgents !== null && novoAgents !== textoAgents) {
-            mudancas.push(precisaFila
-                ? 'Editar `AGENTS.md`: seção de git e versionamento com a regra da fila (área de Comandos).'
-                : 'Editar `AGENTS.md`: seção de git e versionamento sem regra de fila — vale o commit direto (área de Comandos).');
+            const tinhaSecaoAntiga = textoAgents.includes(configuracaoProjeto.MARCADOR_INICIO);
+            mudancas.push('Editar `AGENTS.md`: Permissões e checklist de checkpoint '
+                + (precisaFila
+                    ? 'no modo Manual — o agente prepara tarefas na fila e não executa git'
+                    : 'no modo Automático — o agente commita e dá push direto')
+                + (tinhaSecaoAntiga ? '; a seção gerenciada antiga é removida' : '')
+                + ', sem seção separada.');
             arquivos.agents = 'editar';
         }
     } else if (textoAgents === null) {
-        mudancas.push('Sem `AGENTS.md` ainda: a seção de git e versionamento só entra depois que o contexto for instalado.');
+        mudancas.push('Sem `AGENTS.md` ainda: as Permissões e o checkpoint conforme o modo só entram depois que o contexto for instalado.');
     }
 
     return {
@@ -195,12 +215,13 @@ function planejarCoerencia(raizProjeto, configuracao, preconfiguracao, textoAgen
         mudancas,
         arquivos,
         tarefasEsperando: fila.tarefas.length,
+        tiposFila,
     };
 }
 
 /**
- * Aplica a coerência: cria/apaga a fila, edita o mapa e reescreve a
- * seção gerenciada do AGENTS. Com tarefa esperando e modo Automático,
+ * Aplica a coerência: cria/edita/apaga a fila, edita o mapa e reescreve
+ * Permissões e checkpoint do AGENTS conforme o modo. Com tarefa esperando e modo Automático,
  * lança erro claro ANTES de escrever qualquer coisa. Devolve o plano
  * executado (a lista do que mudou de fato).
  */
@@ -215,7 +236,17 @@ function aplicarCoerencia(raizProjeto, configuracao, preconfiguracao) {
 
     if (plano.arquivos.fila === 'criar') {
         fs.mkdirSync(contextoDir, { recursive: true });
-        escreverAtomico(filaGit.caminhoFila(contextoDir), filaGit.CABECALHO + '\n');
+        escreverAtomico(
+            filaGit.caminhoFila(contextoDir),
+            filaGit.cabecalhoFila(plano.tiposFila) + '\n',
+        );
+    } else if (plano.arquivos.fila === 'editar-cabecalho') {
+        const bruto = filaGit.lerTextoFila(contextoDir);
+        const novo = filaGit.atualizarCabecalho(bruto.texto, plano.tiposFila);
+        escreverAtomico(
+            filaGit.caminhoFila(contextoDir),
+            bruto.crlf ? novo.replace(/\n/g, '\r\n') : novo,
+        );
     } else if (plano.arquivos.fila === 'apagar') {
         fs.unlinkSync(filaGit.caminhoFila(contextoDir));
     }

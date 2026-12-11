@@ -1,24 +1,29 @@
 'use strict';
 
 /**
- * Configuração do agente (1.8.0; contrato corrigido na 1.8.1) — editar
- * o `AGENTS.md` do projeto através do Gerenciador, seção por seção,
- * nunca o arquivo inteiro.
+ * Configuração do agente (1.8.0; contrato corrigido na 1.8.1; tela
+ * enxuta na 1.8.3) — editar o `AGENTS.md` do projeto através do
+ * Gerenciador, seção por seção, nunca o arquivo inteiro.
  *
- * O AGENTS se organiza em três áreas: Posicionamento (quem o agente é e
- * como se comporta), Comandos (quais instruções seguir e como) e
- * Funcionamento do contexto (como ele usa o contexto). A ÚNICA parte
- * que o Gerenciador não mexe é o Funcionamento do contexto: nenhuma
- * operação daqui altera esse trecho. Todo o resto é modificável.
+ * O AGENTS se organiza em três áreas: Posicionamento (Perfil e
+ * Permissões), Comandos (quais instruções seguir e como executar cada
+ * uma — comandos e protocolos são uma coisa só, nome único Comandos)
+ * e Funcionamento do contexto (como ele usa o contexto).
+ *
+ * Na tela do agente só aparecem três seções: Modo do agente, Perfil e
+ * Comandos. Perfil e Comandos são editáveis manualmente. Permissões
+ * NÃO aparece e não se edita à mão: só muda pelos modos do
+ * Gerenciador (ver `configuracao-projeto.js`). O Funcionamento do
+ * contexto também não aparece e nunca é alterado pelo Gerenciador.
  *
  * A configuração padrão é a de hoje: abrir a área do agente mostra o
  * comportamento e os comandos atuais sem alterar nada. Só muda o que o
  * usuário editar e aplicar — e nada é escrito sem a prévia (diff) e o
- * modal de aviso na tela. Configurações novas derivam da padrão: renomear
- * um comando troca o nome nas áreas editáveis (preservando maiúsculas/
- * minúsculas de cada ocorrência), comando customizado entra na lista da
- * REGRA NÚMERO 1 e ganha um protocolo próprio, e o comportamento de nova
- * sessão é o parágrafo "Início de sessão (automático)" dos Protocolos.
+ * modal de aviso na tela. Renomear um comando troca o nome nas seções
+ * editáveis (preservando maiúsculas/minúsculas de cada ocorrência),
+ * comando customizado entra na lista da REGRA NÚMERO 1 e ganha um
+ * parágrafo próprio nos Comandos, e o comportamento de nova sessão é
+ * o parágrafo "Início de sessão (automático)".
  *
  * Tudo aqui é função pura sobre o texto, exceto `lerAgents`/`aplicarAgents`
  * (leitura e gravação atômica, respeitando CRLF/LF do arquivo).
@@ -51,10 +56,12 @@ const AREAS = [AREA_POSICIONAMENTO, AREA_COMANDOS, AREA_FUNCIONAMENTO];
 /**
  * Área de cada seção conhecida, para AGENTS antigos sem os títulos de
  * área (`# Posicionamento` etc.). Com os títulos, vale a área em que a
- * seção está. A seção gerenciada de git/versionamento é de Comandos.
+ * seção está. `Protocolos` e a seção gerenciada antiga são Comandos
+ * (legado pré-1.8.3).
  */
 function areaDoTitulo(titulo) {
-    if (titulo === 'Perfil' || titulo.startsWith('Autorização')) {
+    if (titulo === 'Perfil' || titulo.startsWith('Permissões')
+        || titulo.startsWith('Autorização')) {
         return AREA_POSICIONAMENTO;
     }
     if (/^REGRA/i.test(titulo) || titulo === 'Protocolos'
@@ -74,8 +81,11 @@ function areaDoTitulo(titulo) {
  * primeira seção é a seção de título '' (o comentário de versão). Os
  * títulos de área (`# Posicionamento`, `# Comandos`,
  * `# Funcionamento do contexto`) viram fatias próprias com
- * `cabecalho: true`. Cada seção carrega `area` e `editavel`: o
- * Funcionamento do contexto nunca é editável pelo Gerenciador.
+ * `cabecalho: true`. Cada seção carrega `area` e `editavel`: só
+ * Perfil e Comandos são editáveis manualmente. Permissões (antiga
+ * Autorização) só muda pelos modos do Gerenciador, a seção gerenciada
+ * antiga é resíduo a remover, e o Funcionamento do contexto nunca é
+ * editável.
  */
 function dividirSecoes(texto) {
     const limpo = paraLf(texto);
@@ -100,7 +110,10 @@ function dividirSecoes(texto) {
             area: anterior.area,
             cabecalho: anterior.cabecalho,
             editavel: !anterior.cabecalho
-                && anterior.area !== AREA_FUNCIONAMENTO,
+                && anterior.area !== AREA_FUNCIONAMENTO
+                && !anterior.titulo.startsWith('Permissões')
+                && !anterior.titulo.startsWith('Autorização')
+                && !anterior.titulo.startsWith('Git e versionamento'),
         });
     };
     while ((casamento = regex.exec(limpo)) !== null) {
@@ -168,7 +181,8 @@ const MARCA_NOVA_SESSAO = '**Início de sessão (automático):**';
 /** Parágrafo do comportamento de nova sessão, ou null se não houver. */
 function extrairNovaSessao(texto) {
     const secao = dividirSecoes(texto)
-        .find((parte) => parte.editavel && parte.texto.includes(MARCA_NOVA_SESSAO));
+        .find((parte) => parte.area !== AREA_FUNCIONAMENTO
+            && parte.texto.includes(MARCA_NOVA_SESSAO));
     if (!secao) {
         return null;
     }
@@ -204,7 +218,7 @@ function capitalizar(texto) {
 }
 
 /**
- * Renomeia um comando nas áreas editáveis (Posicionamento e Comandos),
+ * Renomeia um comando nas seções editáveis (Perfil e Comandos),
  * preservando o padrão de caixa de cada ocorrência: `ATUALIZE O
  * CONTEXTO`, `Atualize o contexto` e `"atualize o contexto"` viram o
  * nome novo na mesma caixa. O Funcionamento do contexto não é tocado,
@@ -246,7 +260,7 @@ function renomearComando(texto, de, para) {
     return juntarSecoes(secoes);
 }
 
-/** Insere um comando customizado na REGRA NÚMERO 1 e um protocolo para ele. */
+/** Insere um comando customizado na REGRA NÚMERO 1 e um parágrafo para ele nos Comandos. */
 function adicionarComando(texto, comando) {
     const nome = String((comando && comando.nome) ?? '').trim();
     const descricao = String((comando && comando.descricao) ?? '').trim();
@@ -276,11 +290,13 @@ function adicionarComando(texto, comando) {
     linhas.splice(ultimoComando + 1, 0, '', linha);
     regra.texto = linhas.join('\n');
 
-    const protocolos = secaoPorTitulo(secoes, 'Protocolos');
-    if (protocolos) {
-        const paragrafo = '**"' + nome.toLowerCase() + '":** ' + descricao + '\n';
-        protocolos.texto = protocolos.texto.replace(/\n*$/, '\n\n') + paragrafo + '\n';
-    }
+    // Comandos e protocolos são uma coisa só: o parágrafo de execução
+    // entra no fim da seção de Comandos (a REGRA NÚMERO 1, que no
+    // template novo já traz a execução de cada comando; em AGENTS
+    // antigo, a seção Protocolos legada).
+    const execucao = secaoPorTitulo(secoes, 'Protocolos') || regra;
+    const paragrafo = '**"' + nome.toLowerCase() + '":** ' + descricao + '\n';
+    execucao.texto = execucao.texto.replace(/\n*$/, '\n\n') + paragrafo + '\n';
     return juntarSecoes(secoes);
 }
 
@@ -307,8 +323,12 @@ function montarAgents(textoAtual, alteracoes) {
                 throw new Error('Seção "' + titulo + '" não encontrada no AGENTS.md.');
             }
             if (!secao.editavel) {
+                if (titulo.startsWith('Permissões') || titulo.startsWith('Autorização')) {
+                    throw new Error('As Permissões não se editam à mão: '
+                        + 'elas só mudam pelo modo do agente, no Gerenciador.');
+                }
                 throw new Error('A seção "' + titulo + '" é do Funcionamento do contexto, '
-                    + 'a única parte do AGENTS.md que o Gerenciador não altera.');
+                    + 'a parte do AGENTS.md que o Gerenciador não altera.');
             }
             const limpo = paraLf(textoNovo);
             if (!limpo.startsWith('## ')) {
@@ -328,7 +348,7 @@ function montarAgents(textoAtual, alteracoes) {
             throw new Error('Parágrafo de início de sessão não encontrado no AGENTS.md.');
         }
         const secoes = dividirSecoes(texto);
-        const secao = secoes.find((parte) => parte.editavel && parte.texto.includes(atual));
+        const secao = secoes.find((parte) => parte.area !== AREA_FUNCIONAMENTO && parte.texto.includes(atual));
         secao.texto = secao.texto.replace(atual, paraLf(pedido.novaSessao).trim());
         texto = juntarSecoes(secoes);
     }

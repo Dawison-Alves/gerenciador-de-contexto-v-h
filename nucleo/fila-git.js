@@ -10,7 +10,10 @@
  *   - Mensagem: feat: seletor de projetos na lateral
  *   - Arquivos: tela/painel.js, tela/index.html
  *
- * Tipos: commit, commit+push, versao, tag, release.
+ * Tipos: commit, commit+push, versao, tag, release — o cabeçalho
+ * gerado lista só os tipos que o projeto permite (1.8.3): sem
+ * `release` em projeto sem release com anexo, sem `tag`/`release`
+ * em pré-alfa.
  * Status: preparada, falhou (com `- Erro: ...` anotado).
  * Campos opcionais: Mensagem, Arquivos, Versao sugerida, Motivo,
  * Changelog (entrada preparada, pode ter várias linhas indentadas),
@@ -37,27 +40,70 @@ const NOME_ARQUIVO = 'fila-git.md';
 const TIPOS = ['commit', 'commit+push', 'versao', 'tag', 'release'];
 const STATUS = ['preparada', 'falhou'];
 
-const CABECALHO = [
-    '# Fila do git',
-    '',
-    '> Tarefas de git preparadas pelo agente no checkpoint "atualize o',
-    '> contexto" — uma para cada commit que ele faria. O Gerenciador apaga',
-    '> cada tarefa depois da execução com sucesso; se falhar, a tarefa',
-    '> fica marcada como "falhou" com o erro anotado. No git este arquivo',
-    '> está sempre limpo: as tarefas commitadas já foram cumpridas.',
-    '>',
-    '> Formato de cada tarefa:',
-    '>',
-    '> ## G-001 — commit',
-    '> - Status: preparada',
-    '> - Mensagem: feat: descrição curta',
-    '> - Arquivos: caminho/do/arquivo.js, outro/arquivo.md',
-    '>',
-    '> Tipos: commit, commit+push, versao, tag, release. Tarefa de versão',
-    '> leva também "- Versão sugerida:", "- Motivo:" e "- Changelog:" com a',
-    '> entrada preparada.',
-    '',
-].join('\n');
+/**
+ * Tipos de tarefa que o projeto permite, conforme estágio e forma de
+ * publicar: pré-alfa não tem tag nem release; release só em projeto
+ * cuja publicação é tag + release com anexo.
+ */
+function tiposPermitidos(estagio, publicar) {
+    const tipos = ['commit', 'commit+push', 'versao'];
+    if (estagio !== 'pre-alfa') {
+        tipos.push('tag');
+        if (publicar === 'tag-release') {
+            tipos.push('release');
+        }
+    }
+    return tipos;
+}
+
+/** Cabeçalho de formato listando só os tipos permitidos do projeto. */
+function cabecalhoFila(tipos) {
+    const permitidos = (Array.isArray(tipos) && tipos.length ? tipos : TIPOS)
+        .filter((tipo) => TIPOS.includes(tipo));
+    const linhas = [
+        '# Fila do git',
+        '',
+        '> Tarefas de git preparadas pelo agente no checkpoint "atualize o',
+        '> contexto" — uma para cada commit que ele faria. O Gerenciador apaga',
+        '> cada tarefa depois da execução com sucesso; se falhar, a tarefa',
+        '> fica marcada como "falhou" com o erro anotado. No git este arquivo',
+        '> está sempre limpo: as tarefas commitadas já foram cumpridas.',
+        '>',
+        '> Formato de cada tarefa:',
+        '>',
+        '> ## G-001 — commit',
+        '> - Status: preparada',
+        '> - Mensagem: feat: descrição curta',
+        '> - Arquivos: caminho/do/arquivo.js, outro/arquivo.md',
+        '>',
+        '> Tipos: ' + permitidos.join(', ') + '.',
+    ];
+    if (permitidos.includes('versao')) {
+        linhas.push(
+            '> Tarefa de versão leva também "- Versão sugerida:", "- Motivo:" e',
+            '> "- Changelog:" com a entrada preparada.',
+        );
+    }
+    linhas.push('');
+    return linhas.join('\n');
+}
+
+const CABECALHO = cabecalhoFila(TIPOS);
+
+/**
+ * Atualiza o cabeçalho de uma fila existente para os tipos do projeto,
+ * preservando as tarefas byte a byte. Só mexe em cabeçalho reconhecido
+ * (o gerado pelo Gerenciador); prefixo reescrito pelo usuário fica
+ * como está. Trabalha em LF; quem grava restaura CRLF.
+ */
+function atualizarCabecalho(texto, tipos) {
+    const limpo = String(texto ?? '').replace(/\r\n/g, '\n');
+    const { prefixo, blocos } = dividirFila(limpo);
+    if (!prefixo.startsWith('# Fila do git') || !prefixo.includes('Formato de cada tarefa')) {
+        return limpo;
+    }
+    return cabecalhoFila(tipos) + '\n' + blocos.map((bloco) => bloco.texto).join('');
+}
 
 function caminhoFila(contextoDir) {
     const limpo = String(contextoDir ?? '').trim();
@@ -367,6 +413,10 @@ module.exports = {
     TIPOS,
     STATUS,
     CABECALHO,
+    tiposPermitidos,
+    cabecalhoFila,
+    atualizarCabecalho,
+    lerTextoFila,
     caminhoFila,
     normalizarTipo,
     dividirFila,

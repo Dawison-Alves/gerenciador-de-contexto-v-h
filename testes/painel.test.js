@@ -224,12 +224,12 @@ test('1.6.0: decisões gerenciáveis como os padrões (adicionar, editar, exclui
     assert.equal(fonte.includes('Renomear seção'), true);
 });
 
-test('1.6.0: temas com 2 cores, padrão neutro e sem roxo', () => {
+test('1.6.0: temas com 2 cores, padrão âmbar escuro e sem roxo', () => {
     const { fonte, aplicarTema, temaDerivado } = carregarPainel();
     assert.equal(aplicarTema, 'function');
     assert.equal(temaDerivado, 'function');
     assert.equal(fonte.includes('TEMAS'), true);
-    assert.equal(fonte.includes("TEMA_PADRAO = 'neutro'"), true);
+    assert.equal(fonte.includes("TEMA_PADRAO = 'ambar'"), true);
     // Nenhum tema usa o roxo brilhante da 1.5.0.
     assert.equal(fonte.includes('#6366f1'), false);
     assert.equal(fonte.includes('#4f46e5'), false);
@@ -400,7 +400,7 @@ test('1.6.1: temas com variação clara e escura, modo padrão claro', () => {
         + '\n;globalThis.__MODO_PADRAO = MODO_PADRAO;',
         caixa,
     );
-    assert.equal(caixa.__MODO_PADRAO, 'claro');
+    assert.equal(caixa.__MODO_PADRAO, 'escuro');
     const temas = JSON.parse(JSON.stringify(caixa.__TEMAS));
     for (const tema of temas) {
         // Todo tema tem variação clara (primaria/fundo) e escura.

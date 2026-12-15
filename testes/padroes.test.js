@@ -399,3 +399,22 @@ test('aplicarPadrao recusa quando o padroes-projeto.md mudou fora do app', () =>
         limpar(raiz);
     }
 });
+
+// ---------------------------------------------------------------- biblioteca no projeto (1.9.0)
+
+test('1.9.0: biblioteca-padroes é a própria biblioteca; outra pasta é dados', () => {
+    const raiz = montarDados();
+    try {
+        const biblioteca = path.join(raiz, 'biblioteca-padroes');
+        assert.equal(padroes.pastaPadroes(biblioteca), biblioteca);
+        assert.equal(padroes.pastaPadroes(raiz), path.join(raiz, 'padroes'));
+        // Criar/listar passando a pasta da biblioteca grava nela mesma,
+        // sem criar subpasta padroes/ dentro dela.
+        padroes.criarPadrao(biblioteca, 'laravel');
+        assert.ok(fs.existsSync(path.join(biblioteca, 'laravel.md')));
+        assert.equal(fs.existsSync(path.join(biblioteca, 'padroes')), false);
+        assert.deepEqual(padroes.listarPadroes(biblioteca).map((p) => p.nome), ['laravel']);
+    } finally {
+        limpar(raiz);
+    }
+});

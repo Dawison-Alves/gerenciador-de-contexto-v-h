@@ -123,8 +123,11 @@ passo"); não fica solto em `estado-atual.md`.
 **"Encerrar o dia" (único que fecha):** se `dia_de_trabalho` for `null`,
 avisar que o dia não foi aberto e parar. Caso contrário, rodar o checkpoint se
 houver doc pendente; `status_dia: fechado` + `ultima_atualizacao` = agora;
-entrada no log; confirmar em 1–2 linhas. Voltou a trabalhar depois → reabrir o
-dia.
+entrada no log; confirmar em 1–2 linhas. As escritas finais do fechamento
+(`status_dia: fechado`, `ultima_atualizacao` e a entrada no log) entram no
+commit de fechamento — ou, no modo manual, na tarefa final da fila, fechada
+como `commit+push` — nunca ficam fora do git. Voltou a trabalhar depois →
+reabrir o dia.
 
 **Auto-preenchimento (permanente):** ao confirmar fato novo, preencher o dono
 da camada correta no checkpoint/tarefa: particularidade ou exceção →

@@ -205,10 +205,15 @@ function textoPermissoesGit(configuracao, preconfiguracao) {
         linhas.push(
             '- **Git:** o agente não executa git. Ele prepara as tarefas na fila',
             '  (`contexto/fila-git.md`) e quem executa é o usuário, pelo',
-            '  Gerenciador. Preparar tarefa no fim de tarefa coerente e no',
+            '  Gerenciador. Git somente de leitura (`status`, `diff`, `log`) é',
+            '  permitido para conferir o estado; comando que altere o',
+            '  repositório, nunca. Preparar tarefa no fim de tarefa coerente e no',
             '  checkpoint não é tarefa nova nem exige "pode" separado; avisar na',
             '  resposta o que entrou em cada tarefa. Nunca preparar tarefa com',
             '  `.env`, segredos ou uploads gerados (conforme `.gitignore`).',
+            '  No início de sessão, ler `contexto/fila-git.md`: fila não vazia',
+            '  significa git pendente — avisar antes de qualquer tarefa e não',
+            '  falar como se estivesse commitado.',
         );
     } else {
         linhas.push(
@@ -241,17 +246,34 @@ function textoPermissoesGit(configuracao, preconfiguracao) {
         '  reformulação sem quebra (em 0.x, antes do lançamento, quebra sobe o',
         '  MINOR). Até o lançamento a versão é 0.x.x; alfa/beta públicos levam',
         '  sufixo (-alpha.1, -beta.2); o 1.0.0 é o lançamento estável. Tag só',
-        '  quando sai versão, nunca a cada commit; push pode ser quantas vezes',
-        '  quiser, sem tag. Mensagens de commit padronizadas: `feat:` função',
+        ...(manual
+            ? [
+                '  quando sai versão, nunca a cada tarefa; o push entra como',
+                '  fechamento da última tarefa do checkpoint (`commit+push`), sem',
+                '  tag fora de versão. Mensagens de commit padronizadas: `feat:` função',
+            ]
+            : [
+                '  quando sai versão, nunca a cada commit; push pode ser quantas vezes',
+                '  quiser, sem tag. Mensagens de commit padronizadas: `feat:` função',
+            ]),
         '  nova, `fix:` correção, aviso de quebra (`feat!:` ou `BREAKING',
         '  CHANGE`) quando algo é incompatível — é dessa classificação que sai',
         '  a sugestão de versão. Toda versão ganha entrada no `CHANGELOG.md`',
         '  (na raiz do projeto; nasce na primeira versão a registrar),',
-        manual
-            ? '  preparada junto com a sugestão de número na tarefa de versão da fila.'
-            : '  preparada junto com a sugestão de número.',
-        '  Sem repositório git na pasta: avisar o usuário e não inventar commit,',
-        '  tag ou push; seguir o trabalho sem git até ele inicializar o repositório.',
+        ...(manual
+            ? [
+                '  preparada junto com a sugestão de número na tarefa de versão da',
+                '  fila (a tarefa de versão reúne: sugestão de número, entrada no',
+                '  `CHANGELOG.md` e a tag a criar).',
+                '  Sem repositório git na pasta: avisar o usuário e não preparar',
+                '  tarefa de commit, tag ou push; seguir o trabalho sem git até ele',
+                '  inicializar o repositório.',
+            ]
+            : [
+                '  preparada junto com a sugestão de número.',
+                '  Sem repositório git na pasta: avisar o usuário e não inventar commit,',
+                '  tag ou push; seguir o trabalho sem git até ele inicializar o repositório.',
+            ]),
     );
     if (tipo.particularidades) {
         linhas.push('- Particularidade do tipo: ' + tipo.particularidades);
@@ -399,6 +421,14 @@ function montarAgentsGerenciado(textoAtual, configuracao, preconfiguracao) {
     texto = removerSecaoGerenciadaAntiga(texto);
     texto = aplicarPermissoesGit(texto, textoPermissoesGit(configuracao, preconfiguracao));
     texto = aplicarCheckpointGit(texto, textoCheckpointGit(configuracao));
+    // O marcador de versão diz também o modo de git (1.9.0): o template
+    // nasce vh-2 e, ao aplicar a configuração, vira vh-2-automático ou
+    // vh-2-manual. Sem marcador, nada é inventado.
+    const manual = normalizarConfiguracao(configuracao, preconfiguracao).modoAgente === 'manual';
+    texto = texto.replace(
+        /^<!-- Versão do contexto: vh-2(?:-automático|-manual)? -->/m,
+        '<!-- Versão do contexto: vh-2-' + (manual ? 'manual' : 'automático') + ' -->',
+    );
     return crlf ? texto.replace(/\n/g, '\r\n') : texto;
 }
 

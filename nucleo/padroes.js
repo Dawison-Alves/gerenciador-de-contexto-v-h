@@ -3,29 +3,30 @@
 /**
  * Biblioteca de padrões de projeto do Gerenciador de Contexto.
  *
- * Biblioteca: `<dadosDir>/padroes/`, um arquivo `.md` por padrão, no mesmo
- * formato do `padroes-projeto.md` (seções `##` + linhas). O nome do padrão é
- * o nome do arquivo sem `.md` (ex.: `dados/padroes/laravel.md` → `laravel`).
+ * Biblioteca: a pasta `biblioteca-padroes/` na raiz do projeto
+ * (Dawison, 2026-12-15: ela é a verdade; leitura e salvamento, tudo
+ * dentro da pasta do projeto — nada fora dela). Um arquivo `.md` por
+ * padrão, no mesmo formato do `padroes-projeto.md` (seções `##` +
+ * linhas). O nome do padrão é o nome do arquivo sem `.md` (ex.:
+ * `biblioteca-padroes/laravel.md` → `laravel`). As funções recebem a
+ * pasta da biblioteca; qualquer outra pasta é tratada como pasta de
+ * dados e a biblioteca fica em `<dadosDir>/padroes` (testes).
  *
- * Padrão base: o arquivo versionado
- * `biblioteca-padroes/Laravel sem Vite - Tailwind.md` (na raiz do
- * repositório, com a tag `<!-- padrão: Laravel sem Vite - Tailwind -->`) é
- * a semente da biblioteca. O nome tem espaços e hífen, mas a validação de
- * nomes permite ambos, então a convenção "nome do padrão = nome do arquivo"
- * é mantida: o arquivo se chama exatamente como o padrão.
- * `semearPadraoBase(dadosDir)` copia a semente para
- * `dados/padroes/Laravel sem Vite - Tailwind.md` na primeira execução — e
- * nunca sobrescreve um arquivo que já exista (edições do usuário na
- * biblioteca são preservadas). O `padroes-projeto.md` NÃO mora mais no
+ * Padrão base: `biblioteca-padroes/Laravel sem Vite - Tailwind.md`,
+ * com a tag `<!-- padrão: Laravel sem Vite - Tailwind -->`. O nome tem
+ * espaços e hífen, mas a validação de nomes permite ambos, então a
+ * convenção "nome do padrão = nome do arquivo" é mantida: o arquivo se
+ * chama exatamente como o padrão. O `padroes-projeto.md` NÃO mora no
  * template `modelo-contexto/`: a instalação de contexto limpo copia o
- * padrão base da biblioteca (ou da semente, no caso extremo em que a
- * biblioteca não o tem) para `<projeto>/contexto/padroes-projeto.md`.
+ * padrão base da biblioteca para `<projeto>/contexto/padroes-projeto.md`.
+ * `semearPadraoBase` só tem efeito quando a biblioteca não é a própria
+ * `biblioteca-padroes/` (copia o padrão base para lá, sem sobrescrever).
  *
  * Tag de identificação: primeira linha do arquivo, `<!-- padrão: <nome> -->`.
  * É só um comentário — não vira seção (linhas antes do primeiro `##` não são
  * lidas como seção pelo leitor) nem quebra o agente.
  *
- * A biblioteca vive em `dados/` e segue o padrão de `nucleo/projetos.js`
+ * A biblioteca segue o padrão de `nucleo/projetos.js`
  * (gravação atômica por temporário + renomear). A escrita no
  * `padroes-projeto.md` de um projeto passa por `nucleo/gravador.js`
  * (atômica + detecção de alteração externa).
@@ -87,7 +88,16 @@ function pastaPadroes(dadosDir) {
     if (limpo === '') {
         throw new Error('Pasta de dados não informada.');
     }
-    return path.join(path.resolve(limpo), 'padroes');
+    const resolvido = path.resolve(limpo);
+    // A biblioteca de padrões é a pasta `biblioteca-padroes/` na raiz do
+    // projeto (Dawison, 2026-12-15: ela é a verdade, nada fora da pasta
+    // do projeto). Quem chama pode passar a própria pasta da biblioteca;
+    // qualquer outra pasta é tratada como pasta de dados e a biblioteca
+    // fica em `<dadosDir>/padroes` (testes e uso antigo).
+    if (path.basename(resolvido) === 'biblioteca-padroes') {
+        return resolvido;
+    }
+    return path.join(resolvido, 'padroes');
 }
 
 function garantirPastaPadroes(dadosDir) {
@@ -587,6 +597,7 @@ function aplicarPadrao(dadosDir, nome, projetoPasta, opcoes) {
 module.exports = {
     PADRAO_BASE,
     caminhoSementeBase,
+    pastaPadroes,
     semearPadraoBase,
     comTag,
     normalizarQuebrasDeLinha,

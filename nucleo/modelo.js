@@ -116,7 +116,7 @@ function instalarPadraoBase(contextoDestino, dadosDir, opcoes) {
         } catch {
             // Semeadura falhou: tenta a semente versionada abaixo.
         }
-        const daBiblioteca = path.join(path.resolve(dadosLimpo), 'padroes', padroes.PADRAO_BASE + '.md');
+        const daBiblioteca = path.join(padroes.pastaPadroes(dadosLimpo), padroes.PADRAO_BASE + '.md');
         if (fs.existsSync(daBiblioteca)) {
             origem = daBiblioteca;
         }

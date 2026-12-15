@@ -112,6 +112,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
     padding: 4px 8px;
     flex: none;
 }
+.abas button .selo-aba[hidden] { display: none; }
 .abas button .selo-aba {
     display: inline-block;
     min-width: 20px;

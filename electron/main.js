@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const leitor = require('../nucleo/leitor');
@@ -35,31 +35,93 @@ const coerenciaContexto = carregarModulo('../nucleo/coerencia-contexto');
 app.setName('Gerenciador de Contexto');
 
 /**
- * Instalado: guarda os dados ao lado do executável, nunca em AppData.
- * Se a pasta for somente leitura, cai no userData padrão do Electron.
+ * Nada fora da pasta do projeto (Dawison, 2026-12-15): quando o assunto
+ * é o Gerenciador, o mundo é essa pasta — leitura e salvamento, tudo
+ * ali dentro. Dados do app em `<projeto>/dados`; biblioteca de padrões
+ * em `<projeto>/biblioteca-padroes` (ela é a verdade). Empacotado, a
+ * "pasta do projeto" é a pasta do executável.
  */
-if (app.isPackaged) {
-    const base = path.dirname(process.execPath);
-    const dados = path.join(base, 'dados');
-    try {
-        fs.mkdirSync(dados, { recursive: true });
-        fs.accessSync(dados, fs.constants.W_OK);
-        app.setPath('userData', dados);
-    } catch {
-        // Sem permissão de escrita ao lado do executável: usa o padrão.
-    }
+function pastaProjeto() {
+    return app.isPackaged
+        ? path.dirname(process.execPath)
+        : path.join(__dirname, '..');
+}
+
+function dadosDir() {
+    return path.join(pastaProjeto(), 'dados');
+}
+
+function pastaBiblioteca() {
+    return path.join(pastaProjeto(), 'biblioteca-padroes');
+}
+
+try {
+    fs.mkdirSync(dadosDir(), { recursive: true });
+    app.setPath('userData', dadosDir());
+} catch {
+    // Sem permissão de escrita na pasta do projeto: o cache do Electron
+    // cai no padrão dele, mas os dados do app continuam na pasta do
+    // projeto e o erro aparece na tela.
 }
 
 let janela = null;
 
+/**
+ * Estado da janela (1.9.0): posição, tamanho, monitor e maximizada
+ * sobrevivem ao fechar e reabrir. Guardado em <dados>/janela.json.
+ */
+function caminhoEstadoJanela() {
+    return path.join(dadosDir(), 'janela.json');
+}
+
+function lerEstadoJanela() {
+    try {
+        const estado = JSON.parse(fs.readFileSync(caminhoEstadoJanela(), 'utf8'));
+        const numeros = ['x', 'y', 'width', 'height'].every(
+            (campo) => Number.isFinite(estado[campo]),
+        );
+        if (!numeros || estado.width < 320 || estado.height < 240) {
+            return null;
+        }
+        // O monitor guardado pode não existir mais: só restaura se a
+        // janela cai (ao menos em parte) numa área de trabalho atual;
+        // senão abre no padrão, nunca fora da tela.
+        const visivel = screen.getAllDisplays().some((monitor) => {
+            const area = monitor.workArea;
+            return estado.x < area.x + area.width
+                && estado.x + estado.width > area.x
+                && estado.y < area.y + area.height
+                && estado.y + estado.height > area.y;
+        });
+        return visivel ? estado : null;
+    } catch {
+        return null;
+    }
+}
+
+function salvarEstadoJanela() {
+    if (!janela || janela.isDestroyed()) {
+        return;
+    }
+    try {
+        const estado = { ...janela.getNormalBounds(), maximizada: janela.isMaximized() };
+        fs.mkdirSync(dadosDir(), { recursive: true });
+        fs.writeFileSync(caminhoEstadoJanela(), JSON.stringify(estado, null, 2) + '\n', 'utf8');
+    } catch {
+        // Sem permissão de escrita: a janela só não lembra a posição.
+    }
+}
+
 function criarJanela() {
+    const estadoJanela = lerEstadoJanela();
     janela = new BrowserWindow({
-        width: 1180,
-        height: 800,
+        width: estadoJanela ? estadoJanela.width : 1180,
+        height: estadoJanela ? estadoJanela.height : 800,
+        ...(estadoJanela ? { x: estadoJanela.x, y: estadoJanela.y } : {}),
         minWidth: 720,
         minHeight: 520,
         title: 'Gerenciador de Contexto',
-        backgroundColor: '#f4f5f7',
+        backgroundColor: '#292524',
         icon: path.join(__dirname, '..', 'favicon.ico'),
         show: false,
         autoHideMenuBar: true,
@@ -70,6 +132,20 @@ function criarJanela() {
             sandbox: true,
         },
     });
+
+    if (estadoJanela && estadoJanela.maximizada) {
+        janela.maximize();
+    }
+    let temporizadorEstado = null;
+    const agendarSalvarEstado = () => {
+        clearTimeout(temporizadorEstado);
+        temporizadorEstado = setTimeout(salvarEstadoJanela, 400);
+    };
+    janela.on('move', agendarSalvarEstado);
+    janela.on('resize', agendarSalvarEstado);
+    janela.on('maximize', agendarSalvarEstado);
+    janela.on('unmaximize', agendarSalvarEstado);
+    janela.on('close', salvarEstadoJanela);
 
     janela.once('ready-to-show', () => janela.show());
     janela.loadFile(path.join(__dirname, '..', 'tela', 'index.html'));
@@ -121,19 +197,30 @@ function pedidoObj(entrada) {
     return entrada && typeof entrada === 'object' ? entrada : {};
 }
 
-function dadosDir() {
-    return app.getPath('userData');
-}
-
-/* ---------- Selo de tarefas esperando (1.7.0) ---------- */
+/* ---------- Selo de notificações (1.7.0; análise na 1.9.0) ---------- */
 
 /**
  * Selo sobre o ícone do app na barra de tarefas do Windows
  * (`setOverlayIcon`); em outros sistemas, `app.setBadgeCount`.
- * Sem toast: o selo avisa sem interromper.
+ * Sem toast: o selo avisa sem interromper. Qualquer notificação
+ * aparece aqui: tarefas do git esperando + pendências em análise.
+ * Sem notificação, sem selo.
  */
-function definirSelo(quantidade) {
-    const total = Number.isFinite(quantidade) ? Math.max(0, Math.floor(quantidade)) : 0;
+let seloGit = 0;
+let seloAnalise = 0;
+
+function definirSeloGit(quantidade) {
+    seloGit = Number.isFinite(quantidade) ? Math.max(0, Math.floor(quantidade)) : 0;
+    return atualizarSeloBarraTarefas();
+}
+
+function definirSeloAnalise(quantidade) {
+    seloAnalise = Number.isFinite(quantidade) ? Math.max(0, Math.floor(quantidade)) : 0;
+    return atualizarSeloBarraTarefas();
+}
+
+function atualizarSeloBarraTarefas() {
+    const total = seloGit + seloAnalise;
     try {
         if (typeof app.setBadgeCount === 'function') {
             app.setBadgeCount(total);
@@ -148,10 +235,18 @@ function definirSelo(quantidade) {
         if (total === 0) {
             janela.setOverlayIcon(null, '');
         } else {
+            const partes = [];
+            if (seloGit > 0) {
+                partes.push(seloGit + (seloGit === 1
+                    ? ' tarefa de git esperando' : ' tarefas de git esperando'));
+            }
+            if (seloAnalise > 0) {
+                partes.push(seloAnalise + (seloAnalise === 1
+                    ? ' pendência em análise' : ' pendências em análise'));
+            }
             const nome = total > 9 ? 'selo-9mais.png' : 'selo-' + total + '.png';
             const icone = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', nome));
-            janela.setOverlayIcon(icone.isEmpty() ? null : icone,
-                total + (total === 1 ? ' tarefa de git esperando' : ' tarefas de git esperando'));
+            janela.setOverlayIcon(icone.isEmpty() ? null : icone, partes.join(', '));
         }
     } catch {
         // Selo é aviso, nunca motivo para derrubar o app.
@@ -187,7 +282,7 @@ function observarFila(contextoDir) {
             temporizador = setTimeout(() => {
                 try {
                     const { tarefas } = filaGit.lerFila(alvo);
-                    definirSelo(filaGit.contarEsperando(tarefas));
+                    definirSeloGit(filaGit.contarEsperando(tarefas));
                 } catch {
                     // Fila ilegível no meio da escrita: a tela relê depois.
                 }
@@ -360,9 +455,26 @@ function registrarIpc() {
             if (!raiz) {
                 return { ok: false, erro: 'Escolha a pasta destino da instalação.' };
             }
-            // dadosDir() vai junto: a instalação semeia e copia o padrão base
-            // da biblioteca para o padroes-projeto.md do projeto novo.
-            return { ok: true, dados: modelo.instalarContexto(raiz, dadosDir()) };
+            // A pasta da biblioteca vai junto: a instalação copia o padrão
+            // base dela para o padroes-projeto.md do projeto novo.
+            const instalacao = modelo.instalarContexto(raiz, pastaBiblioteca());
+            // Instalação limpa completa (1.9.0): reaplica a configuração
+            // salva do projeto logo em seguida, para o AGENTS já nascer
+            // no modo escolhido (blocos de git, fila e mapa coerentes).
+            // Sem configuração salva, valem os padrões (Automático).
+            let coerencia = null;
+            try {
+                const configuracao = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), raiz);
+                const preconfiguracao = preconfiguracoes.lerPreconfiguracao(configuracao.tipo);
+                coerencia = coerenciaContexto.aplicarCoerencia(raiz, configuracao, preconfiguracao);
+            } catch (erroCoerencia) {
+                return {
+                    ok: false,
+                    erro: 'Contexto instalado, mas não consegui aplicar a '
+                        + 'configuração do projeto: ' + erroCoerencia.message,
+                };
+            }
+            return { ok: true, dados: { ...instalacao, coerencia } };
         } catch (erro) {
             return { ok: false, erro: erro.message };
         }
@@ -839,12 +951,12 @@ function registrarIpc() {
             // impede a listagem.
             if (padroes && typeof padroes.semearPadraoBase === 'function') {
                 try {
-                    padroes.semearPadraoBase(dadosDir());
+                    padroes.semearPadraoBase(pastaBiblioteca());
                 } catch {
                     // Segue listando mesmo sem a semente.
                 }
             }
-            return { ok: true, dados: padroes.listarPadroes(dadosDir()) };
+            return { ok: true, dados: padroes.listarPadroes(pastaBiblioteca()) };
         } catch (erro) {
             return { ok: false, erro: erro.message };
         }
@@ -859,7 +971,7 @@ function registrarIpc() {
             if (!texto(nome).trim()) {
                 return { ok: false, erro: 'Informe o nome do padrão.' };
             }
-            return { ok: true, dados: padroes.lerPadrao(dadosDir(), texto(nome)) };
+            return { ok: true, dados: padroes.lerPadrao(pastaBiblioteca(), texto(nome)) };
         } catch (erro) {
             return { ok: false, erro: erro.message };
         }
@@ -877,7 +989,7 @@ function registrarIpc() {
             }
             return {
                 ok: true,
-                dados: padroes.criarPadrao(dadosDir(), texto(pedido.nome), texto(pedido.conteudo)),
+                dados: padroes.criarPadrao(pastaBiblioteca(), texto(pedido.nome), texto(pedido.conteudo)),
             };
         } catch (erro) {
             return { ok: false, erro: erro.message };
@@ -893,8 +1005,8 @@ function registrarIpc() {
             if (!texto(nome).trim()) {
                 return { ok: false, erro: 'Informe o nome do padrão.' };
             }
-            padroes.excluirPadrao(dadosDir(), texto(nome));
-            return { ok: true, dados: padroes.listarPadroes(dadosDir()) };
+            padroes.excluirPadrao(pastaBiblioteca(), texto(nome));
+            return { ok: true, dados: padroes.listarPadroes(pastaBiblioteca()) };
         } catch (erro) {
             return { ok: false, erro: erro.message };
         }
@@ -912,7 +1024,7 @@ function registrarIpc() {
             }
             return {
                 ok: true,
-                dados: padroes.renomearPadrao(dadosDir(), texto(pedido.de), texto(pedido.para)),
+                dados: padroes.renomearPadrao(pastaBiblioteca(), texto(pedido.de), texto(pedido.para)),
             };
         } catch (erro) {
             return { ok: false, erro: erro.message };
@@ -928,7 +1040,7 @@ function registrarIpc() {
             if (!texto(nome).trim()) {
                 return { ok: false, erro: 'Informe o nome do padrão.' };
             }
-            return { ok: true, dados: padroes.copiarPadrao(dadosDir(), texto(nome)) };
+            return { ok: true, dados: padroes.copiarPadrao(pastaBiblioteca(), texto(nome)) };
         } catch (erro) {
             return { ok: false, erro: erro.message };
         }
@@ -947,7 +1059,7 @@ function registrarIpc() {
             return {
                 ok: true,
                 dados: padroes.adicionarItemPadrao(
-                    dadosDir(), texto(pedido.padrao), texto(pedido.secao), texto(pedido.texto),
+                    pastaBiblioteca(), texto(pedido.padrao), texto(pedido.secao), texto(pedido.texto),
                 ),
             };
         } catch (erro) {
@@ -968,7 +1080,7 @@ function registrarIpc() {
             return {
                 ok: true,
                 dados: padroes.editarItemPadrao(
-                    dadosDir(), texto(pedido.padrao), texto(pedido.secao), pedido.indice, texto(pedido.texto),
+                    pastaBiblioteca(), texto(pedido.padrao), texto(pedido.secao), pedido.indice, texto(pedido.texto),
                 ),
             };
         } catch (erro) {
@@ -989,7 +1101,7 @@ function registrarIpc() {
             return {
                 ok: true,
                 dados: padroes.excluirItemPadrao(
-                    dadosDir(), texto(pedido.padrao), texto(pedido.secao), pedido.indice,
+                    pastaBiblioteca(), texto(pedido.padrao), texto(pedido.secao), pedido.indice,
                 ),
             };
         } catch (erro) {
@@ -1011,7 +1123,7 @@ function registrarIpc() {
             return {
                 ok: true,
                 dados: padroes.editarSecaoPadrao(
-                    dadosDir(), texto(pedido.padrao), texto(pedido.secao),
+                    pastaBiblioteca(), texto(pedido.padrao), texto(pedido.secao),
                     {
                         tituloNovo: pedido.tituloNovo === undefined ? undefined : texto(pedido.tituloNovo),
                         entradas: pedido.entradas.map((entrada) => texto(entrada)),
@@ -1056,7 +1168,7 @@ function registrarIpc() {
             return {
                 ok: true,
                 dados: padroes.aplicarPadrao(
-                    dadosDir(), texto(pedido.padrao), texto(pedido.projeto),
+                    pastaBiblioteca(), texto(pedido.padrao), texto(pedido.projeto),
                     { confirmacaoHumana: true, revisaoEsperada: revisaoDe(pedido) },
                 ),
             };
@@ -1360,7 +1472,7 @@ function registrarIpc() {
             const preconfiguracao = preconfiguracoes.lerPreconfiguracao(configuracao.tipo)
                 || preconfiguracoes.lerPreconfiguracao('generico');
             const fila = filaGit.lerFila(resolvida.contexto);
-            definirSelo(filaGit.contarEsperando(fila.tarefas));
+            definirSeloGit(filaGit.contarEsperando(fila.tarefas));
             const estado = await git.estadoGit(resolvida.raiz);
             const versao = versionamento.lerVersaoProjeto(resolvida.raiz, preconfiguracao);
             const sugestao = estado.ehRepositorio
@@ -1470,7 +1582,7 @@ function registrarIpc() {
                     aoReceberSaida: transmitirSaida,
                 },
             );
-            definirSelo(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
+            definirSeloGit(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
             return { ok: resultado.ok, dados: resultado, erro: resultado.erro };
         } catch (erro) {
             return { ok: false, erro: erro.message };
@@ -1495,7 +1607,7 @@ function registrarIpc() {
                 resolvida.raiz, resolvida.contexto, texto(pedido.id),
                 preconfiguracao, texto(pedido.versao),
             );
-            definirSelo(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
+            definirSeloGit(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
             return { ok: resultado.ok, dados: resultado, erro: resultado.erro };
         } catch (erro) {
             return { ok: false, erro: erro.message };
@@ -1514,7 +1626,7 @@ function registrarIpc() {
                 return { ok: false, erro };
             }
             const removeu = filaGit.removerTarefa(resolvida.contexto, texto(pedido.id));
-            definirSelo(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
+            definirSeloGit(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
             return { ok: true, dados: { removeu } };
         } catch (erro) {
             return { ok: false, erro: erro.message };
@@ -1669,8 +1781,8 @@ function registrarIpc() {
         }
     });
 
-    ipcMain.handle('painel:definirSelo', (_evento, quantidade) => {
-        return { ok: true, dados: { quantidade: definirSelo(Number(quantidade)) } };
+    ipcMain.handle('painel:definirSeloAnalise', (_evento, quantidade) => {
+        return { ok: true, dados: { quantidade: definirSeloAnalise(Number(quantidade)) } };
     });
 
     ipcMain.handle('painel:listar', (_evento, pasta) => {
@@ -1726,7 +1838,7 @@ if (!temInstanciaUnica) {
         // de abrir.
         if (padroes && typeof padroes.semearPadraoBase === 'function') {
             try {
-                padroes.semearPadraoBase(dadosDir());
+                padroes.semearPadraoBase(pastaBiblioteca());
             } catch {
                 // Segue sem a semente; a aba Padrões lista o que houver.
             }

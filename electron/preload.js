@@ -130,7 +130,7 @@ contextBridge.exposeInMainWorld('painel', {
     gitSalvarComando: (dados) => ipcRenderer.invoke('painel:gitSalvarComando', dados),
     gitExcluirComandoSalvo: (dados) => ipcRenderer.invoke('painel:gitExcluirComandoSalvo', dados),
     gitAbrirTerminalExterno: (pasta) => ipcRenderer.invoke('painel:gitAbrirTerminalExterno', pasta),
-    definirSelo: (quantidade) => ipcRenderer.invoke('painel:definirSelo', quantidade),
+    definirSeloAnalise: (quantidade) => ipcRenderer.invoke('painel:definirSeloAnalise', quantidade),
     onGitSaida: (ouvinte) => ipcRenderer.on('git:saida', (_evento, textoSaida) => ouvinte(textoSaida)),
     onFilaAlterada: (ouvinte) => ipcRenderer.on('fila:alterada', () => ouvinte()),
     aplicarPadrao: (padrao, projeto, confirmacaoHumana, revisao) => ipcRenderer.invoke(

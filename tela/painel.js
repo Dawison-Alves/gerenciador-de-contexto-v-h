@@ -9,7 +9,8 @@ const CHAVE_TEMA = 'gerenciador-contexto.tema';
 /* Temas (1.6.0/1.6.1): cada tema tem só 2 cores — principal e fundo — e
    duas variações, clara e escura (`primariaEscuro`/`fundoEscuro`). O resto
    (card, texto, borda) é derivado do fundo em `temaDerivado`. O padrão é
-   Neutro, claro e sem roxo: a estrutura é a do Filament, as cores não.
+   Âmbar, escuro (Dawison, 2026-12-15), sem roxo: a estrutura é a do
+   Filament, as cores não.
    O Personalizado não define a variação escura: ela é derivada das cores
    que o usuário escolheu (escurece o fundo, clareia a principal). */
 const TEMAS = [
@@ -19,8 +20,8 @@ const TEMAS = [
     { id: 'ambar', nome: 'Âmbar', primaria: '#b45309', fundo: '#fffbeb', primariaEscuro: '#fbbf24', fundoEscuro: '#292524' },
     { id: 'personalizado', nome: 'Personalizado', primaria: '#475569', fundo: '#f4f4f5', primariaEscuro: null, fundoEscuro: null },
 ];
-const TEMA_PADRAO = 'neutro';
-const MODO_PADRAO = 'claro';
+const TEMA_PADRAO = 'ambar';
+const MODO_PADRAO = 'escuro';
 const STATUS_ATIVOS = ['pendente', 'parcial', 'analise'];
 const ROTULO_STATUS = {
     pendente: 'pendente',
@@ -661,6 +662,7 @@ async function carregar(pastaInformada, preservarAviso = false) {
 
 function desenhar() {
     atualizarAbas();
+    atualizarSelosAbas();
     desenharBarraAcoes();
     /* 1.6.1: nenhum aviso fixo no topo da página — todo aviso vira toast,
        uma só vez. (Os alertas de estado dos dados — leitura incompleta e
@@ -716,30 +718,47 @@ function desenharAbas() {
         botao.append(criarIcone(ICONES_ABAS[valor]), el('span', null, rotulo));
         botao.type = 'button';
         botao.dataset.aba = valor;
-        if (valor === 'git') {
+        if (valor === 'git' || valor === 'pendencias') {
             const selo = el('span', 'selo-aba', '');
-            selo.id = 'selo-aba-git';
+            selo.id = 'selo-aba-' + valor;
             selo.hidden = true;
             botao.append(selo);
         }
         botao.addEventListener('click', () => trocarAba(valor));
         nav.append(botao);
     }
-    atualizarSeloAbaGit();
+    atualizarSelosAbas();
 }
 
-/** Selo com a contagem de tarefas esperando, na aba Git (1.7.0, sem toast). */
-function atualizarSeloAbaGit() {
+/**
+ * Selos de notificação nas abas (sem toast): tarefas do git esperando
+ * na aba Git (1.7.0) e pendências em análise na aba Pendências (1.9.0).
+ * Sem notificação, sem selo. As pendências em análise também vão para
+ * o selo da barra de tarefas, somadas às tarefas do git.
+ */
+function atualizarSelosAbas() {
     if (typeof document === 'undefined' || !document.querySelector) {
         return;
     }
-    const selo = document.querySelector('#selo-aba-git');
-    if (!selo) {
-        return;
+    const totalGit = estado.git && Array.isArray(estado.git.fila) ? estado.git.fila.length : 0;
+    const ativas = estado.dados && estado.dados.pendencias
+        && Array.isArray(estado.dados.pendencias.ativas)
+        ? estado.dados.pendencias.ativas
+        : [];
+    const totalAnalise = ativas.filter((p) => p.status === 'analise').length;
+    const desenharSelo = (id, total) => {
+        const selo = document.querySelector(id);
+        if (!selo) {
+            return;
+        }
+        selo.textContent = total > 9 ? '9+' : String(total);
+        selo.hidden = total === 0;
+    };
+    desenharSelo('#selo-aba-git', totalGit);
+    desenharSelo('#selo-aba-pendencias', totalAnalise);
+    if (window.painel && typeof window.painel.definirSeloAnalise === 'function') {
+        window.painel.definirSeloAnalise(totalAnalise);
     }
-    const total = estado.git && Array.isArray(estado.git.fila) ? estado.git.fila.length : 0;
-    selo.textContent = total > 9 ? '9+' : String(total);
-    selo.hidden = total === 0;
 }
 
 function atualizarAbas() {
@@ -900,7 +919,6 @@ function desenharResumo(p) {
         ['Anotação', todas.filter((item) => item.origem.startsWith('anotacao')).length, 'anotacao'],
         ['Concluídas', contar('concluido'), 'concluido'],
         ['Descartadas', contar('descartado'), 'descartado'],
-        ['Todas', todas.length, 'todas'],
     ];
     for (const [rotulo, valor, filtro] of itens) {
         const caixa = el('button', 'num' + (estado.filtro === filtro ? ' ativo' : ''));
@@ -2883,6 +2901,12 @@ function desenharConfiguracaoProjeto() {
     const form = document.createElement('form');
     form.className = 'formulario';
     form.autocomplete = 'off';
+    // Botão de aplicar formulário no início do formulário (1.9.0).
+    const acoes = el('div', 'modal-acoes');
+    const botaoSalvar = el('button', null, 'Salvar configuração do projeto');
+    botaoSalvar.type = 'submit';
+    acoes.append(botaoSalvar);
+    form.append(acoes);
     form.append(campoRotulado('campo-config-nome', 'Nome do projeto', nomePasta(caminho)));
     form.append(campoRotulado('campo-config-pasta', 'Pasta do projeto', caminho));
     form.querySelector('#campo-config-pasta').readOnly = true;
@@ -2904,11 +2928,6 @@ function desenharConfiguracaoProjeto() {
     form.append(el('p', 'discreto',
         'Pré-alfa é interno e não público. O modo do agente (Automático ou '
         + 'Manual) fica na configuração do agente, embaixo.'));
-    const acoes = el('div', 'modal-acoes');
-    const botaoSalvar = el('button', null, 'Salvar configuração do projeto');
-    botaoSalvar.type = 'submit';
-    acoes.append(botaoSalvar);
-    form.append(acoes);
     form.querySelector('#campo-config-tipo').addEventListener('change', atualizarDescricaoTipo);
     atualizarDescricaoTipo();
     form.addEventListener('submit', async (e) => {
@@ -2999,6 +3018,13 @@ function desenharConfiguracaoProjeto() {
 function desenharConfiguracaoAgente() {
     const secao = el('section', 'secao');
     secao.append(el('h2', null, 'Agente'));
+    // Botão de aplicar formulário no início do formulário (1.9.0).
+    const acoes = el('div', 'modal-acoes');
+    const botaoAplicar = el('button', null, 'Aplicar mudanças');
+    botaoAplicar.type = 'button';
+    botaoAplicar.addEventListener('click', () => aplicarMudancasAgente(botaoAplicar));
+    acoes.append(botaoAplicar);
+    secao.append(acoes);
     const agente = estado.configuracao.agente;
     const dadosProjeto = estado.configuracao.projeto || {};
     const configuracao = dadosProjeto.configuracao || {};
@@ -3022,13 +3048,6 @@ function desenharConfiguracaoAgente() {
         secao.append(el('p', 'discreto',
             'Este projeto ainda não tem AGENTS.md. Instale o contexto para '
             + 'configurar Perfil e Comandos; o modo acima já pode ser aplicado.'));
-        const acoesSemAgents = el('div', 'modal-acoes');
-        const botaoAplicarSemAgents = el('button', null, 'Aplicar mudanças');
-        botaoAplicarSemAgents.type = 'button';
-        botaoAplicarSemAgents.addEventListener('click',
-            () => aplicarMudancasAgente(botaoAplicarSemAgents));
-        acoesSemAgents.append(botaoAplicarSemAgents);
-        secao.append(acoesSemAgents);
         return secao;
     }
     secao.append(el('p', 'discreto',
@@ -3087,12 +3106,6 @@ function desenharConfiguracaoAgente() {
             parte.titulo === 'Protocolos' ? 'Execução dos comandos' : 'Texto dos comandos'));
     }
 
-    const acoes = el('div', 'modal-acoes');
-    const botaoAplicar = el('button', null, 'Aplicar mudanças');
-    botaoAplicar.type = 'button';
-    botaoAplicar.addEventListener('click', () => aplicarMudancasAgente(botaoAplicar));
-    acoes.append(botaoAplicar);
-    secao.append(acoes);
     return secao;
 }
 
@@ -3242,7 +3255,7 @@ async function carregarGit() {
     } catch (erro) {
         estado.gitErro = erro.message;
     }
-    atualizarSeloAbaGit();
+    atualizarSelosAbas();
     if (estado.aba === 'git') {
         desenhar();
     }

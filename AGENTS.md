@@ -64,6 +64,11 @@ Regras:
   pendente**.
 - O código é a fonte da verdade; documento não substitui a leitura do código.
 - Em conflito entre `AGENTS.md` e qualquer outro arquivo, **este arquivo vence**.
+- **Nada fora da pasta do projeto** (Dawison, 2026-12-15): quando o assunto é
+  o Gerenciador, o mundo é esta pasta — leitura e salvamento, tudo ali
+  dentro. Dados do app em `dados/`; a biblioteca de padrões é a pasta
+  `biblioteca-padroes/` (ela é a verdade). Nada em AppData nem em pasta do
+  sistema.
 
 ## 2. Início de sessão (obrigatório)
 
@@ -105,7 +110,7 @@ Ao concluir uma etapa:
 5. Quando autorizado, o commit e a tag usam a versão documentada
    (ex.: `v1.0`). O `git push` sobe branch e tags.
 
-A versão atual do app é **1.8.3**. A versão 0.1 era o painel web em PHP,
+A versão atual do app é **1.9.0**. A versão 0.1 era o painel web em PHP,
 removido na 1.1.0 por ordem do Dawison; as versões 0.12/0.13 foram o desktop
 antes da v-h.
 
@@ -134,14 +139,14 @@ Regras:
 ## 5. Estrutura do repositório
 
 ```text
-raiz/                        versão 1.8.3 (desktop/Electron, v-h)
+raiz/                        versão 1.9.0 (desktop/Electron, v-h)
 ├── AGENTS.md                instruções (este arquivo)
 ├── CONTRATO-VH.md           contrato de interfaces da v-h
 ├── documentacao.md          documentação vigente + histórico
 ├── README.md                entrada curta
 ├── CHANGELOG.md             log de alterações (empacotado, exibido na aba Sobre)
 ├── LICENSE                  licença MIT
-├── package.json             versão 1.8.3, scripts e build
+├── package.json             versão 1.9.0, scripts e build
 ├── build.bat                gerar o instalador em um clique (Windows)
 ├── .github/workflows/
 │   └── release.yml          GitHub Actions: gera o instalador na tag e anexa na Release

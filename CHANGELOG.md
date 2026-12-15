@@ -1,5 +1,18 @@
 # Gerenciador de Contexto v-h — log de alterações
 
+## 1.9.0 — 2026-12-15
+
+- **Contexto coerente (MINOR — função nova):** a revisão do Byte nas três variantes do AGENTS virou regra. No modo Manual, o início de sessão lê `contexto/fila-git.md` e avisa git pendente antes de qualquer tarefa; git somente de leitura (`status`, `diff`, `log`) é permitido e está dito; a parte de versão foi convertida para a fila (tarefa de versão definida: sugestão de número + entrada no `CHANGELOG.md` + tag a criar; push como fechamento da última tarefa do checkpoint; sem repositório, "não preparar tarefa"). Nas três variantes, as escritas finais do encerrar o dia (`status_dia: fechado`, `ultima_atualizacao`, entrada no log) entram no commit de fechamento — ou na tarefa final da fila, fechada como `commit+push` — nunca ficam fora do git. O marcador de versão diz também o modo: `vh-2-automático` / `vh-2-manual` (o template nasce `vh-2`).
+- **Instalação limpa completa:** instalar o contexto reaplica a configuração salva do projeto logo em seguida — o AGENTS já nasce no modo escolhido, com fila e mapa coerentes. Antes, configurar Manual antes de instalar deixava o projeto com AGENTS da automática e sem fila.
+- **Janela lembra onde estava:** posição, formato, monitor e maximizada sobrevivem ao fechar e reabrir (`janela.json` nos dados do app). Se o monitor guardado não existir mais, abre no padrão, nunca fora da tela.
+- **Botão "Todas" das pendências removido** — estava sobrando.
+- **Notificações:** pendências em análise viram selo no botão Pendências e somam no selo da barra de tarefas, junto com as tarefas do git esperando — qualquer notificação aparece na barra de tarefas. Corrigido o selo do git exibindo "0" sem tarefas: sem notificação, sem selo.
+- **Tema padrão Âmbar, modo escuro** (antes: Neutro claro). Quem já escolheu tema mantém a escolha.
+- **Botão de aplicar formulário no início do formulário:** "Salvar configuração do projeto" e "Aplicar mudanças" do agente saíram do fim da página e foram para o topo.
+- **Sem versão instalável (decisão do Dawison):** o uso é pelo atalho direto no Electron, sem gerar instalador a cada atualização. Os usuários do sistema não são necessariamente leigos; instruções para eles vêm aos poucos. Sistema pessoal antes de qualquer coisa.
+- **Endereço de trabalho novo:** as modificações são aplicadas direto na máquina do Dawison; commit/push só depois da aprovação dele.
+- **Nada fora da pasta do projeto:** leitura e salvamento, tudo dentro da pasta do Gerenciador. Dados do app em `dados/` (projetos salvos, preferências, configuração, estado da janela); a biblioteca de padrões é a pasta `biblioteca-padroes/` do projeto — ela é a verdade, sem cópia semeada em AppData. O padrão base foi unificado com a versão evoluída do Imob, sem perder nada.
+
 ## 1.8.3 — 2026-12-11
 
 - **Fim da contradição no AGENTS (PATCH — correção e reformulação sem quebra):** teste real com DeepSeek na 1.8.2 fechou o ciclo (o agente gerou a tarefa de commit e o Gerenciador executou), mas o AGENTS se contradizia: Autorização e checklist de checkpoint diziam "o agente commita e dá push direto" contra a seção gerenciada da fila. A seção separada deixou de existir: a configuração reescreve os dois lugares que já falam de git — as **Permissões** (antiga Autorização: quem executa conforme o modo, mais tipo, estágio e versionamento do projeto) e o **checklist de checkpoint** (cada alteração é um commit, no fim do checkpoint um `git push`; no Automático o agente faz, no Manual cada commit vira tarefa na fila e o push fecha a última como `commit+push`). Projeto antigo com a seção gerenciada tem ela removida na primeira aplicação, tudo listado no modal de aviso. O resto do AGENTS fica byte a byte, Funcionamento incluído.

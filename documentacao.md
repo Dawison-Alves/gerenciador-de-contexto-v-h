@@ -37,13 +37,13 @@ Este repositório reúne três sistemas independentes:
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.8.3** |
-| Natureza | Desktop (Electron), instalável, leitura + **gerenciamento completo do contexto** + **área do git com versionamento SemVer** |
-| Última etapa concluída | 1.8.3 — fim da contradição no AGENTS (sem seção separada: Permissões e checklist de checkpoint reescritos pelo modo; seção gerenciada antiga removida na aplicação), modo do agente só Automático/Manual (Personalizado removido, migração pelo lado seguro), Comandos e Protocolos uma coisa só, tela do agente enxuta (Modo do agente, Perfil, Comandos; Permissões e Funcionamento fora da tela), cabeçalho da fila só com os tipos que o projeto permite e CHANGELOG no mapa do template |
+| Versão | **1.9.0** |
+| Natureza | Desktop (Electron), sem instalador (atalho direto no Electron), leitura + **gerenciamento completo do contexto** + **área do git com versionamento SemVer** |
+| Última etapa concluída | 1.9.0 — contexto coerente (revisão do Byte: fila lida no início de sessão do Manual, git só de leitura dito, versão convertida para a fila, escritas finais do encerrar o dia no commit/tarefa de fechamento, marcador de versão com o modo), instalação limpa completa (reaplica a configuração ao instalar), janela lembra posição/formato/monitor/maximizada, botão "Todas" removido, botão de aplicar no início do formulário, nada fora da pasta do projeto (dados em `dados/`, biblioteca em `biblioteca-padroes/`), tema padrão Âmbar escuro, notificações de pendências em análise no botão e na barra de tarefas |
 | Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao + modelo + painel + secoes + preferencias + git + configuracao-agente), `npm run smoke`, smoke do app empacotado |
-| Próximo passo | **Fase 2**: `fs.watch`, memória de janela e atalho com ícone |
+| Próximo passo | **Fase 2**: `fs.watch` (memória de janela e atalho com ícone feitos na 1.9.0/uso diário sem instalador) |
 | Bloqueios | Nenhum |
-| Commit | **1.8.3 implementada localmente, ainda não publicada** — publicação é etapa separada, com ordem do Dawison. A 1.8.2, a 1.8.1, a 1.8.0 e a 1.7.0 foram publicadas (Releases `v1.8.2`/`v1.8.1`/`v1.8.0`/`v1.7.0`, Actions verde, instalador + `latest.yml` + `.blockmap`). A 1.6.1 e a 1.6.0 foram publicadas. A 1.4.5 nunca foi publicada como versão própria (seu conteúdo saiu na 1.5.0) |
+| Commit | **1.9.0 aplicada na máquina do Dawison, aguardando aprovação dele para commit/push** (endereço de trabalho novo, 2026-12-15: modificações direto na máquina dele, push só depois de aprovado). Sem versão instalável daqui em diante (decisão do Dawison, 2026-12-15): uso pelo atalho direto no Electron. A 1.8.3 foi publicada (Release `v1.8.3`) |
 
 O que já funciona:
 
@@ -344,6 +344,7 @@ documento.
 | 1.3.0 | 2026-12-09 | **Biblioteca de padrões de projeto:** novo `nucleo/padroes.js` — a biblioteca vive em `dados/padroes/`, um `.md` por padrão, no mesmo formato do `padroes-projeto.md` (nome do padrão = nome do arquivo sem `.md`); listar, ler, criar, excluir, renomear (arquivo + tag), copiar (`<nome>-copia.md`) e criar/editar/excluir item por seção (cria a seção se preciso); nomes validados (sem `/`, `\`, `..`). **Tag de identificação:** primeira linha `<!-- padrão: <nome> -->`, só um comentário — não vira seção nem quebra o leitor; `lerContextoCompleto` devolve `padraoEmUso` (ou `null`, nunca inventa nome) e a revisão de `padroes-projeto.md`; o painel mostra "Padrão em uso" na aba Padrões, na aba Padrões e Mapa e na barra do estado. **Aplicar padrão:** copia o arquivo da biblioteca para `<projeto>/contexto/padroes-projeto.md` com a tag na primeira linha, só com `window.confirm` (a tela checa antes as referências a `padroes-projeto.md §N` no `decisoes.md` e avisa na confirmação e no resultado); gravação atômica com detecção de alteração externa (`gravador.gravarArquivoContexto`) e entrada no `log.md` do projeto ("Padrão <nome> aplicado pelo Gerenciador"); pode escolher o projeto aberto ou um projeto salvo. **Interface:** nova aba "Padrões" (9ª aba), com formulários embutidos (sem `window.prompt`). O formato vh-2 não muda: não há vh-3 e nada em `modelo-contexto/` foi tocado. | `npm test` (79 testes: 59 existentes + 20 `padroes`); `node --check` em todos os arquivos; teste funcional no Chromium com `window.painel` simulado (26 verificações: 9 abas, criar/ver/editar/renomear/copiar/excluir padrão, itens por seção, aplicar com `window.confirm` e aviso de §3, "Padrão em uso", `window.prompt` nunca chamado) |
 | 1.4.0 | 2026-12-09 | **Instalador Windows (NSIS) + aba Sobre com atualização automática pelo GitHub:** `electron-updater` (dependência de runtime) com provider GitHub (`Dawison-Alves/gerenciador-de-contexto-v-h`); `build.win.target` passa a ter `dir` + `nsis`; `build.nsis` com `oneClick: false` (escolher pasta, atalho no menu Iniciar, desinstalador, instalação por usuário sem admin), `artifactName` `GerenciadorDeContextoVH-setup-${version}.exe`; novo script `npm run dist:instalador`. **Atualização:** novo `electron/atualizador.js` (só funciona no app empacotado; em dev devolve erro claro) — `autoDownload: false`, download manual com progresso, `autoInstallOnAppQuit: true`, eventos repassados à tela por `atualizacao:estado`; novo `nucleo/atualizacao.js` (puro: `compararVersoes`, `ehAtualizacaoDisponivel`, `lerChangelog`); novos IPC `painel:sobre`, `painel:verificarAtualizacao`, `painel:instalarAtualizacao`. **Aba Sobre (10ª aba):** versão (`app.getVersion()`), log de alterações (`CHANGELOG.md` novo, empacotado em `build.files` e exibido como texto) e botões "Verificar atualizações" / "Instalar atualização e reiniciar" (só habilitado com download pronto); sem internet ou sem release, mensagem clara em pt-BR. **Publicação por Release:** subir o código no `main` e criar a tag `vX.Y.Z` — o GitHub Actions (`.github/workflows/release.yml`, runner `windows-latest`) roda `npm ci`, `npm test` e `npm run dist:instalador` (`--publish never`, para o electron-builder não criar a Release como rascunho) e anexa o instalador + `latest.yml` (+ `.blockmap`) na Release da tag, sem upload manual (repositório público: Actions gratuito). Sem assinatura de código: o SmartScreen avisa na primeira instalação. **Versão portátil removida nesta etapa, por ordem do Dawison:** sem script `dist:portable`, sem `build.portable`, sem `.exe` único; o `build.bat` passa a gerar o instalador (`npm run dist:instalador`) e o alvo `dir` (`npm run dist`) continua só para desenvolvimento e smoke tests. Nada em `modelo-contexto/` foi tocado e a biblioteca de padrões da 1.3.0 não muda. | `npm test` (88 testes: 79 existentes + 9 `atualizacao`); `node --check` em todos os arquivos; o primeiro build do instalador e o primeiro teste de atualização só podem ser feitos no PC Windows do Dawison (alvo win, sem Electron com display aqui) |
 | 1.8.3 | 2026-12-11 | **Fim da contradição no AGENTS + tela do agente enxuta (PATCH, correção e reformulação sem quebra):** teste real com DeepSeek na 1.8.2 fechou o ciclo (agente gerou tarefa de commit, Gerenciador executou), mas Autorização e checklist de checkpoint diziam "agente commita/push direto" contra a seção gerenciada da fila. Sem seção separada: a configuração reescreve os dois lugares que já falam de git — **Permissões** (antiga Autorização; quem executa conforme o modo + tipo/estágio/versionamento; só muda pelos modos, nunca à mão) e **checklist de checkpoint** (cada alteração é um commit, push no fim; Automático o agente faz, Manual vira tarefa e o push fecha a última como `commit+push`); seção gerenciada antiga removida na aplicação; resto byte a byte, Funcionamento incluído. Modo do agente só **Automático/Manual** (Personalizado e campos individuais removidos, ficam para depois; migração: qualquer operação manual salva vira Manual, nenhuma vira Automático). **Comandos e Protocolos uma coisa só** (nome único Comandos, um espaço no Gerenciador, template sem título Protocolos). Tela do agente só com **Modo do agente, Perfil e Comandos** — Permissões e Funcionamento fora da tela. Cabeçalho da fila só com os tipos que o projeto permite (sem `release` sem release com anexo; sem `tag`/`release` em pré-alfa; estágio/tipo mudou, coerência atualiza o cabeçalho preservando tarefas). `CHANGELOG.md` entra no mapa do template (raiz, nasce na primeira versão). Fora da versão: Genérico × padrão Laravel, aguardando teste em instalação limpa. | `npm test` (183 testes) no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
+| 1.9.0 | 2026-12-15 | **Contexto coerente + instalação limpa completa + memória de janela (MINOR, função nova):** revisão do Byte nas três variantes do AGENTS aplicada — no Manual, início de sessão lê a fila e avisa git pendente, git somente de leitura (`status`/`diff`/`log`) permitido e dito, parte de versão convertida (tarefa de versão definida: número + CHANGELOG + tag; push como fechamento da última tarefa; "não preparar tarefa" sem repositório); nas três variantes, escritas finais do encerrar o dia entram no commit/tarefa de fechamento; marcador de versão diz o modo (`vh-2-automático`/`vh-2-manual`, template nasce `vh-2`). **Instalação limpa completa:** instalar o contexto reaplica a configuração salva do projeto logo em seguida — AGENTS nasce no modo escolhido, com fila e mapa coerentes. **Janela lembra** posição, formato, monitor e maximizada (`janela.json` nos dados; monitor que não existe mais cai no padrão). Botão **"Todas"** das pendências removido. Botão de aplicar formulário no **início do formulário** (configuração do projeto e do agente). Direção de distribuição (Dawison, 2026-12-15): sem versão instalável — uso pelo atalho direto no Electron, sistema pessoal antes de tudo, instruções para outros usuários aos poucos. Endereço de trabalho novo: modificações aplicadas direto na máquina do Dawison, push só depois da aprovação dele. | `npm test` (183 testes); `node --check` nos arquivos alterados |
 | 1.8.2 | 2026-12-11 | **Modo de agente + coerência da configuração (PATCH, correção e reformulação sem quebra — não é função nova, já existia bagunçado):** granularidade desceu para a configuração do agente como primeira opção, dropdown **Modo de agente** (Automático padrão — uso de hoje, agente commita direto; Manual; Personalizado abre as opções individuais); migração pela granularidade salva, sem mudar comportamento. Coerência com o contexto inteiro (`nucleo/coerencia-contexto.js` + IPC `painel:configuracaoPrevia`): Automático sem `contexto/fila-git.md`, sem linha no `mapa.md` (Docs e donos) e sem regra de fila no AGENTS; qualquer operação manual cria a fila com cabeçalho de formato, a linha no mapa e a regra em Comandos; voltar apaga os resíduos, **bloqueado com tarefa esperando**; modal de aviso com a lista completa ao salvar o projeto e ao aplicar mudanças do agente; abrir o projeto continua sem escrever nada. Template coerente: sem `fila-git.md`, lista de exclusão fechada, sem linhas de tabela vazias em `pendencias.md`, ponteiro da stack corrigido (default em `padroes-projeto.md`, desvio em `decisoes.md`), sem-git no mapa e na seção gerenciada. Bug da fila: excluir tarefa apagava o cabeçalho e embaralhava texto — escrita cirúrgica por bloco, resto byte a byte, exemplo em blockquote nunca é tarefa (regressão do caso real do Dawison). Atualizar: botão no topo, só a caixinha de 10s nas Configurações, atualização do Gerenciador de volta ao Sobre. | `npm test` (181 testes) no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
 | 1.8.1 | 2026-12-11 | **Contrato do AGENTS corrigido (PATCH, correção de bug):** a 1.8.0 podia modificar o `AGENTS.md` do projeto sem o usuário pedir — adicionar projeto salvava a configuração e criava um AGENTS só com a seção gerenciada (38 linhas), e a instalação depois nunca trazia o template. Agora: instalar traz o AGENTS do template inteiro, palavra por palavra, uma única vez, sem sobrescrever existente; abrir e adicionar projeto nunca escrevem no AGENTS (novo IPC `painel:adicionarProjeto`, só cadastro); salvar configuração só mexe na seção gerenciada se já houver AGENTS — sem ele, `aplicada: false`, nenhum arquivo criado e aviso discreto na tela; área do agente só nas seções editadas, após o modal de aviso, e recusa sem AGENTS. Template reorganizado nas três áreas — Posicionamento (Perfil, Autorização), Comandos (REGRA NÚMERO 1, Protocolos), Funcionamento do contexto (Leitura, Sessão × dia, Documentação, Camadas) — mover e agrupar, textos das regras preservados, único texto novo são os três títulos de área; seção gerenciada mora em Comandos. Funcionamento é a única parte que o Gerenciador não altera (somente leitura na tela; renomear comando e aplicar mudanças não tocam nesse trecho). Configuração do agente na parte de baixo das Configurações, junto do AGENTS. | `npm test` no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
 | 1.8.0 | 2026-12-11 | **Correção do AGENTS + regra de UI + configurações do agente (MINOR, função nova):** template `modelo-contexto/AGENTS.md` e `mapa.md` restaurados ao conteúdo da 1.6.1 (o AGENTS existente não se altera; `fila-git.md` continua no template, sem regra nova por padrão); `AGENTS.md` da raiz com versão atual e regra SemVer; lateral só com contexto (Projetos em lista sem dropdown, Pendências, Estado e Log, Padrões, Decisões, Armadilhas, Telas, Mapa, Git) e topo só com Gerenciador (Instalar, Tema, Configurações, Sobre) com ícones SVG; atualização automática dentro de Configurações; botões abrir pasta/procurar/carregar removidos, conteúdo carrega ao abrir o projeto, "Atualizar" no lugar de "Atualizar agora"; adicionar projeto em modal menor (nome, pasta, tipo) redirecionando para a tela de configurações independente; área do agente (`nucleo/configuracao-agente.js`): renomear comandos preservando caixa, comandos customizados na REGRA NÚMERO 1 + protocolo, nova sessão, edição do AGENTS seção por seção, aplicar só com modal de aviso e diff; configuração padrão é a de hoje. | `npm test` no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
@@ -1158,3 +1159,131 @@ Verificar `git status`/`git log` e o código relevante.
   disso:** edição por item de armadilha na tela — o núcleo ainda não tem
   `editarArmadilha`/`excluirArmadilha`; hoje a armadilha só é adicionada
   e sua seção só é renomeada.
+
+- **Atualizações de contexto prontas para a próxima versão — APLICADAS na 1.9.0** (revisão do
+  Byte, 2026-12-14; Dawison pediu deixar prontas para aplicar): as três
+  variantes do AGENTS — clássica (a mesma do Imob), automática (atualização
+  da clássica: bloco de versionamento com mensagens `feat:`/`fix:`/`quebra`,
+  SemVer, tag e `CHANGELOG.md` — acréscimo intencional, não desvio) e
+  manual (git via tarefas em `contexto/fila-git.md`). Veredito do Byte,
+  linha a linha: nada da clássica ficou de fora em nenhuma das duas; o
+  formato da fila mora no próprio `fila-git.md`, o gerenciador é manual e
+  tarefa cumprida sai da fila. O que aplicar na próxima versão:
+  - **Manual — início de sessão ler a fila:** o protocolo de início de
+    sessão não manda olhar `contexto/fila-git.md`. Como tarefa cumprida é
+    removida, fila não vazia = git pendente; a sessão deve ler a fila e
+    avisar antes de qualquer tarefa, para não duplicar tarefa nem falar
+    como se estivesse commitado.
+  - **Manual — git só de leitura:** "não executa git", ao pé da letra,
+    inclui leitura, mas o texto herdado ainda cita "data de commit" na
+    conferência de sincronia e "reler ou diff" no checklist do checkpoint.
+    Adicionar uma frase explícita dizendo se git somente de leitura
+    (`status`, `diff`, `log`) é permitido no modo manual.
+  - **Manual — converter a parte de versão:** o bloco de versionamento
+    ainda fala em "tarefa de versão da fila" sem definir essa tarefa e
+    mantém frases da automática ("push pode ser quantas vezes quiser",
+    "não inventar commit, tag ou push") onde deveria ser "não preparar
+    tarefa".
+  - **Três versões — escritas finais do encerrar o dia:** encerrar o dia
+    roda o checkpoint e só depois grava `status_dia: fechado` e a entrada
+    no log; essas escritas finais não ganham commit (clássica/automática)
+    nem tarefa (manual). Fazer as escritas finais entrarem no commit/tarefa
+    de fechamento.
+  - **Marcador de versão distinguir o modo de git:** o marcador `vh-2` é o
+    mesmo nas três variantes, então não distingue clássica, automática e
+    manual. Passar a marcar o modo, ex.: `vh-2-automático` e
+    `vh-2-manual` (a clássica continua `vh-2`).
+  - **Aplicar modo manual sobre o contexto clássico deixa a linha antiga**
+    (alerta do Byte, 2026-12-14; causa reproduzida e localizada): num
+    AGENTS em modo manual aplicado sobre o clássico, o bloco manual dizia
+    "não executa git", mas em Permissões sobrou a linha antiga "o agente
+    controla o repositório. Commit no fim de tarefa coerente...". Causa:
+    o clássico não tem os marcadores `gerenciador:`, então
+    `aplicarPermissoesGit` (`nucleo/configuracao-projeto.js`) cai no
+    caminho alternativo — e a busca do fim da seção
+    (`resto.slice(1).search(/^#{1,2} /m)`) casa com o resto do próprio
+    cabeçalho renomeado (`# Permissões`), tratando a seção como se fosse
+    só o primeiro `#`. Resultado: o bloco manual entra depois de um `#`
+    órfão e a seção renomeada mantém a linha antiga intacta. Reproduzido
+    rodando `montarAgentsGerenciado` sobre o AGENTS clássico do Imob em
+    modo manual: bloco manual presente, linha antiga sobrevivendo.
+    Correção: procurar o próximo cabeçalho depois da linha do cabeçalho
+    da seção, não depois do primeiro caractere. **Decisão do Dawison
+    (2026-12-14): ele vai reinstalar o AGENTS do zero e este ponto não
+    entra na próxima versão** — registro mantido só caso o caminho de
+    aplicar sobre o clássico volte a ser usado. (Relacionado, menor: o
+    template também nasce com o texto da automática dentro dos marcadores
+    e o instalador copia como está; os blocos só são reescritos ao
+    salvar/aplicar a configuração — instalação limpa em modo manual
+    carrega a linha da automática até a configuração ser aplicada.)
+
+- **Remover o botão "Todas" das pendências — FEITO na 1.9.0** (Dawison, 2026-12-14): estava
+  sobrando e ele considera inútil. É o botão de contagem/filtro
+  `['Todas', todas.length, 'todas']` em `tela/painel.js` (linha 903).
+  Entra na próxima versão, junto com as atualizações de contexto acima.
+
+- **Instalação limpa não nasce consistente com o modo manual — CORRIGIDO na 1.9.0** (Dawison
+  bateu nisso em 2026-12-14 ao reinstalar o AGENTS do zero; verificado por
+  simulação): o instalador (`nucleo/modelo.js`) copia o template como
+  está — blocos `permissoes-git` e `checkpoint-git` com o texto da
+  automática e sem `contexto/fila-git.md`. O arquivo só vira manual de
+  verdade quando a configuração é salva/aplicada DEPOIS da instalação
+  (`aplicarCoerencia` reescreve os dois blocos, cria a fila e edita o
+  mapa — aí sim fica consistente, fora as frases de versionamento já
+  anotadas acima). Se o modo manual foi configurado ANTES de instalar,
+  a aplicação é pulada (`aplicada: false`, motivo `sem-agents`) e nada
+  reaplica depois: o projeto fica com modo Manual na configuração, mas
+  AGENTS da automática e sem fila. Princípio do Dawison (2026-12-14):
+  **uma instalação limpa deve ser completa**. Correção para a próxima
+  versão: ao instalar o contexto, reaplicar a configuração salva do
+  projeto logo em seguida, para o AGENTS já nascer no modo escolhido.
+
+- **Botão de aplicar formulário no início do formulário — FEITO na 1.9.0** (Dawison,
+  2026-12-14): o botão de aplicar (ex.: "Aplicar mudanças" da área do
+  agente, `tela/painel.js` linha 3026) fica no fim da página e ele quer
+  todos os botões na parte de cima, dentro da página. Regra refinada por
+  ele: qualquer botão de aplicar formulário vai no início do formulário.
+  Entra na próxima versão.
+
+- **Sem versão instalável** (Dawison, 2026-12-15): o Byte fez uma versão
+  do cliente dele sem instalador e sem build, com atalho chamando o
+  Electron direto — pequeno, simples e rápido. Decisão final do Dawison
+  no mesmo dia: **não precisamos de uma versão instalável**. Os usuários
+  desse sistema não são necessariamente leigos; aos poucos criamos
+  instruções para facilitar a vida deles, mas é um sistema pessoal antes
+  de qualquer coisa. Uso pelo atalho direto no Electron, sem gerar
+  instalador a cada atualização e sem depender do GitHub/Actions. O que
+  se perde: atualização automática pelo botão da aba Sobre (depende do
+  app empacotado + `latest.yml`), distribuição para leigo (o atalho
+  exige o projeto com `node_modules`/Electron na máquina) e identidade
+  de app instalado (Menu Iniciar, desinstalador) — nada disso pesa para
+  o Dawison. Atalho do Menu Iniciar criado e dados migrados da
+  instalação antiga em 2026-12-15; instalação removida pelo Dawison.
+- **Mudança do endereço de trabalho** (Dawison, 2026-12-15): o Hex não
+  constrói mais o Gerenciador na VM para subir ao GitHub e o Dawison
+  baixar. Com o acesso à máquina dele (Tailscale/SSH), as modificações
+  são aplicadas diretamente no computador dele, na pasta do projeto; só
+  depois de aprovadas por ele é que o Hex dá `git push` e sobe para o
+  GitHub. A cópia canônica passa a ser a da máquina do Dawison.
+- **Janela lembrar a última posição — FEITO na 1.9.0** (Dawison, 2026-12-15): ao reabrir,
+  a janela volta onde estava — posição, formato (tamanho), monitor e se
+  estava maximizada ou não. Entra na próxima versão. (Salvar posição,
+  tamanho e estado maximizado ao mover/redimensionar/fechar, junto aos
+  dados do app; restaurar na criação da janela, validando se o monitor
+  ainda existe — se não existir, abrir no monitor principal.)
+- **Nada fora da pasta do projeto** (Dawison, 2026-12-15): quando o
+  assunto é o Gerenciador, o mundo é a pasta do projeto — leitura e
+  salvamento, tudo ali dentro. A biblioteca de padrões é a pasta
+  `biblioteca-padroes/` (ela é a verdade; o Dawison faz as atualizações
+  nela) e os dados do app ficam em `dados/`. Nada em AppData. Aplicado
+  na 1.9.0: `dadosDir()` e a biblioteca resolvem dentro do projeto, e o
+  padrão base foi unificado com a versão do Imob. O Dawison vai analisar
+  e reescrever partes do padrão e depois reaplicar no Imob, movendo o
+  que for específico de lá para `decisoes.md`.
+- **Notificações no botão e na barra de tarefas — FEITO na 1.9.0**
+  (Dawison, 2026-12-15): pendências em análise viram notificação —
+  no botão de navegação e na barra de tarefas do Windows. Qualquer
+  notificação do app (tarefas do git esperando, pendências em análise)
+  deve aparecer também na barra de tarefas. Bug junto: o botão de
+  navegação do git fica exibindo notificação de 0 tarefas mesmo sem
+  tarefas — sem notificação, sem selo.

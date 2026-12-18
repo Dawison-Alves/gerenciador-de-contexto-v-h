@@ -9,10 +9,20 @@ const path = require('node:path');
 const leitor = require('../nucleo/leitor');
 const gravador = require('../nucleo/gravador');
 const padroes = require('../nucleo/padroes');
-const { montarFixture, limpar } = require('./fixture-veiculo');
+const { montarFixture, limpar: limparFixture } = require('./fixture-veiculo');
+
+function limpar(caminho) {
+    // montarDados devolve <temp>/biblioteca-padroes: limpa o temp inteiro.
+    limparFixture(path.basename(caminho) === 'biblioteca-padroes'
+        ? path.dirname(caminho)
+        : caminho);
+}
 
 function montarDados() {
-    return fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-dados-'));
+    // Biblioteca temporária injetada: as funções de padrões recebem a
+    // pasta da biblioteca, sem fallback para dados/padroes.
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-dados-'));
+    return path.join(raiz, 'biblioteca-padroes');
 }
 
 // ---------------------------------------------------------------- tag de identificação
@@ -30,7 +40,7 @@ test('lerTagPadrao lê a tag da primeira linha e ignora o resto', () => {
 test('lerPadraoEmUso devolve null sem tag e o nome com tag', () => {
     const { raiz, contexto } = montarFixture();
     try {
-        // O fixture vh-2 não tem tag: projeto antigo, sem nome inventado.
+        // O fixture do veículo não tem tag: projeto antigo, sem nome inventado.
         assert.equal(leitor.lerPadraoEmUso(path.join(contexto, 'padroes-projeto.md')), null);
         const arquivo = path.join(contexto, 'padroes-projeto.md');
         const texto = fs.readFileSync(arquivo, 'utf8');
@@ -62,9 +72,9 @@ test('listarPadroes devolve lista vazia sem a pasta e cria a pasta ao criar', ()
     const dadosDir = montarDados();
     try {
         assert.deepEqual(padroes.listarPadroes(dadosDir), []);
-        assert.equal(fs.existsSync(path.join(dadosDir, 'padroes')), false);
+        assert.equal(fs.existsSync(dadosDir), false);
         padroes.criarPadrao(dadosDir, 'laravel');
-        assert.ok(fs.existsSync(path.join(dadosDir, 'padroes')));
+        assert.ok(fs.existsSync(dadosDir));
         assert.deepEqual(padroes.listarPadroes(dadosDir), [{ nome: 'laravel', secoes: 1, itens: 1 }]);
     } finally {
         limpar(dadosDir);
@@ -76,9 +86,9 @@ test('criarPadrao grava a tag na primeira linha e recusa duplicata', () => {
     try {
         const criado = padroes.criarPadrao(dadosDir, 'laravel');
         assert.equal(criado.nome, 'laravel');
-        const arquivo = path.join(dadosDir, 'padroes', 'laravel.md');
+        const arquivo = path.join(dadosDir, 'laravel.md');
         const texto = fs.readFileSync(arquivo, 'utf8');
-        assert.equal(texto.split('\n')[0], '<!-- padrão: laravel -->');
+        assert.equal(texto.split(/\r\n|\n/)[0], '<!-- padrão: laravel -->');
         // A tag não vira seção nem item: é só um comentário antes do primeiro ##.
         const lido = leitor.lerPadroes(arquivo);
         assert.equal(lido.secoes.length, 1);
@@ -93,8 +103,8 @@ test('criarPadrao aceita conteúdo dado e garante a tag', () => {
     const dadosDir = montarDados();
     try {
         padroes.criarPadrao(dadosDir, 'php', '# Padrões — PHP\n\n## 1. Nomes\n\n- Nomes em português.\n');
-        const texto = fs.readFileSync(path.join(dadosDir, 'padroes', 'php.md'), 'utf8');
-        assert.equal(texto.split('\n')[0], '<!-- padrão: php -->');
+        const texto = fs.readFileSync(path.join(dadosDir, 'php.md'), 'utf8');
+        assert.equal(texto.split(/\r\n|\n/)[0], '<!-- padrão: php -->');
         assert.ok(texto.includes('## 1. Nomes'));
     } finally {
         limpar(dadosDir);
@@ -130,40 +140,18 @@ test('lerPadrao lê as seções com a mesma interpretação do leitor', () => {
     }
 });
 
-// ---------------------------------------------------------------- padrão base (semente)
+// ---------------------------------------------------------------- padrão base (biblioteca do template)
 
-test('semearPadraoBase copia a semente na primeira vez e nunca sobrescreve', () => {
-    const dadosDir = montarDados();
-    try {
-        assert.ok(fs.existsSync(padroes.caminhoSementeBase()));
-        assert.equal(leitor.lerTagPadrao(fs.readFileSync(padroes.caminhoSementeBase(), 'utf8')), 'Laravel sem Vite - Tailwind');
-        assert.equal(padroes.semearPadraoBase(dadosDir), true);
-        const arquivo = path.join(dadosDir, 'padroes', 'Laravel sem Vite - Tailwind.md');
-        const texto = fs.readFileSync(arquivo, 'utf8');
-        assert.equal(texto.split('\n')[0], '<!-- padrão: Laravel sem Vite - Tailwind -->');
-        // A semente versionada pode vir com CRLF num checkout Windows; a
-        // semeadura normaliza para LF, então a comparação normaliza os dois
-        // lados em vez de exigir igualdade byte a byte do arquivo bruto.
-        assert.equal(
-            padroes.normalizarQuebrasDeLinha(texto),
-            padroes.normalizarQuebrasDeLinha(fs.readFileSync(padroes.caminhoSementeBase(), 'utf8')),
-        );
-        // Segunda vez: não semeia de novo.
-        assert.equal(padroes.semearPadraoBase(dadosDir), false);
-        // Edição do usuário na biblioteca é preservada.
-        fs.appendFileSync(arquivo, '\n## 99. Teste\n\n- Item meu.\n');
-        assert.equal(padroes.semearPadraoBase(dadosDir), false);
-        assert.ok(fs.readFileSync(arquivo, 'utf8').includes('Item meu.'));
-        // A semente versionada continua intacta.
-        assert.equal(fs.readFileSync(padroes.caminhoSementeBase(), 'utf8').includes('Item meu.'), false);
-        assert.deepEqual(padroes.listarPadroes(dadosDir).map((item) => item.nome), ['Laravel sem Vite - Tailwind']);
-    } finally {
-        limpar(dadosDir);
-    }
-});
-
-test('semearPadraoBase recusa pasta de dados vazia', () => {
-    assert.throws(() => padroes.semearPadraoBase(''), /não informada/);
+test('pastaPadroes sem argumento é a biblioteca do template, com o padrão base', () => {
+    const biblioteca = padroes.pastaPadroes();
+    assert.equal(biblioteca, path.join(__dirname, '..', 'template', 'contexto', 'biblioteca-padroes'));
+    const arquivo = path.join(biblioteca, 'Laravel sem Vite - Tailwind.md');
+    assert.ok(fs.existsSync(arquivo));
+    assert.equal(leitor.lerTagPadrao(fs.readFileSync(arquivo, 'utf8')), 'Laravel sem Vite - Tailwind');
+    assert.deepEqual(padroes.listarPadroes().map((item) => item.nome), ['Laravel sem Vite - Tailwind']);
+    // Sem semeadura: a biblioteca já mora no template completo.
+    assert.equal(padroes.semearPadraoBase, undefined);
+    assert.equal(padroes.caminhoSementeBase, undefined);
 });
 
 test('validarNomePadrao aceita o nome exato do padrão base', () => {
@@ -181,9 +169,9 @@ test('renomearPadrao renomeia o arquivo e atualiza a tag', () => {
         padroes.criarPadrao(dadosDir, 'laravel');
         const resultado = padroes.renomearPadrao(dadosDir, 'laravel', 'laravel-11');
         assert.deepEqual(resultado, { de: 'laravel', para: 'laravel-11' });
-        assert.equal(fs.existsSync(path.join(dadosDir, 'padroes', 'laravel.md')), false);
-        const texto = fs.readFileSync(path.join(dadosDir, 'padroes', 'laravel-11.md'), 'utf8');
-        assert.equal(texto.split('\n')[0], '<!-- padrão: laravel-11 -->');
+        assert.equal(fs.existsSync(path.join(dadosDir, 'laravel.md')), false);
+        const texto = fs.readFileSync(path.join(dadosDir, 'laravel-11.md'), 'utf8');
+        assert.equal(texto.split(/\r\n|\n/)[0], '<!-- padrão: laravel-11 -->');
         assert.deepEqual(padroes.listarPadroes(dadosDir).map((item) => item.nome), ['laravel-11']);
     } finally {
         limpar(dadosDir);
@@ -209,8 +197,8 @@ test('copiarPadrao duplica como -copia com a tag no nome novo', () => {
         padroes.criarPadrao(dadosDir, 'laravel', '# Padrões\n\n## 1. Nomes\n\n- Nomes em português.\n');
         const primeira = padroes.copiarPadrao(dadosDir, 'laravel');
         assert.deepEqual(primeira, { de: 'laravel', para: 'laravel-copia' });
-        const texto = fs.readFileSync(path.join(dadosDir, 'padroes', 'laravel-copia.md'), 'utf8');
-        assert.equal(texto.split('\n')[0], '<!-- padrão: laravel-copia -->');
+        const texto = fs.readFileSync(path.join(dadosDir, 'laravel-copia.md'), 'utf8');
+        assert.equal(texto.split(/\r\n|\n/)[0], '<!-- padrão: laravel-copia -->');
         assert.ok(texto.includes('Nomes em português.'));
         const segunda = padroes.copiarPadrao(dadosDir, 'laravel');
         assert.equal(segunda.para, 'laravel-copia-2');
@@ -331,12 +319,15 @@ test('aplicarPadrao copia o arquivo com a tag, registra o log e avisa nada sem r
         assert.equal(resultado.avisoDecisoes, false);
         assert.deepEqual(resultado.referencias, []);
         const texto = fs.readFileSync(path.join(contexto, 'padroes-projeto.md'), 'utf8');
-        assert.equal(texto.split('\n')[0], '<!-- padrão: laravel -->');
+        assert.equal(texto.split('\n')[0].replace(/\r$/, ''), '<!-- padrão: laravel -->');
+        // Padrão aplicado sai em CRLF, igual ao resto do contexto.
+        assert.ok(texto.includes('\r\n'));
+        assert.equal(/(?<!\r)\n/.test(texto), false);
         assert.ok(texto.includes('## 1. Nomes'));
         assert.equal(leitor.lerPadraoEmUso(path.join(contexto, 'padroes-projeto.md')), 'laravel');
         assert.equal(leitor.lerContextoCompleto(projeto).padraoEmUso, 'laravel');
         const log = leitor.lerLog(path.join(contexto, 'log.md'));
-        assert.match(log.entradas[0].texto, /Padrão laravel aplicado pelo Gerenciador/);
+        assert.match(log.entradas[0].texto, /Padrão laravel aplicado pelo usuário no Gerenciador/);
     } finally {
         limpar(dadosDir);
         limpar(raiz);
@@ -400,21 +391,21 @@ test('aplicarPadrao recusa quando o padroes-projeto.md mudou fora do app', () =>
     }
 });
 
-// ---------------------------------------------------------------- biblioteca no projeto (1.9.0)
+// ---------------------------------------------------------------- biblioteca no template (v-o)
 
-test('1.9.0: biblioteca-padroes é a própria biblioteca; outra pasta é dados', () => {
-    const raiz = montarDados();
+test('v-o: pastaPadroes é a biblioteca informada, sem fallback dados/padroes', () => {
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-biblioteca-'));
     try {
-        const biblioteca = path.join(raiz, 'biblioteca-padroes');
+        const biblioteca = path.join(raiz, 'template', 'contexto', 'biblioteca-padroes');
         assert.equal(padroes.pastaPadroes(biblioteca), biblioteca);
-        assert.equal(padroes.pastaPadroes(raiz), path.join(raiz, 'padroes'));
         // Criar/listar passando a pasta da biblioteca grava nela mesma,
-        // sem criar subpasta padroes/ dentro dela.
+        // sem criar subpasta padroes/ dentro dela nem dados/ ao lado.
         padroes.criarPadrao(biblioteca, 'laravel');
         assert.ok(fs.existsSync(path.join(biblioteca, 'laravel.md')));
         assert.equal(fs.existsSync(path.join(biblioteca, 'padroes')), false);
+        assert.equal(fs.existsSync(path.join(raiz, 'dados')), false);
         assert.deepEqual(padroes.listarPadroes(biblioteca).map((p) => p.nome), ['laravel']);
     } finally {
-        limpar(raiz);
+        limparFixture(raiz);
     }
 });

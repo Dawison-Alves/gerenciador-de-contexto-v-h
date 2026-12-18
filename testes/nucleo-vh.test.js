@@ -415,7 +415,7 @@ test('capturarAnotacoes prefixa ID e cria a pendência correspondente', () => {
     try {
         gravador.adicionarAnotacao(contexto, 'Verificar máscara de outro DDD');
         const resultado = gravador.capturarAnotacoes(contexto);
-        assert.deepEqual(resultado, { criadas: ['P-004'], paraAnalise: [] });
+        assert.deepEqual(resultado, { criadas: ['P-004'], paraAnalise: [], aviso: null });
         const estado = leitor.lerEstado(caminho(contexto, 'estado-atual.md'));
         assert.deepEqual(estado.anotacoes[1], { id: 'P-004', texto: 'Verificar máscara de outro DDD', linhas: ['Verificar máscara de outro DDD'] });
         const p = leitor.lerPendencias(caminho(contexto, 'pendencias.md'));
@@ -437,12 +437,12 @@ test('capturarAnotacoes manda para analise a pendência cuja anotação sumiu', 
         const texto = fs.readFileSync(caminhoEstado, 'utf8');
         fs.writeFileSync(caminhoEstado, texto.replace(/^- P-003 .*\n/m, ''));
         const resultado = gravador.capturarAnotacoes(contexto);
-        assert.deepEqual(resultado, { criadas: [], paraAnalise: ['P-003'] });
+        assert.deepEqual(resultado, { criadas: [], paraAnalise: ['P-003'], aviso: null });
         const p = leitor.lerPendencias(caminho(contexto, 'pendencias.md'));
         assert.equal(p.ativas.find((item) => item.id === 'P-003').status, 'analise');
         const log = leitor.lerLog(caminho(contexto, 'log.md'));
         assert.match(log.entradas[0].texto, /P-003/);
-        assert.match(log.entradas[0].texto, /analise/);
+        assert.match(log.entradas[0].texto, /analise pelo usuário no Gerenciador/);
     } finally {
         limpar(raiz);
     }
@@ -454,7 +454,7 @@ test('capturarAnotacoes sem nada a fazer não reescreve os arquivos', () => {
         const antesEstado = fs.readFileSync(caminho(contexto, 'estado-atual.md'), 'utf8');
         const antesPendencias = fs.readFileSync(caminho(contexto, 'pendencias.md'), 'utf8');
         const resultado = gravador.capturarAnotacoes(contexto);
-        assert.deepEqual(resultado, { criadas: [], paraAnalise: [] });
+        assert.deepEqual(resultado, { criadas: [], paraAnalise: [], aviso: null });
         assert.equal(fs.readFileSync(caminho(contexto, 'estado-atual.md'), 'utf8'), antesEstado);
         assert.equal(fs.readFileSync(caminho(contexto, 'pendencias.md'), 'utf8'), antesPendencias);
     } finally {

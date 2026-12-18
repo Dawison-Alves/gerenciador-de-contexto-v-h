@@ -9,14 +9,24 @@ const path = require('node:path');
 const leitor = require('../nucleo/leitor');
 const gravador = require('../nucleo/gravador');
 const padroes = require('../nucleo/padroes');
-const { montarFixture, limpar } = require('./fixture-veiculo');
+const { montarFixture, limpar: limparFixture } = require('./fixture-veiculo');
+
+function limpar(caminho) {
+    // montarDados devolve <temp>/biblioteca-padroes: limpa o temp inteiro.
+    limparFixture(path.basename(caminho) === 'biblioteca-padroes'
+        ? path.dirname(caminho)
+        : caminho);
+}
 
 function caminho(contexto, nome) {
     return path.join(contexto, nome);
 }
 
 function montarDados() {
-    return fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-dados-'));
+    // Biblioteca temporária injetada: as funções de padrões recebem a
+    // pasta da biblioteca, sem fallback para dados/padroes.
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-dados-'));
+    return path.join(raiz, 'biblioteca-padroes');
 }
 
 /** Hoje em America/Fortaleza (mesma regra do gravador). */
@@ -200,9 +210,9 @@ test('editarSecaoPadrao reescreve a seção inteira sem deixar continuação ór
             entradas: ['Nomes claros em português,\ncom exemplos.', 'Nova regra.'],
         });
         assert.deepEqual(resultado, { nome: 'laravel', secao: '1. Nomes e idioma', entradas: 2 });
-        const texto = fs.readFileSync(path.join(dadosDir, 'padroes', 'laravel.md'), 'utf8');
+        const texto = fs.readFileSync(path.join(dadosDir, 'laravel.md'), 'utf8');
         assert.ok(texto.includes('## 1. Nomes e idioma'));
-        assert.ok(texto.includes('- Nomes claros em português,\n  com exemplos.'));
+        assert.ok(texto.includes('- Nomes claros em português,\r\n  com exemplos.'));
         assert.ok(texto.includes('- Nova regra.'));
         assert.equal(texto.includes('obscuras.'), false);
         assert.equal(texto.includes('Sem abreviação.'), false);
@@ -253,12 +263,12 @@ test('editarItemPadrao preserva as continuações e excluirItemPadrao remove a e
             '',
         ].join('\n'));
         padroes.editarItemPadrao(dadosDir, 'laravel', '1. Nomes', 0, 'Nomes claros,\ncom exemplos.');
-        let texto = fs.readFileSync(path.join(dadosDir, 'padroes', 'laravel.md'), 'utf8');
-        assert.ok(texto.includes('- Nomes claros,\n  com exemplos.'));
+        let texto = fs.readFileSync(path.join(dadosDir, 'laravel.md'), 'utf8');
+        assert.ok(texto.includes('- Nomes claros,\r\n  com exemplos.'));
         assert.ok(texto.includes('- Sem abreviação.'));
         assert.equal(texto.includes('obscuras.'), false);
         padroes.excluirItemPadrao(dadosDir, 'laravel', '1. Nomes', 1);
-        texto = fs.readFileSync(path.join(dadosDir, 'padroes', 'laravel.md'), 'utf8');
+        texto = fs.readFileSync(path.join(dadosDir, 'laravel.md'), 'utf8');
         assert.equal(texto.includes('Sem abreviação.'), false);
         const lido = padroes.lerPadrao(dadosDir, 'laravel');
         assert.equal(lido.secoes[0].linhas.length, 1);
@@ -285,8 +295,8 @@ test('editarSecao reescreve a seção de decisoes.md e renomeia o título', () =
         assert.equal(resultado.secao, 'Dados');
         assert.equal(resultado.entradas, 2);
         const texto = fs.readFileSync(caminho(contexto, 'decisoes.md'), 'utf8');
-        assert.ok(texto.includes('## Dados\n'));
-        assert.ok(texto.includes('- D1: Email do cliente é único,\n  rejeitado quando repetido.'));
+        assert.ok(texto.includes('## Dados\r\n'));
+        assert.ok(texto.includes('- D1: Email do cliente é único,\r\n  rejeitado quando repetido.'));
         assert.ok(texto.includes('- D9: Cidade é obrigatória.'));
         assert.equal(texto.includes('Telefone é opcional'), false);
         const decisoes = leitor.lerDecisoes(caminho(contexto, 'decisoes.md'));
@@ -429,7 +439,7 @@ test('encerrarDia exige dia aberto e confirmação, fecha e registra no log', ()
         assert.equal(estado.yaml.status_dia, 'fechado');
         assert.notEqual(estado.yaml.ultima_atualizacao, null);
         const log = leitor.lerLog(caminho(contexto, 'log.md'));
-        assert.match(log.entradas[0].texto, /Dia .* encerrado/);
+        assert.match(log.entradas[0].texto, /Dia .* encerrado pelo usuário no Gerenciador/);
         const deNovo = gravador.encerrarDia(contexto, { confirmacaoHumana: true });
         assert.equal(deNovo.fechado, false);
         assert.match(deNovo.motivo, /já está fechado/);

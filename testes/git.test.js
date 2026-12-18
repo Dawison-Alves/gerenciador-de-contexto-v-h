@@ -13,6 +13,7 @@ const configuracaoProjeto = require('../nucleo/configuracao-projeto');
 const versionamento = require('../nucleo/versionamento');
 const git = require('../nucleo/git');
 const coerencia = require('../nucleo/coerencia-contexto');
+const modelo = require('../nucleo/modelo');
 
 function limpar(raiz) {
     fs.rmSync(raiz, { recursive: true, force: true });
@@ -174,7 +175,7 @@ test('versionamento: ler onde mora, consistência e aplicar (electron)', () => {
         assert.equal(depois.atual, '1.7.0');
         assert.equal(depois.consistente, true);
         assert.match(fs.readFileSync(path.join(raiz, 'CHANGELOG.md'), 'utf8'),
-            /## 1\.7\.0 — \d{4}-\d{2}-\d{2}\n\n- Área do git\./);
+            /## 1\.7\.0 — \d{4}-\d{2}-\d{2}\r\n\r\n- Área do git\./);
         // Aplicar de novo não duplica a entrada.
         versionamento.aplicarVersao(raiz, preconf, '1.7.0', '- Área do git.');
         const changelog = fs.readFileSync(path.join(raiz, 'CHANGELOG.md'), 'utf8');
@@ -377,7 +378,7 @@ test('1.8.3: Permissões e checkpoint por modo, sem seção separada, Funcioname
     const raiz = pastaTemporaria('gerenciador-contexto-vh-agents-areas-');
     try {
         const template = fs.readFileSync(
-            path.join(__dirname, '..', 'modelo-contexto', 'AGENTS.md'), 'utf8',
+            path.join(__dirname, '..', 'template', 'AGENTS-automatico.md'), 'utf8',
         ).replace(/\r\n/g, '\n');
         // Projeto antigo: Autorização, Protocolos e a seção gerenciada
         // da 1.8.2 convivendo com os textos automáticos (a contradição).
@@ -391,7 +392,8 @@ test('1.8.3: Permissões e checkpoint por modo, sem seção separada, Funcioname
                 + '<!-- gerenciador:fim git-e-versionamento -->\n\n'
                 + '# Funcionamento do contexto');
         fs.writeFileSync(path.join(raiz, 'AGENTS.md'), antigo);
-        const funcionamento = (texto) => texto.slice(texto.indexOf('# Funcionamento do contexto'));
+        const funcionamento = (texto) => texto.replace(/\r\n/g, '\n')
+            .slice(texto.replace(/\r\n/g, '\n').indexOf('# Funcionamento do contexto'));
         const config = { tipo: 'laravel', estagio: 'alfa', modoAgente: 'manual' };
         const resultado = configuracaoProjeto.reescreverAgents(
             raiz, config, preconfiguracoes.lerPreconfiguracao('laravel'),
@@ -407,7 +409,7 @@ test('1.8.3: Permissões e checkpoint por modo, sem seção separada, Funcioname
         assert.match(texto, /o agente não executa git/);
         assert.equal(texto.includes('controla o repositório'), false);
         assert.match(texto, /cada alteração vira uma tarefa de commit na fila/);
-        assert.match(texto, /fecha a última tarefa\ncomo `commit\+push`/);
+        assert.match(texto, /fecha a última tarefa\r\ncomo `commit\+push`/);
         // O resto das Permissões e o Funcionamento ficam byte a byte.
         assert.match(texto, /migrations\/banco, instalar ou/);
         assert.equal(funcionamento(texto), funcionamento(template));
@@ -436,10 +438,11 @@ test('1.8.3: Permissões e checkpoint por modo, sem seção separada, Funcioname
 /* ---------- 1.8.2: modo de agente, coerência e bug da fila ---------- */
 
 function criarProjetoComContexto() {
+    // Projeto aplicado a partir do template completo, no modo
+    // automático (o padrão): AGENTS automático, sem fila, mapa sem
+    // resíduo dela.
     const raiz = pastaTemporaria('gerenciador-contexto-vh-coerencia-');
-    const modelo = path.join(__dirname, '..', 'modelo-contexto');
-    fs.cpSync(path.join(modelo, 'contexto'), path.join(raiz, 'contexto'), { recursive: true });
-    fs.copyFileSync(path.join(modelo, 'AGENTS.md'), path.join(raiz, 'AGENTS.md'));
+    modelo.instalarContexto(raiz, { modoAgente: 'automatico' });
     return raiz;
 }
 
@@ -496,7 +499,7 @@ test('1.8.2: coerência — automático sem fila/mapa/regra; manual cria os trê
         const contexto = path.join(raiz, 'contexto');
         const mapaAntes = fs.readFileSync(path.join(contexto, 'mapa.md'), 'utf8');
         const agentsAntes = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
-        // Template (padrão Automático): sem fila e sem resíduo no mapa/AGENTS.
+        // Aplicado automático: sem fila e sem resíduo no mapa/AGENTS.
         assert.equal(fs.existsSync(path.join(contexto, 'fila-git.md')), false);
         assert.equal(mapaAntes.includes('fila-git'), false);
         assert.equal(agentsAntes.includes('fila-git'), false);
@@ -517,8 +520,8 @@ test('1.8.2: coerência — automático sem fila/mapa/regra; manual cria os trê
         assert.match(fila, /Formato de cada tarefa/);
         assert.deepEqual(filaGit.interpretarFila(fila), []); // exemplo em blockquote não é tarefa
         const mapaManual = fs.readFileSync(path.join(contexto, 'mapa.md'), 'utf8');
-        assert.match(mapaManual, /`pendencias\.md`, `fila-git\.md`,/);
-        assert.match(mapaManual, /\| tarefas de git preparadas pelo agente \(fila\) \| `fila-git\.md` \|/);
+        assert.match(mapaManual, /No modo manual,\r?\n  também `fila-git\.md`;/);
+        assert.match(mapaManual, /\| tarefas de git a executar \(só no modo manual\) \| `fila-git\.md` \|/);
         const agentsManual = fs.readFileSync(path.join(raiz, 'AGENTS.md'), 'utf8');
         assert.match(agentsManual, /o agente não executa git/);
         assert.match(agentsManual, /modo do agente Manual/);
@@ -587,7 +590,8 @@ test('1.8.2: excluir tarefa preserva cabeçalho e exemplo byte a byte (regressã
         assert.equal(filaGit.lerFila(contexto).tarefas.length, 1);
         assert.equal(filaGit.removerTarefa(contexto, 'G-001'), true);
         const depois = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
-        assert.equal(depois, filaGit.CABECALHO + '\n');
+        // Conteúdo preservado; quebras normalizadas para CRLF.
+        assert.equal(depois, filaGit.paraCrlf(filaGit.CABECALHO + '\n'));
         assert.match(depois, /Formato de cada tarefa/);
         assert.equal(depois.includes('README.mduivos'), false);
 
@@ -596,32 +600,92 @@ test('1.8.2: excluir tarefa preserva cabeçalho e exemplo byte a byte (regressã
         filaGit.adicionarTarefa(contexto, { tipo: 'commit', mensagem: 'fix: y', arquivos: ['b.js'] });
         assert.equal(filaGit.marcarFalha(contexto, 'G-001', 'push recusado'), true);
         let texto = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
-        assert.equal(texto.startsWith(filaGit.CABECALHO), true);
-        assert.match(texto, /## G-001 — commit\n- Status: falhou\n- Erro: push recusado\n- Mensagem: fix: x/);
-        assert.match(texto, /## G-002 — commit\n- Status: preparada\n- Mensagem: fix: y/);
+        assert.equal(texto.startsWith(filaGit.paraCrlf(filaGit.CABECALHO)), true);
+        assert.match(texto, /## G-001 — commit\r\n- Status: falhou\r\n- Erro: push recusado\r\n- Mensagem: fix: x/);
+        assert.match(texto, /## G-002 — commit\r\n- Status: preparada\r\n- Mensagem: fix: y/);
         assert.equal(filaGit.removerTarefa(contexto, 'G-001'), true);
         texto = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
-        assert.equal(texto, filaGit.CABECALHO + '\n'
-            + '## G-002 — commit\n- Status: preparada\n- Mensagem: fix: y\n- Arquivos: b.js\n');
+        assert.equal(texto, filaGit.paraCrlf(filaGit.CABECALHO + '\n'
+            + '## G-002 — commit\n- Status: preparada\n- Mensagem: fix: y\n- Arquivos: b.js\n'));
     } finally {
         limpar(contexto);
     }
 });
 
-test('1.8.2: template coerente — sem fila, sem placeholder, sem linha vazia', () => {
-    const modelo = path.join(__dirname, '..', 'modelo-contexto', 'contexto');
-    assert.equal(fs.existsSync(path.join(modelo, 'fila-git.md')), false);
-    const mapa = fs.readFileSync(path.join(modelo, 'mapa.md'), 'utf8');
-    assert.equal(mapa.includes('fila-git'), false);
+test('v-o: template completo — dois AGENTS, fila, padrões e biblioteca dentro dele', () => {
+    const modeloDir = path.join(__dirname, '..', 'template');
+    const contextoModelo = path.join(modeloDir, 'contexto');
+    // Única diferença template × aplicado: o template tem os dois
+    // AGENTS e a pasta biblioteca-padroes.
+    assert.equal(fs.existsSync(path.join(modeloDir, 'AGENTS.md')), false);
+    const manual = fs.readFileSync(path.join(modeloDir, 'AGENTS-manual.md'), 'utf8');
+    const automatico = fs.readFileSync(path.join(modeloDir, 'AGENTS-automatico.md'), 'utf8');
+    assert.equal(manual.split(/\r\n|\n/)[0], '<!-- Versão do contexto: v-o-manual -->');
+    assert.equal(automatico.split(/\r\n|\n/)[0], '<!-- Versão do contexto: v-o-automatico -->');
+    assert.equal(automatico.includes('fila-git'), false);
+    assert.ok(fs.existsSync(path.join(contextoModelo, 'biblioteca-padroes', 'Laravel sem Vite - Tailwind.md')));
+    assert.equal(fs.existsSync(path.join(modeloDir, 'biblioteca-padroes')), false);
+    assert.equal(fs.existsSync(path.join(contextoModelo, 'padroes-projeto.md')), false);
+    assert.equal(fs.existsSync(path.join(__dirname, '..', 'biblioteca-padroes')), false);
+    // Contexto completo, incluindo fila e padroes-projeto.
+    for (const arquivo of ['mapa.md', 'estado-atual.md', 'pendencias.md', 'decisoes.md',
+        'armadilhas.md', 'log.md', 'fila-git.md',
+        'telas/_modelo-tela.md', 'ferramentas/checar-sincronia.js', 'arquivo/.gitkeep']) {
+        assert.ok(fs.existsSync(path.join(contextoModelo, arquivo)), arquivo);
+    }
+    // Cabeçalho da fila do template idêntico ao gerado por
+    // nucleo/fila-git.js (tipos do padrão genérico pré-alfa), sem o
+    // "sempre limpo" antigo e com a tarefa pendente não commitada.
+    const fila = fs.readFileSync(path.join(contextoModelo, 'fila-git.md'), 'utf8')
+        .replace(/\r\n/g, '\n');
+    assert.equal(fila, filaGit.cabecalhoFila(filaGit.tiposPermitidos('pre-alfa', 'tag')) + '\n');
+    assert.equal(fila.includes('sempre limpo'), false);
+    assert.match(fila, /não commitada/);
+    assert.match(fila, /não se descarta/);
+    assert.match(fila, /fim de tarefa coerente e no checkpoint/);
+    // padroes-projeto do template: cópia padrão do padrão base, com tag.
+    const padroesProjeto = fs.readFileSync(path.join(contextoModelo, 'biblioteca-padroes', 'Laravel sem Vite - Tailwind.md'), 'utf8');
+    assert.equal(padroesProjeto.split(/\r\n|\n/)[0],
+        '<!-- padrão: Laravel sem Vite - Tailwind -->');
+    const mapa = fs.readFileSync(path.join(contextoModelo, 'mapa.md'), 'utf8');
     assert.equal(mapa.includes('[node_modules/'), false);
-    assert.match(mapa, /`node_modules\/`, `vendor\/`,/);
+    assert.match(mapa, /`node_modules\/`,\r?\n`vendor\/`, `dist\/`,/);
     assert.match(mapa, /default em\r?\n  `padroes-projeto\.md`; desvio ou particularidade em `decisoes\.md`/);
     assert.match(mapa, /Sem repositório git na pasta/);
     // CHANGELOG no mapa: onde mora e quando nasce.
     assert.match(mapa, /`CHANGELOG\.md` na raiz do projeto — nasce na primeira versão/);
     assert.match(mapa, /\| o que mudou em cada versão \| `CHANGELOG\.md`/);
-    const pendencias = fs.readFileSync(path.join(modelo, 'pendencias.md'), 'utf8');
+    const pendencias = fs.readFileSync(path.join(contextoModelo, 'pendencias.md'), 'utf8');
     assert.equal(/^\|[\s|]*\|$/m.test(pendencias), false);
+});
+
+test('v-o: mapaComFila/mapaSemFila sobre o mapa do template, sem duplicar nem resíduo', () => {
+    const mapa = fs.readFileSync(
+        path.join(__dirname, '..', 'template', 'contexto', 'mapa.md'), 'utf8',
+    );
+    assert.equal(coerencia.mapaComFila(mapa), mapa);
+    const sem = coerencia.mapaSemFila(mapa);
+    assert.equal(sem.includes('fila-git'), false);
+    assert.equal(coerencia.mapaSemFila(sem), sem);
+    assert.equal(coerencia.mapaComFila(sem), mapa);
+    assert.equal(coerencia.mapaComFila(coerencia.mapaComFila(sem)), mapa);
+});
+
+test('v-o: marcador migra de vh-2 para v-o e o bloco manual traz a tarefa não commitada', () => {
+    for (const legado of ['vh-2', 'vh-2-manual', 'vh-2-automático', 'vh-2-automatico',
+        'v-o', 'v-o-manual', 'v-o-automático']) {
+        const texto = '<!-- Versão do contexto: ' + legado + ' -->\n\n# Meu projeto\n';
+        const manual = configuracaoProjeto.montarAgentsGerenciado(
+            texto, { modoAgente: 'manual' }, null);
+        assert.equal(manual.split(/\r\n|\n/)[0], '<!-- Versão do contexto: v-o-manual -->', legado);
+        assert.match(manual, /alteração não commitada na fila: não é sujeira, não se descarta/);
+        assert.match(manual, /e não se apaga por conta própria/);
+        const automatico = configuracaoProjeto.montarAgentsGerenciado(
+            manual, { modoAgente: 'automatico' }, null);
+        assert.equal(automatico.split(/\r\n|\n/)[0],
+            '<!-- Versão do contexto: v-o-automatico -->', legado);
+        assert.equal(automatico.includes('fila-git'), false);
+    }
 });
 
 test('1.8.3: cabeçalho da fila por estágio/tipo e atualização preservando tarefas', () => {
@@ -657,8 +721,12 @@ test('1.8.3: cabeçalho da fila por estágio/tipo e atualização preservando ta
         coerencia.aplicarCoerencia(raiz, alfa, preconfiguracoes.lerPreconfiguracao('electron'));
         fila = fs.readFileSync(path.join(contexto, 'fila-git.md'), 'utf8');
         assert.match(fila, /> Tipos: commit, commit\+push, versao, tag, release\./);
+        // Fila criada, com tarefa adicionada e cabeçalho atualizado:
+        // sempre CRLF, nenhuma quebra LF solta.
+        assert.ok(fila.includes('\r\n'));
+        assert.equal(/(?<!\r)\n/.test(fila), false);
         assert.deepEqual(filaGit.lerFila(contexto).tarefas, tarefaAntes);
-        assert.match(fila, /## G-001 — commit\n- Status: preparada\n- Mensagem: feat: x/);
+        assert.match(fila, /## G-001 — commit\r\n- Status: preparada\r\n- Mensagem: feat: x/);
     } finally {
         limpar(raiz);
     }

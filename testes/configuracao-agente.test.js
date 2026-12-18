@@ -11,7 +11,7 @@ const agente = require('../nucleo/configuracao-agente');
 /** O template do próprio repo é a fixture: a configuração padrão é a de hoje. */
 function textoTemplate() {
     return fs.readFileSync(
-        path.join(__dirname, '..', 'modelo-contexto', 'AGENTS.md'),
+        path.join(__dirname, '..', 'template', 'AGENTS-automatico.md'),
         'utf8',
     );
 }
@@ -28,11 +28,14 @@ test('1.8.3: template — Permissões e Comandos, sem seção separada', () => {
     assert.equal(texto.includes('git-e-versionamento'), false);
     assert.equal(texto.includes('fila-git'), false);
     assert.equal(texto.includes('Git e versionamento (configurado pelo Gerenciador'), false);
+    // O template é completo: o mapa dele cita a fila como condicional
+    // ao modo manual (a instalação automática tira o resíduo).
     const mapa = fs.readFileSync(
-        path.join(__dirname, '..', 'modelo-contexto', 'contexto', 'mapa.md'),
+        path.join(__dirname, '..', 'template', 'contexto', 'mapa.md'),
         'utf8',
     );
-    assert.equal(mapa.includes('fila-git'), false);
+    assert.equal(mapa.includes('No modo manual,'), true);
+    assert.equal(mapa.includes('`fila-git.md`'), true);
 });
 
 test('1.8.0: dividir e juntar seções reproduz o arquivo exatamente', () => {
@@ -168,7 +171,7 @@ test('1.8.0: aplicar grava no projeto, preserva CRLF e não grava sem mudança',
 
 test('1.8.1: template reorganizado nas três áreas, regras preservadas', () => {
     const texto = textoTemplate().replace(/\r\n/g, '\n');
-    assert.equal(texto.split('\n')[0], '<!-- Versão do contexto: vh-2 -->');
+    assert.equal(texto.split('\n')[0], '<!-- Versão do contexto: v-o-automatico -->');
     const secoes = agente.dividirSecoes(texto);
     assert.equal(agente.juntarSecoes(secoes), texto);
     const areas = secoes.filter((secao) => secao.cabecalho).map((secao) => secao.titulo);
@@ -198,7 +201,7 @@ test('1.8.1: template reorganizado nas três áreas, regras preservadas', () => 
         'Sessão é a conversa; dia de trabalho é a jornada',
         '**Início de sessão (automático):**',
         'Um dono por informação (tabela em `contexto/mapa.md`).',
-        '- **Precedência:** `Decisões` vence `Padrões`.',
+        '- **Precedência:** `Decisões` vence `Padrões` no conflito registrado com',
     ]) {
         assert.equal(texto.includes(trecho), true, trecho);
     }

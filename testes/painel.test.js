@@ -554,7 +554,7 @@ test('1.6.1: telas simples em janela pequena, botões dentro dela', () => {
     assert.equal(acoesDaAbaSrc.includes("case 'projetos'"), false);
     // Instalar fica numa janela pequena e discreta no centro, com os botões dentro.
     assert.equal(fonte.includes('janela-simples'), true);
-    assert.equal(fonte.includes("botaoAcao('Instalar contexto limpo (vh-2)'"), true);
+    assert.equal(fonte.includes("botaoAcao('Instalar contexto limpo (v-o)'"), true);
     assert.equal(fonte.includes("botaoAcao('Instalar guia de projeto vazio'"), true);
     // Sobre tem os botões de atualização dentro da própria tela.
     assert.equal(fonte.includes("botaoAcao('Verificar atualizações'"), true);

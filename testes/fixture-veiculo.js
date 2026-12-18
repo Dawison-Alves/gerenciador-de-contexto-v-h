@@ -2,8 +2,8 @@
 
 // Fixture autocontida do projeto-veículo "Cadastro de Clientes".
 //
-// Monta um contexto vh-2 completo num diretório temporário, a partir do
-// template do próprio repositório (`modelo-contexto/`, formato vh-2 em
+// Monta um contexto completo num diretório temporário, a partir do
+// template do próprio repositório (`template/`, formato v-o em
 // branco) e do conteúdo do projeto-veículo embutido abaixo. Nenhum teste
 // pode depender de arquivos fora do repositório: antes desta correção a
 // fixture era copiada de um diretório fora do repositório, que só existe
@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const TEMPLATE = path.resolve(__dirname, '..', 'modelo-contexto', 'contexto');
+const TEMPLATE = path.resolve(__dirname, '..', 'template', 'contexto');
 
 // Conteúdo do projeto-veículo. Duas linhas que citavam caminhos da máquina
 // de desenvolvimento foram adaptadas para comandos genéricos; nenhum teste
@@ -442,12 +442,15 @@ const CONTEUDO_VEICULO = {
     ].join('\n') + '\n',
 };
 
-/** Copia o template vh-2 para um diretório temporário e aplica o conteúdo do veículo. */
+/** Copia o template v-o para um diretório temporário e aplica o conteúdo do veículo. */
 function montarFixture() {
     const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'gerenciador-contexto-vh-'));
     const projeto = path.join(raiz, 'projeto');
     const contexto = path.join(projeto, 'contexto');
     fs.cpSync(TEMPLATE, contexto, { recursive: true });
+    // O veículo é um projeto aplicado no modo automático: sem fila
+    // (o template completo traz a fila; o aplicado automático, não).
+    fs.rmSync(path.join(contexto, 'fila-git.md'), { force: true });
     for (const [relativo, texto] of Object.entries(CONTEUDO_VEICULO)) {
         fs.writeFileSync(path.join(contexto, relativo), texto);
     }

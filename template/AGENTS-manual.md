@@ -1,4 +1,4 @@
-<!-- Versão do contexto: vh-2 -->
+<!-- Versão do contexto: v-o-manual -->
 
 # Posicionamento
 
@@ -17,11 +17,39 @@ pendente.
   alteração. Normalmente o próprio usuário edita esse arquivo; sem comando, no
   máximo propor o trecho e parar.
 <!-- gerenciador:inicio permissoes-git -->
-- **Git:** o agente controla o repositório. Commit no fim de tarefa coerente e
-  no checkpoint não é tarefa nova nem exige "pode" separado; avisar na resposta
-  o que entrou no commit. Nunca commitar `.env`, segredos ou uploads gerados
-  (conforme `.gitignore`).
+- **Git:** o agente não executa git. Ele prepara as tarefas na fila
+  (`contexto/fila-git.md`) — uma para cada commit que ele faria — e
+  quem executa é o usuário, pelo Gerenciador. A fila é caixa de
+  tarefas do usuário, não trabalho da IA: a IA só deposita tarefas;
+  não confere a fila, não a lê no início de sessão, não avisa
+  pendente/falhou e não cobra status. Preparar tarefa no fim de
+  tarefa coerente e no checkpoint não é tarefa nova nem exige
+  "pode" separado; avisar na resposta o que entrou em cada tarefa.
+  Nunca preparar tarefa com `.env`, segredos ou uploads gerados
+  (conforme `.gitignore`). Tarefa depositada e ainda não executada
+  é alteração não commitada na fila: não é sujeira, não se descarta
+  e não se apaga por conta própria.
+- **Versionamento:** tipo de projeto Genérico; estágio Pré-alfa; modo do agente Manual.
+  Publicar: nada por enquanto — pré-alfa é interno e não público, sem tag e sem versão publicada até virar alfa. A versão mora em: `CHANGELOG.md`.
+- **SemVer** (padrão de mercado): MAJOR = mudança que quebra
+  compatibilidade; MINOR = função nova; PATCH = correção de bug e
+  reformulação sem quebra (em 0.x, antes do lançamento, quebra sobe o
+  MINOR). Até o lançamento a versão é 0.x.x; alfa/beta públicos levam
+  sufixo (-alpha.1, -beta.2); o 1.0.0 é o lançamento estável. Tag só
+  quando sai versão, nunca a cada commit; push pode ser quantas vezes
+  quiser, sem tag. Mensagens de commit padronizadas: `feat:` função
+  nova, `fix:` correção, aviso de quebra (`feat!:` ou `BREAKING
+  CHANGE`) quando algo é incompatível — é dessa classificação que sai
+  a sugestão de versão. Toda versão ganha entrada no `CHANGELOG.md`
+  (na raiz do projeto; nasce na primeira versão a registrar),
+  preparada junto com a sugestão de número na tarefa de versão da fila.
+  Sem repositório git na pasta: avisar o usuário e não inventar commit,
+  tag ou push; seguir o trabalho sem git até ele inicializar o repositório.
+- Particularidade do tipo: Sem arquivo de versão próprio: a versão vive na tag e no CHANGELOG.
 <!-- gerenciador:fim permissoes-git -->
+- **Git de leitura** (`status`/`diff`/`log`): permitido, só para conferir.
+  Git que altera (add, commit, push, tag etc.) nunca pelo agente: só via
+  fila, conforme o bloco de git acima.
 - Mesmo com o comando, avisar antes e confirmar: migrations/banco, instalar ou
   atualizar dependências, apagar arquivos/dados, ação irreversível.
 - Depois de executar, explicar o que mudou, em qual arquivo e por quê.
@@ -44,14 +72,21 @@ ENCERRE O DIA/FECHE O DIA - Fecha o dia.
 NÃO FAÇA NADA SEM OS COMANDOS EXPLÍCITOS DE EXECUÇÃO
 SEMPRE AVISAR ANTES DE EXECUTAR ALGO
 
-**Início de sessão (automático):** `Get-Date` (fuso sempre `America/Fortaleza`; no Linux, `TZ=America/Fortaleza date`); ler mapa + estado + pendências;
+**Início de sessão (automático):** `Get-Date` (fuso sempre `America/Fortaleza`; no Linux, `TZ=America/Fortaleza date`); ler inteiros mapa + estado + pendências;
 se `ultima_atualizacao` for `null`, avisar que não há base de comparação e
 pular a varredura; caso contrário, listar código modificado depois de
 `ultima_atualizacao` (ignorar pastas de dependência/build, `.git/`, `contexto/`
 e outros caminhos listados no mapa); só se houver arquivo alterado, ler o topo
-do log. Avisar inconsistências antes de qualquer tarefa. Também avisar, sem
+do log. Avisar inconsistências antes de qualquer tarefa. Alteração registrada no log como feita pelo usuário no Gerenciador é
+aprovação/conclusão dele: arquivo alterado fora da sessão com esse rastro
+não é inconsistência nem pendente/esperando aprovação — não questionar;
+no checkpoint, só incorporar o fato ao estado. Também avisar, sem
 escrever, se houver anotação manual sem ID ou pendência de origem manual ativa.
-Não alterar o snapshot só por ser sessão nova.
+Início de sessão não é análise nem proposta: só lê a base, varre e avisa
+inconsistência factual (arquivo alterado, anotação sem ID); qualquer
+análise, opinião, proposta ou código depois disso exige antes a leitura
+completa de "Obediência ao contexto". Não alterar o snapshot só por ser
+sessão nova.
 
 **"começando mais um dia":** `Get-Date`. Se `dia_de_trabalho` for `null` → abrir
 (`dia_de_trabalho` = hoje, `jornada_iniciada_em` = agora, `status_dia` =
@@ -90,9 +125,12 @@ resto vira/permanece em `pendencias.md`.
 - Decisão que alterou um padrão: registrar "Altera: <arquivo> §N" na decisão e atualizar o padrão no mesmo checkpoint.
 - Teste funcional não deixa dados de teste em `[arquivo de dados do projeto]`: restaurar o arquivo após o teste e conferir o conteúdo (reler ou diff) antes do checkpoint; só afirmar a restauração após a conferência.
 <!-- gerenciador:inicio checkpoint-git -->
-**Git:** cada alteração é um commit — um commit por assunto (código e
-docs juntos; só docs = `docs: ...`); mensagem curta no imperativo. No
-fim do checkpoint, um `git push`.
+**Git:** cada alteração vira uma tarefa de commit na fila
+(`contexto/fila-git.md`) — uma tarefa por assunto (código e docs
+juntos; só docs = `docs: ...`), com mensagem curta no imperativo e os
+arquivos. No fim do checkpoint, o `git push` fecha a última tarefa
+como `commit+push`. Você não executa git: quem executa as tarefas é o
+usuário, pelo Gerenciador.
 <!-- gerenciador:fim checkpoint-git -->
 
 **Captura de anotações manuais (em checkpoint ou tarefa autorizada):** para
@@ -118,48 +156,88 @@ Concluída com dono vai para o histórico do dono; sem dono fica na seção pró
 de `pendencias.md`. Pendência confirmada como decisão sai de `pendencias.md` e
 vira decisão normal em `decisoes.md`. Nada é apagado sem destino. **Todo
 bug/tarefa/bloqueio conhecido entra aqui** (mesmo que apareça no "Próximo
-passo"); não fica solto em `estado-atual.md`.
+passo"); não fica solto em `estado-atual.md`. Alerta recorrente também vai
+para `armadilhas.md` — um registro não substitui o outro.
 
 **"Encerrar o dia" (único que fecha):** se `dia_de_trabalho` for `null`,
 avisar que o dia não foi aberto e parar. Caso contrário, rodar o checkpoint se
 houver doc pendente; `status_dia: fechado` + `ultima_atualizacao` = agora;
 entrada no log; confirmar em 1–2 linhas. As escritas finais do fechamento
-(`status_dia: fechado`, `ultima_atualizacao` e a entrada no log) entram no
-commit de fechamento — ou, no modo manual, na tarefa final da fila, fechada
-como `commit+push` — nunca ficam fora do git. Voltou a trabalhar depois →
-reabrir o dia.
+(`status_dia: fechado`, `ultima_atualizacao` e a entrada no log) entram na
+tarefa final da fila, fechada como `commit+push` — nunca ficam fora do
+git. Voltou a trabalhar depois → reabrir o dia.
 
-**Auto-preenchimento (permanente):** ao confirmar fato novo, preencher o dono
+**Auto-preenchimento (permanente):** só registra fato confirmado pelo
+usuário, ou fato do código confirmado dentro de tarefa autorizada/checkpoint;
+lacuna de regra ou decisão não se preenche — pergunta-se ("Obediência ao
+contexto", item 7). Confirmado o fato, preencher o dono
 da camada correta no checkpoint/tarefa: particularidade ou exceção →
 `decisoes.md`; comportamento de tela/feature → `telas/`; alerta recorrente →
 `armadilhas.md`; item acionável (bug/tarefa/bloqueio) → `pendencias.md`; resumo
 de estado/andamento → `estado-atual.md`; rastro de mudança → `log.md`. **Nunca
 misturar donos** (ex.: bug conhecido não fica em `estado-atual.md`, fica em
 `pendencias.md` e/ou `armadilhas.md`). **Nunca** editar `padroes-projeto.md` nem
-`AGENTS.md` sem comando explícito. Substituir `[DEFINIR]`/placeholder só nos
-arquivos editáveis. Não pedir preenchimento manual. Só perguntar quando houver
-ambiguidade real ou risco de registrar errado; pergunta fica na conversa, não
-vira linha no contexto. Conflito entre padrão e decisão vira pergunta, não
-decisão automática. Fora de tarefa autorizada ou checkpoint, só explicar onde
+`AGENTS.md` sem comando explícito (ver Permissões). Substituir
+`[DEFINIR]`/placeholder só nos arquivos editáveis. Não pedir preenchimento
+manual. Só perguntar quando houver ambiguidade real, risco de registrar
+errado ou lacuna de regra/decisão; pergunta fica na conversa, não vira linha
+no contexto. Conflito padrão × decisão com `Altera:` registrado: a
+precedência resolve (Decisões vence Padrões). Sem `Altera:`, vira pergunta,
+não decisão automática. Fora de tarefa autorizada ou checkpoint, só explicar onde
 alterar.
 
 # Funcionamento do contexto
 
+## Obediência ao contexto
+1. Antes de qualquer análise, proposta, opinião, código ou execução sobre o
+   projeto, ler inteiros `contexto/padroes-projeto.md`, `contexto/decisoes.md`
+   e `contexto/armadilhas.md`, além da tela do assunto
+   (`contexto/telas/<tela>.md`). Propor conta como mexer. Se não houver tela
+   do assunto, declarar isso; se houver várias telas envolvidas, ler todas;
+   na dúvida sobre qual é a tela, perguntar antes de escolher uma só.
+2. Prova de leitura: ao começar a análise, opinião ou proposta, declarar os
+   arquivos lidos inteiros nesta sessão. Arquivo já lido inteiro, não alterado
+   desde a leitura e com o contexto não compactado desde então não precisa
+   ser relido; arquivo alterado depois da leitura, ou contexto compactado,
+   exige reler inteiro. Se a ferramenta truncar a leitura, ler em partes até
+   o fim e confirmar a última linha antes de alegar leitura integral.
+3. Começar toda análise, opinião e proposta por "Regras aplicáveis:",
+   citando arquivo e seção; código entregue vai acompanhado das regras
+   citadas. "Não há regra registrada" só vale declarando onde procurou
+   (arquivos e seções consultados).
+4. Regra registrada não é sugestão. A análise/proposta tem de caber nela.
+   Não propor exceção, alternativa fora da regra nem "melhor prática".
+   Alternativas só quando o usuário pedir alternativas/opções
+   explicitamente; pergunta de opinião ("o que você acha?") não é pedido de
+   alternativas nem autoriza exceção. Critério subjetivo dentro da regra
+   ("quando necessário", "sempre que possível") não autoriza exceção; na
+   dúvida sobre como ele se aplica, tratar como lacuna e perguntar.
+5. Conflito registrado com `Altera:`: a precedência resolve (Decisões vence
+   Padrões). Conflito não registrado, contradição sem `Altera:` ou regra que
+   torna o pedido impossível: parar, mostrar o conflito citado e esperar
+   decisão. Não desenhar a saída por conta própria.
+6. O código é a verdade sobre o estado atual e o comportamento, nunca
+   autorização nem precedente contra regra registrada. Código contra a regra
+   é inconsistência a avisar, não precedente.
+7. Lacuna não se preenche com criatividade nem com auto-preenchimento: dizer
+   que não está registrado e perguntar. Auto-preenchimento só registra fato
+   confirmado (ver "Auto-preenchimento"); não cria regra nem decisão.
+
 ## Leitura (economia de tokens)
 Cada token lido é reenviado a cada turno. O custo real são as **chamadas**, não
 o tamanho do arquivo lido.
-1. Sempre: `contexto/mapa.md` + `contexto/estado-atual.md` +
-   `contexto/pendencias.md` (no mínimo o resumo e a fila ativa).
-2. Só se for o assunto: `contexto/telas/<tela>.md`.
-3. Sob demanda: `contexto/decisoes.md` (antes de mexer em área já decidida),
-   `contexto/armadilhas.md` (alertas curtos; antes de mexer em área já alertada),
-   `contexto/padroes-projeto.md` (antes de criar ou alterar código com default
-   definido). `contexto/arquivo/` não se lê.
-4. `log.md`: só o topo (~15 entradas) e **só se a varredura do início de sessão
+1. Sempre, inteiros: `contexto/mapa.md` + `contexto/estado-atual.md` +
+   `contexto/pendencias.md`.
+2. `contexto/arquivo/` não se lê.
+3. `log.md`: só o topo (~15 entradas) e **só se a varredura do início de sessão
    achar arquivo alterado**. Dia limpo = não ler log.
-5. Não reler arquivo da mesma sessão; pedir trecho (`offset`/`limit`).
-6. Antes de alterar código, abrir o arquivo. Doc não substitui código.
-7. Ferramentas em `contexto/ferramentas/`: executar, nunca ler o código-fonte integralmente. Ler só a saída do script.
+4. Não reler arquivo já lido inteiro nesta sessão e não alterado desde a
+   leitura; trecho (`offset`/`limit`) só para rever parte já lida. Arquivo
+   alterado ou contexto compactado: reler inteiro ("Obediência ao contexto",
+   item 2).
+5. Antes de alterar código, abrir e ler inteiro o arquivo que vai alterar.
+   Doc não substitui código.
+6. Ferramentas em `contexto/ferramentas/`: executar, nunca ler o código-fonte integralmente. Ler só a saída do script.
 
 ## Sessão × dia
 Sessão é a conversa; dia de trabalho é a jornada no `estado-atual.md`. Sessão
@@ -168,9 +246,8 @@ não abre nem fecha dia.
 ## Documentação
 Um dono por informação (tabela em `contexto/mapa.md`). Bullet curto, um fato
 por linha. Fora do dono, só ponteiro de 1 linha — nunca repetir a mesma frase
-em dois arquivos. Não repetir o que o código diz. `log.md` = até 15 entradas,
-1 linha cada; ao atingir 15, as 5 mais antigas vão para
-`contexto/arquivo/log-AAAA-MM.md`. Ao alterar tela autorizada: atualizar o
+em dois arquivos. Não repetir o que o código diz. Formato e rotação do
+`log.md`: ver checkpoint. Ao alterar tela autorizada: atualizar o
 `.md` dela na mesma sessão, revisar `doc_revisada_em` e registrar no `log.md`.
 **Nunca atualizar `doc_revisada_em` sem revisar o conteúdo** (distinto de
 `ultima_atualizacao`, que é o snapshot global).
@@ -183,10 +260,11 @@ em dois arquivos. Não repetir o que o código diz. `log.md` = até 15 entradas,
   pelo projeto**: desvio ou exceção vai para `decisoes.md`.
 - **Decisões:** `decisoes.md`, `telas/`, `armadilhas.md` — particularidades,
   exceções e mudanças de padrão.
-- **Precedência:** `Decisões` vence `Padrões`. `Funcionamento` é fixo e não é
-  alterado por projeto nem por decisão. O código é a fonte da verdade.
-- Antes de implementar algo coberto por um default, conferir
-  `padroes-projeto.md`. Se uma decisão o alterar, registrar
+- **Precedência:** `Decisões` vence `Padrões` no conflito registrado com
+  `Altera:`; sem `Altera:`, parar e perguntar ("Obediência ao contexto",
+  item 5). `Funcionamento` é fixo e não é alterado por projeto nem por
+  decisão. O código é a verdade sobre o estado atual/comportamento, nunca
+  autorização contra regra.
+- `padroes-projeto.md`, `decisoes.md` e `armadilhas.md` são lidos inteiros
+  conforme "Obediência ao contexto". Se uma decisão alterar um padrão, registrar
   `Altera: padroes-projeto.md §N` em `decisoes.md`.
-- `armadilhas.md` guarda só **alertas curtos e recorrentes**, não histórico de
-  todas as falhas; consultar antes de mexer em área já alertada.

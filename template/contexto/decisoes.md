@@ -2,10 +2,10 @@
 
 > Decisões **particulares deste projeto**: o que o padrão não cobre ou o que o
 > projeto decide diferente. Vazio por padrão.
-> `padroes-projeto.md` é imutável; para exceção a um default, escrever
-> `Altera: padroes-projeto.md §N`.
-> Propostas não aprovadas ficam na seção final.
-> Em conflito, este arquivo vence os padrões.
+> Exceção a um default: escrever `Altera: padroes-projeto.md §N` na decisão.
+> Conflito com `Altera:` registrado: este arquivo vence os padrões. Conflito
+> sem `Altera:`: parar e perguntar (`AGENTS.md`, "Obediência ao contexto").
+> Propostas não aprovadas ficam na seção final e não são regra.
 
 ## Produto e escopo
 

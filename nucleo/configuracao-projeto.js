@@ -45,6 +45,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const preconfiguracoes = require('./preconfiguracoes');
+const eol = require('./eol');
 
 const VERSAO_CONFIGURACAO = 1;
 const MARCADOR_INICIO = '<!-- gerenciador:inicio git-e-versionamento -->';
@@ -68,7 +69,7 @@ function escreverAtomico(caminho, texto) {
         '.' + path.basename(caminho) + '.' + process.pid + '.' + Date.now() + '.tmp',
     );
     try {
-        fs.writeFileSync(temporario, texto, { encoding: 'utf8' });
+        fs.writeFileSync(temporario, eol.normalizarSeMarkdown(caminho, texto), { encoding: 'utf8' });
         fs.renameSync(temporario, caminho);
     } catch (erro) {
         try {
@@ -204,16 +205,17 @@ function textoPermissoesGit(configuracao, preconfiguracao) {
     if (manual) {
         linhas.push(
             '- **Git:** o agente não executa git. Ele prepara as tarefas na fila',
-            '  (`contexto/fila-git.md`) e quem executa é o usuário, pelo',
-            '  Gerenciador. Git somente de leitura (`status`, `diff`, `log`) é',
-            '  permitido para conferir o estado; comando que altere o',
-            '  repositório, nunca. Preparar tarefa no fim de tarefa coerente e no',
-            '  checkpoint não é tarefa nova nem exige "pode" separado; avisar na',
-            '  resposta o que entrou em cada tarefa. Nunca preparar tarefa com',
-            '  `.env`, segredos ou uploads gerados (conforme `.gitignore`).',
-            '  No início de sessão, ler `contexto/fila-git.md`: fila não vazia',
-            '  significa git pendente — avisar antes de qualquer tarefa e não',
-            '  falar como se estivesse commitado.',
+            '  (`contexto/fila-git.md`) — uma para cada commit que ele faria — e',
+            '  quem executa é o usuário, pelo Gerenciador. A fila é caixa de',
+            '  tarefas do usuário, não trabalho da IA: a IA só deposita tarefas;',
+            '  não confere a fila, não a lê no início de sessão, não avisa',
+            '  pendente/falhou e não cobra status. Preparar tarefa no fim de',
+            '  tarefa coerente e no checkpoint não é tarefa nova nem exige',
+            '  "pode" separado; avisar na resposta o que entrou em cada tarefa.',
+            '  Nunca preparar tarefa com `.env`, segredos ou uploads gerados',
+            '  (conforme `.gitignore`). Tarefa depositada e ainda não executada',
+            '  é alteração não commitada na fila: não é sujeira, não se descarta',
+            '  e não se apaga por conta própria.',
         );
     } else {
         linhas.push(
@@ -409,27 +411,28 @@ function aplicarCheckpointGit(texto, blocoNovo) {
  * gravar nada: remove a seção gerenciada antiga, reescreve os dois
  * trechos de git e preserva todo o resto byte a byte (Funcionamento
  * incluído). Texto vazio devolve null (o Gerenciador nunca cria o
- * AGENTS). Respeita CRLF/LF do arquivo.
+ * AGENTS). Sai sempre em CRLF, igual ao resto do contexto aplicado.
  */
 function montarAgentsGerenciado(textoAtual, configuracao, preconfiguracao) {
     const atual = String(textoAtual ?? '');
     if (atual.trim() === '') {
         return null;
     }
-    const crlf = atual.includes('\r\n');
-    let texto = atual.replace(/\r\n/g, '\n');
+    let texto = eol.normalizarParaLf(atual);
     texto = removerSecaoGerenciadaAntiga(texto);
     texto = aplicarPermissoesGit(texto, textoPermissoesGit(configuracao, preconfiguracao));
     texto = aplicarCheckpointGit(texto, textoCheckpointGit(configuracao));
-    // O marcador de versão diz também o modo de git (1.9.0): o template
-    // nasce vh-2 e, ao aplicar a configuração, vira vh-2-automático ou
-    // vh-2-manual. Sem marcador, nada é inventado.
+    // O marcador de versão diz também o modo de git: a versão atual do
+    // contexto é a v-o (obediente), gravada sem acento — v-o-manual ou
+    // v-o-automatico. O marcador legado vh-2 (com ou sem modo, com ou
+    // sem acento em automático) é aceito na leitura e migrado para
+    // v-o ao aplicar a configuração. Sem marcador, nada é inventado.
     const manual = normalizarConfiguracao(configuracao, preconfiguracao).modoAgente === 'manual';
     texto = texto.replace(
-        /^<!-- Versão do contexto: vh-2(?:-automático|-manual)? -->/m,
-        '<!-- Versão do contexto: vh-2-' + (manual ? 'manual' : 'automático') + ' -->',
+        /^<!-- Versão do contexto: (?:vh-2|v-o)(?:-autom[aá]tico|-manual)? -->/m,
+        '<!-- Versão do contexto: v-o-' + (manual ? 'manual' : 'automatico') + ' -->',
     );
-    return crlf ? texto.replace(/\n/g, '\r\n') : texto;
+    return eol.normalizarParaCrlf(texto);
 }
 
 /**

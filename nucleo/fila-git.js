@@ -19,11 +19,16 @@
  * Changelog (entrada preparada, pode ter várias linhas indentadas),
  * Erro.
  *
- * O agente só lê/escreve este arquivo no checkpoint "atualize o
- * contexto" — uma tarefa para cada commit que ele faria. O Gerenciador
- * apaga a tarefa só depois da execução com sucesso; se falhar, a
- * tarefa fica marcada "falhou" com o erro. Como no git as tarefas
- * estão sempre cumpridas, o arquivo entra no repositório sempre limpo.
+ * O agente prepara as tarefas no fim de tarefa coerente e no
+ * checkpoint "atualize o contexto" — uma tarefa para cada commit que
+ * ele faria. A fila é caixa de tarefas do usuário, não trabalho da
+ * IA: a IA só deposita tarefas; não confere a fila, não a lê no
+ * início de sessão, não avisa pendente/falhou e não cobra status. O
+ * Gerenciador apaga a tarefa só depois da execução com sucesso; se
+ * falhar, a tarefa fica marcada "falhou" com o erro. Tarefa
+ * preparada e ainda não executada é alteração não commitada neste
+ * arquivo: não é sujeira, não se descarta e não se apaga por conta
+ * própria.
  *
  * Escrita atômica (temporário + renomear), como no resto do núcleo.
  * A escrita é CIRÚRGICA (1.8.2): remover/marcar/adicionar mexe só no
@@ -35,8 +40,18 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const eol = require('./eol');
 
 const NOME_ARQUIVO = 'fila-git.md';
+
+/**
+ * Quebras de linha do arquivo da fila: sempre CRLF, igual ao resto do
+ * contexto aplicado. Normaliza qualquer mistura (CRLF, LF, CR) para
+ * CRLF sem tocar no conteúdo das linhas.
+ */
+function paraCrlf(texto) {
+    return eol.normalizarParaCrlf(texto);
+}
 const TIPOS = ['commit', 'commit+push', 'versao', 'tag', 'release'];
 const STATUS = ['preparada', 'falhou'];
 
@@ -63,11 +78,18 @@ function cabecalhoFila(tipos) {
     const linhas = [
         '# Fila do git',
         '',
-        '> Tarefas de git preparadas pelo agente no checkpoint "atualize o',
-        '> contexto" — uma para cada commit que ele faria. O Gerenciador apaga',
-        '> cada tarefa depois da execução com sucesso; se falhar, a tarefa',
-        '> fica marcada como "falhou" com o erro anotado. No git este arquivo',
-        '> está sempre limpo: as tarefas commitadas já foram cumpridas.',
+        '> **Só existe no modo manual.** No modo automático este arquivo não existe e',
+        '> não se procura.',
+        '> Tarefas de git preparadas pelo agente — uma para cada commit que ele faria —',
+        '> no fim de tarefa coerente e no checkpoint "atualize o contexto". Quem',
+        '> executa e quem apaga cada tarefa após a execução com sucesso é o',
+        '> Gerenciador/usuário, nunca o agente. Se a execução falhar, a tarefa fica',
+        '> marcada como "falhou" com o erro anotado.',
+        '> Tarefa preparada e ainda não executada é alteração **não commitada** neste',
+        '> arquivo: não é sujeira, não se descarta e não se apaga por conta própria.',
+        '> A fila é caixa de tarefas do usuário, não trabalho da IA: a IA só',
+        '> deposita tarefas; não confere a fila, não a lê no início de sessão,',
+        '> não avisa pendente/falhou e não cobra status.',
         '>',
         '> Formato de cada tarefa:',
         '>',
@@ -92,12 +114,12 @@ const CABECALHO = cabecalhoFila(TIPOS);
 
 /**
  * Atualiza o cabeçalho de uma fila existente para os tipos do projeto,
- * preservando as tarefas byte a byte. Só mexe em cabeçalho reconhecido
+ * preservando as tarefas. Só mexe em cabeçalho reconhecido
  * (o gerado pelo Gerenciador); prefixo reescrito pelo usuário fica
- * como está. Trabalha em LF; quem grava restaura CRLF.
+ * como está. Trabalha em LF; quem grava escreve em CRLF.
  */
 function atualizarCabecalho(texto, tipos) {
-    const limpo = String(texto ?? '').replace(/\r\n/g, '\n');
+    const limpo = eol.normalizarParaLf(texto);
     const { prefixo, blocos } = dividirFila(limpo);
     if (!prefixo.startsWith('# Fila do git') || !prefixo.includes('Formato de cada tarefa')) {
         return limpo;
@@ -119,7 +141,7 @@ function escreverAtomico(caminho, texto) {
         '.' + path.basename(caminho) + '.' + process.pid + '.' + Date.now() + '.tmp',
     );
     try {
-        fs.writeFileSync(temporario, texto, { encoding: 'utf8' });
+        fs.writeFileSync(temporario, eol.normalizarSeMarkdown(caminho, texto), { encoding: 'utf8' });
         fs.renameSync(temporario, caminho);
     } catch (erro) {
         try {
@@ -149,10 +171,10 @@ function normalizarTipo(valor) {
  * da primeira tarefa) e nos blocos de cada tarefa, preservando cada
  * fatia exata. Título de tarefa é `## G-###` no início da linha — o
  * exemplo em blockquote do cabeçalho (`> ## G-001`) não conta.
- * Trabalha em LF; quem grava restaura CRLF se o arquivo era CRLF.
+ * Trabalha em LF; quem grava escreve em CRLF.
  */
 function dividirFila(texto) {
-    const limpo = String(texto ?? '').replace(/\r\n/g, '\n');
+    const limpo = eol.normalizarParaLf(texto);
     const regex = /^##\s+(G-\d+)\s*(?:[—–-]\s*(.+?))?\s*$/gm;
     const inicios = [];
     let casamento;
@@ -239,13 +261,13 @@ function serializarTarefa(tarefa) {
         if (tarefa.versaoSugerida) partes.push('- Versão sugerida: ' + tarefa.versaoSugerida);
         if (tarefa.motivo) partes.push('- Motivo: ' + tarefa.motivo);
         if (tarefa.changelog) {
-            const linhas = String(tarefa.changelog).trim().split(/\r?\n/);
+            const linhas = eol.dividirLinhas(String(tarefa.changelog).trim());
             partes.push('- Changelog: ' + linhas[0]);
             for (const linha of linhas.slice(1)) {
                 partes.push('  ' + linha);
             }
         }
-        if (tarefa.erro) partes.push('- Erro: ' + String(tarefa.erro).replace(/\s*\n\s*/g, ' '));
+        if (tarefa.erro) partes.push('- Erro: ' + eol.normalizarParaLf(tarefa.erro).replace(/\s*\n\s*/g, ' '));
         partes.push('');
     }
     return partes.join('\n');
@@ -274,14 +296,15 @@ function lerFila(contextoDir) {
 function gravarFila(contextoDir, tarefas) {
     const caminho = caminhoFila(contextoDir);
     fs.mkdirSync(path.dirname(caminho), { recursive: true });
-    escreverAtomico(caminho, serializarFila(tarefas));
+    escreverAtomico(caminho, paraCrlf(serializarFila(tarefas)));
     return { caminho, existe: true, tarefas };
 }
 
 /**
- * Lê o arquivo cru para escrita cirúrgica: devolve o texto em LF e se
- * ele era CRLF, para restaurar as quebras ao gravar. Arquivo ausente
- * devolve `existe: false` (quem chama decide se cria).
+ * Lê o arquivo cru para escrita cirúrgica: devolve o texto em LF (e se
+ * ele era CRLF, para quem precisar saber). Arquivo ausente devolve
+ * `existe: false` (quem chama decide se cria). Ao gravar, a fila sai
+ * sempre em CRLF, mesmo se o arquivo estava em LF.
  */
 function lerTextoFila(contextoDir) {
     const caminho = caminhoFila(contextoDir);
@@ -289,7 +312,7 @@ function lerTextoFila(contextoDir) {
         const bruto = fs.readFileSync(caminho, 'utf8');
         return {
             caminho, existe: true, crlf: bruto.includes('\r\n'),
-            texto: bruto.replace(/\r\n/g, '\n'),
+            texto: eol.normalizarParaLf(bruto),
         };
     } catch (erro) {
         if (erro && erro.code === 'ENOENT') {
@@ -299,10 +322,10 @@ function lerTextoFila(contextoDir) {
     }
 }
 
-function gravarTextoFila(contextoDir, textoLf, crlf) {
+function gravarTextoFila(contextoDir, textoLf) {
     const caminho = caminhoFila(contextoDir);
     fs.mkdirSync(path.dirname(caminho), { recursive: true });
-    escreverAtomico(caminho, crlf ? textoLf.replace(/\n/g, '\r\n') : textoLf);
+    escreverAtomico(caminho, paraCrlf(textoLf));
     return caminho;
 }
 
@@ -378,7 +401,7 @@ function marcarFalha(contextoDir, id, erro) {
     if (!bloco) {
         return false;
     }
-    const mensagemErro = String(erro ?? 'Falha sem detalhes.').trim().replace(/\s*\n\s*/g, ' ');
+    const mensagemErro = eol.normalizarParaLf(erro ?? 'Falha sem detalhes.').trim().replace(/\s*\n\s*/g, ' ');
     const linhas = bloco.texto.split('\n');
     let viuStatus = false;
     let viuErro = false;
@@ -415,6 +438,7 @@ module.exports = {
     CABECALHO,
     tiposPermitidos,
     cabecalhoFila,
+    paraCrlf,
     atualizarCabecalho,
     lerTextoFila,
     caminhoFila,

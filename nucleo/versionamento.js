@@ -20,6 +20,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const eol = require('./eol');
 
 const PADRAO_SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -132,7 +133,7 @@ function sugerirVersao(versaoAtual, mensagens, estagio) {
     let correcoes = 0;
     let quebras = 0;
     for (const mensagem of lista) {
-        const primeira = mensagem.split(/\r?\n/)[0];
+        const primeira = eol.dividirLinhas(mensagem)[0];
         if (/^[a-z]+(\([^)]*\))?!:/i.test(primeira) || /BREAKING[ -]CHANGE/i.test(mensagem)) {
             quebras += 1;
         } else if (/^feat(\([^)]*\))?:/i.test(primeira)) {
@@ -220,7 +221,7 @@ function escreverAtomico(caminho, texto) {
         '.' + path.basename(caminho) + '.' + process.pid + '.' + Date.now() + '.tmp',
     );
     try {
-        fs.writeFileSync(temporario, texto, { encoding: 'utf8' });
+        fs.writeFileSync(temporario, eol.normalizarSeMarkdown(caminho, texto), { encoding: 'utf8' });
         fs.renameSync(temporario, caminho);
     } catch (erro) {
         try {
@@ -240,12 +241,12 @@ function escreverAtomico(caminho, texto) {
 function inserirEntradaChangelog(raizProjeto, versao, entrada, data) {
     const caminho = path.join(path.resolve(String(raizProjeto)), 'CHANGELOG.md');
     const dia = data || new Date().toISOString().slice(0, 10);
-    const corpo = String(entrada ?? '').trim()
+    const corpo = eol.normalizarParaLf(entrada).trim()
         || '- Versão ' + versao + '.';
     const secao = '## ' + versao + ' — ' + dia + '\n\n' + corpo + '\n';
     let texto = '';
     try {
-        texto = fs.readFileSync(caminho, 'utf8');
+        texto = eol.normalizarParaLf(fs.readFileSync(caminho, 'utf8'));
     } catch (erro) {
         if (!erro || erro.code !== 'ENOENT') {
             throw erro;
@@ -257,7 +258,7 @@ function inserirEntradaChangelog(raizProjeto, versao, entrada, data) {
     if (texto.trim() === '') {
         texto = '# Log de alterações\n\n' + secao;
     } else {
-        const linhas = texto.split(/\r?\n/);
+        const linhas = eol.dividirLinhas(texto);
         const indiceTitulo = linhas.findIndex((linha) => /^#\s+/.test(linha));
         if (indiceTitulo === -1) {
             texto = secao + '\n' + texto;

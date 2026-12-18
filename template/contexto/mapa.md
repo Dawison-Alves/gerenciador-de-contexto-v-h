@@ -12,8 +12,6 @@
   `padroes-projeto.md`; desvio ou particularidade em `decisoes.md`.
 - **Áreas:** [ex.: pública, administrativa] — detalhe abaixo.
 - **Ponto de partida:** [ex.: projeto existente / projeto novo em branco]. Instalação não faz parte deste contexto.
-- Dono dos fatos e escolhas: `decisoes.md`. Dono dos defaults:
-  `padroes-projeto.md`.
 
 ## Onde está cada coisa
 
@@ -30,7 +28,8 @@
   registrar (não vem na instalação); cada versão ganha uma entrada nele.
 - Docs: `contexto/` — este mapa, `estado-atual.md`, `pendencias.md`, `telas/`,
   `decisoes.md`, `armadilhas.md`, `padroes-projeto.md`, `log.md`,
-  `ferramentas/`, `arquivo/` (histórico morto, não ler).
+  `ferramentas/`, `arquivo/` (histórico morto, não ler). No modo manual,
+  também `fila-git.md`; no automático, ela não existe e não se procura.
 
 ## Como executar
 
@@ -53,15 +52,14 @@
 | anotações manuais (ideias brutas do usuário) | `estado-atual.md` § Anotações manuais |
 | registro, ID, prioridade e status das pendências | `pendencias.md` (registro único) |
 | quando mudou e por quê | `log.md` |
+| tarefas de git a executar (só no modo manual) | `fila-git.md` |
 | o que mudou em cada versão | `CHANGELOG.md` (raiz; criado na primeira versão) |
 
 Fora do dono, só ponteiro de 1 linha. **Nunca repetir a mesma frase em 2
 arquivos**: quando um muda, o outro passa a mentir.
 
-`[DEFINIR]`/placeholder só pode existir enquanto a informação não for
-confirmável; ao confirmar, preencher o dono.
-
-**Fonte única de verdade é o código.** A doc guarda intenção, história e
+**O código é a verdade sobre o estado atual/comportamento**, nunca
+autorização contra regra registrada. A doc guarda intenção, história e
 armadilha — não substitui abrir o arquivo antes de alterar.
 
 ## Regras que não podem ser esquecidas
@@ -70,12 +68,13 @@ armadilha — não substitui abrir o arquivo antes de alterar.
 - Não repetir aqui a regra completa: ela passa a mentir quando o dono muda.
 - Depois do primeiro preenchimento, registrar aqui as regras críticas reais.
 
-## Leitura no início de sessão
+## Varredura no início de sessão
 
-Ignorar na varredura de arquivos alterados: `node_modules/`, `vendor/`,
-`dist/`, `build/`, `coverage/`, `.git/` e `contexto/` (pastas geradas ou de
-dependência; outra pasta gerada do projeto entra nesta lista ao ser criada).
-A base da varredura é `ultima_atualizacao`; se for `null`, não há o que comparar.
+Leitura e ordem: `AGENTS.md` ("Início de sessão", "Leitura", "Obediência ao
+contexto"). Aqui só os caminhos ignorados neste projeto: `node_modules/`,
+`vendor/`, `dist/`, `build/`, `coverage/`, `.git/` e `contexto/` (pastas
+geradas ou de dependência; outra pasta gerada do projeto entra nesta lista
+ao ser criada).
 
 ## Ao mudar de assunto
 

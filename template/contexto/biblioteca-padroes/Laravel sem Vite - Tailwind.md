@@ -89,6 +89,8 @@
 
 ## 3. Formulários e UI
 
+- Direção de arte seguindo o padrão Bento UI.
+- Uso de ícones/svgs sempre que relevante.
 - Campos compartilhados entre telas devem ter **dono único** (schema/componente/
   helper), evitando duplicar regra de validação e transformação.
 - Máscaras e normalização (telefone, CPF, preço, slug, etc.) devem ter um ponto

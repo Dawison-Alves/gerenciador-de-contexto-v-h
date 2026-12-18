@@ -40,9 +40,19 @@ const path = require('node:path');
 const preconfiguracoes = require('./preconfiguracoes');
 const configuracaoProjeto = require('./configuracao-projeto');
 const filaGit = require('./fila-git');
+const eol = require('./eol');
 
-const LINHA_DONO_FILA = '| tarefas de git preparadas pelo agente (fila) | `fila-git.md` |';
+// Linhas do mapa do template v-o (mapa obediente): a fila aparece nos
+// Docs como frase condicional ao modo manual e na tabela de donos
+// logo depois da linha do log. A redação antiga (fila na lista de
+// Docs e dono "preparadas pelo agente (fila)") continua reconhecida
+// na remoção, para projeto vivo antigo não ficar com resíduo.
+const LINHA_DONO_FILA = '| tarefas de git a executar (só no modo manual) | `fila-git.md` |';
+const LINHA_DONO_FILA_ANTIGA = '| tarefas de git preparadas pelo agente (fila) | `fila-git.md` |';
+const LINHA_DONO_LOG = '| quando mudou e por quê | `log.md` |';
 const LINHA_DONO_PENDENCIAS = '| registro, ID, prioridade e status das pendências | `pendencias.md` (registro único) |';
+const FRASE_FILA_DOCS = 'No modo manual,\n  também `fila-git.md`; no automático, ela não existe e não se procura.';
+const REGEX_FRASE_FILA_DOCS = / No modo manual,\s*também `fila-git\.md`; no automático, ela não existe e não se procura\./;
 
 function escreverAtomico(caminho, texto) {
     const temporario = path.join(
@@ -50,7 +60,7 @@ function escreverAtomico(caminho, texto) {
         '.' + path.basename(caminho) + '.' + process.pid + '.' + Date.now() + '.tmp',
     );
     try {
-        fs.writeFileSync(temporario, texto, { encoding: 'utf8' });
+        fs.writeFileSync(temporario, eol.normalizarSeMarkdown(caminho, texto), { encoding: 'utf8' });
         fs.renameSync(temporario, caminho);
     } catch (erro) {
         try {
@@ -76,40 +86,54 @@ function lerSeExistir(caminho) {
 /* ---------- mapa.md: linha da fila (Docs + dono) ---------- */
 
 /**
- * Mapa com a linha da fila: `fila-git.md` na lista de Docs e a linha
- * de dono na tabela. Idempotente; preserva CRLF/LF. Sem os pontos de
- * encaixe conhecidos, devolve o texto como está (não inventa estrutura
- * num mapa que o usuário reescreveu).
+ * Mapa com a fila (modo manual), na redação do template v-o: a frase
+ * condicional nos Docs e a linha de dono depois da linha do log.
+ * Idempotente; sai sempre em CRLF. Sem os pontos de encaixe conhecidos,
+ * devolve o texto como está (não inventa estrutura num mapa que o
+ * usuário reescreveu). Mapa antigo, com a fila já na lista de Docs,
+ * não ganha a frase nem duplica a linha de dono.
  */
 function mapaComFila(textoMapa) {
-    const crlf = String(textoMapa).includes('\r\n');
-    let texto = String(textoMapa).replace(/\r\n/g, '\n');
-    if (!texto.includes('`fila-git.md`')) {
-        // Lista de Docs do template: "... `pendencias.md`, `telas/`, ..."
-        if (texto.includes('`pendencias.md`, ')) {
+    let texto = eol.normalizarParaLf(textoMapa);
+    if (!REGEX_FRASE_FILA_DOCS.test(texto) && !texto.includes('`fila-git.md`, ')) {
+        if (texto.includes('(histórico morto, não ler).')) {
+            texto = texto.replace(
+                '(histórico morto, não ler).',
+                '(histórico morto, não ler). ' + FRASE_FILA_DOCS,
+            );
+        } else if (texto.includes('`pendencias.md`, ')) {
+            // Lista de Docs antiga: "... `pendencias.md`, `telas/`, ..."
             texto = texto.replace('`pendencias.md`, ', '`pendencias.md`, `fila-git.md`, ');
         }
     }
-    if (!texto.includes(LINHA_DONO_FILA) && texto.includes(LINHA_DONO_PENDENCIAS)) {
-        texto = texto.replace(
-            LINHA_DONO_PENDENCIAS,
-            LINHA_DONO_PENDENCIAS + '\n' + LINHA_DONO_FILA,
-        );
+    if (!texto.includes(LINHA_DONO_FILA) && !texto.includes(LINHA_DONO_FILA_ANTIGA)) {
+        const ancora = texto.includes(LINHA_DONO_LOG)
+            ? LINHA_DONO_LOG
+            : (texto.includes(LINHA_DONO_PENDENCIAS) ? LINHA_DONO_PENDENCIAS : null);
+        if (ancora) {
+            texto = texto.replace(ancora, ancora + '\n' + LINHA_DONO_FILA);
+        }
     }
-    return crlf ? texto.replace(/\n/g, '\r\n') : texto;
+    return eol.normalizarParaCrlf(texto);
 }
 
-/** Mapa sem nenhum resíduo da fila (Docs e tabela de donos). */
+/**
+ * Mapa sem nenhum resíduo da fila (Docs e tabela de donos), na
+ * redação nova e na antiga. Sobre o mapa do template, remove a frase
+ * condicional e a linha de dono; `mapaComFila` sobre o resultado
+ * restaura o mapa do template sem duplicar nada.
+ */
 function mapaSemFila(textoMapa) {
-    const crlf = String(textoMapa).includes('\r\n');
-    let texto = String(textoMapa).replace(/\r\n/g, '\n');
+    let texto = eol.normalizarParaLf(textoMapa);
     texto = texto
         .split('\n')
-        .filter((linha) => linha.trim() !== LINHA_DONO_FILA)
+        .filter((linha) => linha.trim() !== LINHA_DONO_FILA
+            && linha.trim() !== LINHA_DONO_FILA_ANTIGA)
         .join('\n');
+    texto = texto.replace(REGEX_FRASE_FILA_DOCS, '');
     texto = texto.replace(/`fila-git\.md`,\s*/g, '');
     texto = texto.replace(/,\s*`fila-git\.md`/g, '');
-    return crlf ? texto.replace(/\n/g, '\r\n') : texto;
+    return eol.normalizarParaCrlf(texto);
 }
 
 /* ---------- Plano e aplicação ---------- */
@@ -238,14 +262,14 @@ function aplicarCoerencia(raizProjeto, configuracao, preconfiguracao) {
         fs.mkdirSync(contextoDir, { recursive: true });
         escreverAtomico(
             filaGit.caminhoFila(contextoDir),
-            filaGit.cabecalhoFila(plano.tiposFila) + '\n',
+            filaGit.paraCrlf(filaGit.cabecalhoFila(plano.tiposFila) + '\n'),
         );
     } else if (plano.arquivos.fila === 'editar-cabecalho') {
         const bruto = filaGit.lerTextoFila(contextoDir);
         const novo = filaGit.atualizarCabecalho(bruto.texto, plano.tiposFila);
         escreverAtomico(
             filaGit.caminhoFila(contextoDir),
-            bruto.crlf ? novo.replace(/\n/g, '\r\n') : novo,
+            filaGit.paraCrlf(novo),
         );
     } else if (plano.arquivos.fila === 'apagar') {
         fs.unlinkSync(filaGit.caminhoFila(contextoDir));

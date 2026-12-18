@@ -26,24 +26,22 @@
  * o parágrafo "Início de sessão (automático)".
  *
  * Tudo aqui é função pura sobre o texto, exceto `lerAgents`/`aplicarAgents`
- * (leitura e gravação atômica, respeitando CRLF/LF do arquivo).
+ * (leitura e gravação atômica, sempre em CRLF).
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
+const eol = require('./eol');
 
 /* ---------- Texto e seções ---------- */
 
-function detectarCrlf(texto) {
-    return String(texto ?? '').includes('\r\n');
-}
-
 function paraLf(texto) {
-    return String(texto ?? '').replace(/\r\n/g, '\n');
+    return eol.normalizarParaLf(texto);
 }
 
-function restaurarQuebras(texto, crlf) {
-    return crlf ? texto.replace(/\n/g, '\r\n') : texto;
+/** AGENTS.md gravado sai sempre em CRLF, igual ao contexto aplicado. */
+function restaurarQuebras(texto) {
+    return eol.normalizarParaCrlf(texto);
 }
 
 /* ---------- Áreas do AGENTS ---------- */
@@ -470,7 +468,7 @@ function lerAgents(raizProjeto) {
 }
 
 /**
- * Grava as alterações no AGENTS.md do projeto, preservando CRLF/LF e
+ * Grava as alterações no AGENTS.md do projeto, em CRLF, preservando
  * tudo o que não foi alterado. Sem mudança, não grava nada. Sem
  * AGENTS.md, recusa: o Gerenciador nunca cria esse arquivo — ele entra
  * inteiro, palavra por palavra, na instalação do contexto. A tela só
@@ -492,7 +490,7 @@ function aplicarAgents(raizProjeto, alteracoes) {
     if (!previa.mudou) {
         return { caminho, mudou: false, resumo: previa.resumo };
     }
-    const final = restaurarQuebras(previa.novoTexto, detectarCrlf(atual));
+    const final = restaurarQuebras(previa.novoTexto);
     const temporario = path.join(
         path.dirname(caminho),
         '.' + path.basename(caminho) + '.' + process.pid + '.' + Date.now() + '.tmp',

@@ -2,7 +2,8 @@
 
 > **Alertas curtos**, não registro exaustivo de falhas. Só entra o que já custou
 > tempo e pode se repetir; falha pontual se corrige e segue, sem virar doc.
-> Antes de mexer em área já alertada, consultar esta lista (`AGENTS.md`).
+> Lido inteiro antes de qualquer análise/proposta (`AGENTS.md`,
+> "Obediência ao contexto") — não só antes de mexer.
 >
 > Formato: **Sintoma** → causa provável → ação segura. Uma linha por alerta.
 > Limite sugerido: 15 alertas. Ao passar, consolidar ou remover os que não se

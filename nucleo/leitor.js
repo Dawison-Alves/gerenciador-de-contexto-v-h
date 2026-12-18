@@ -8,6 +8,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const eol = require('./eol');
 
 const ACENTOS = {
     'á': 'a', 'à': 'a', 'â': 'a', 'ã': 'a',
@@ -95,7 +96,7 @@ function lerTabelas(md) {
     let secao = '';
     let cabecalho = null;
 
-    for (const linha of String(md).split(/\r\n|\n|\r/)) {
+    for (const linha of eol.dividirLinhas(md)) {
         const titulo = linha.match(/^##\s+(.+)$/u);
         if (titulo) {
             secao = normalizar(titulo[1]);
@@ -201,14 +202,14 @@ function lerEstado(caminho) {
     if (!ehArquivo(caminho)) {
         return { existe: false, yaml: {}, anotacoes: [] };
     }
-    const md = lerArquivo(caminho);
-    const linhas = md.split(/\r\n|\n|\r/);
+    const md = eol.normalizarParaLf(lerArquivo(caminho));
+    const linhas = eol.dividirLinhas(md);
 
     // Bloco ```yaml do topo
     const yaml = {};
     const blocoYaml = md.match(/```yaml(?:\r\n|\n|\r)([\s\S]*?)```/);
     if (blocoYaml) {
-        for (let linha of blocoYaml[1].split(/\r\n|\n|\r/)) {
+        for (let linha of eol.dividirLinhas(blocoYaml[1])) {
             linha = linha.replace(/#.*$/, '').trim();
             if (linha === '' || !linha.includes(':')) {
                 continue;
@@ -332,7 +333,7 @@ function agora() {
 function dividirSecoes(md) {
     const secoes = [];
     let atual = null;
-    for (const linha of String(md).split(/\r\n|\n|\r/)) {
+    for (const linha of eol.dividirLinhas(md)) {
         const titulo = linha.match(/^##\s+(.+)$/u);
         if (titulo) {
             atual = { titulo: titulo[1].trim(), linhas: [] };
@@ -450,7 +451,7 @@ const REGEX_ENTRADA_LOG = /^-\s*\*\*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?)\*
 function lerLog(caminho) {
     const md = lerArquivo(caminho);
     const entradas = [];
-    for (const linha of md.split(/\r\n|\n|\r/)) {
+    for (const linha of eol.dividirLinhas(md)) {
         const entrada = linha.match(REGEX_ENTRADA_LOG);
         if (entrada) {
             entradas.push({ data: entrada[1], texto: entrada[2].trim(), raw: linha });
@@ -483,7 +484,7 @@ const REGEX_TAG_PADRAO = /^<!--\s*padr[aã]o:\s*(.+?)\s*-->$/iu;
  * linhas antes do primeiro `##` não viram seção em `lerPadroes`.
  */
 function lerTagPadrao(texto) {
-    const primeiraLinha = String(texto ?? '').split(/\r\n|\n|\r/)[0] ?? '';
+    const primeiraLinha = eol.dividirLinhas(texto)[0] ?? '';
     const tag = primeiraLinha.trim().match(REGEX_TAG_PADRAO);
     if (!tag) {
         return null;
@@ -505,13 +506,14 @@ function lerPadraoEmUso(caminho) {
 }
 
 /** Lê o frontmatter `---` do topo de um `.md`, devolvendo só chaves de topo. */
-function lerFrontmatter(md) {
+function lerFrontmatter(mdBruto) {
+    const md = eol.normalizarParaLf(mdBruto);
     const yaml = {};
     const bloco = md.match(/^---(?:\r\n|\n|\r)([\s\S]*?)(?:\r\n|\n|\r)---/);
     if (!bloco) {
         return { yaml, corpo: md };
     }
-    for (const linha of bloco[1].split(/\r\n|\n|\r/)) {
+    for (const linha of eol.dividirLinhas(bloco[1])) {
         if (/^\s/.test(linha) || !linha.includes(':')) {
             continue; // lista aninhada ou linha sem chave
         }

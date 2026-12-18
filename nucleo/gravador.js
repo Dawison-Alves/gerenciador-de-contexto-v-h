@@ -16,6 +16,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const leitor = require('./leitor');
+const eol = require('./eol');
 
 const STATUS_VALIDOS = new Set(['pendente', 'parcial', 'analise', 'concluido', 'descartado']);
 const STATUS_ATIVOS = new Set(['pendente', 'parcial', 'analise']);
@@ -36,7 +37,7 @@ function validarTexto(texto, nome) {
 }
 
 function escaparPipe(valor) {
-    return String(valor ?? '').replace(/\|/g, '\\|').replace(/\r\n|\n|\r/g, ' ');
+    return String(valor ?? '').replace(/\|/g, '\\|').replace(/\r+\n|\r|\n/g, ' ');
 }
 
 /** Data/hora em America/Fortaleza, formato `AAAA-MM-DD HH:MM`. */
@@ -92,10 +93,12 @@ function lerTexto(caminho, nomeAmigavel) {
     const temBom = bruto.length >= 3
         && bruto[0] === 0xEF && bruto[1] === 0xBB && bruto[2] === 0xBF;
     const texto = bruto.toString('utf8').replace(/^\uFEFF/, '');
-    const eol = texto.includes('\r\n') ? '\r\n'
-        : texto.includes('\n') ? '\n'
-            : texto.includes('\r') ? '\r' : '\n';
-    return { bruto, texto, eol, temBom, info, revisaoAtual, linhas: texto.split(/\r\n|\n|\r/) };
+    // Leitura: `\r\r\n` é um fim de linha só, nunca linha em branco.
+    // Gravação: sempre CRLF (ver `juntar`/`escreverAtomico`).
+    return {
+        bruto, texto, eol: '\r\n', temBom, info, revisaoAtual,
+        linhas: eol.dividirLinhas(texto),
+    };
 }
 
 /** Confere a revisão esperada (hash) contra a leitura atual, quando fornecida. */
@@ -115,9 +118,9 @@ function gravarTexto(caminho, dados, novoTexto) {
     return revisao(caminho);
 }
 
-/** Junta as linhas com o EOL do arquivo, sem acrescentar quebra final extra. */
+/** Junta as linhas sempre em CRLF, sem acrescentar quebra final extra. */
 function juntar(dados) {
-    return dados.linhas.join(dados.eol);
+    return dados.linhas.join('\r\n');
 }
 
 /** Índice da coluna cujo cabeçalho normalizado começa com um dos prefixos. */
@@ -344,7 +347,7 @@ function escreverAtomico(caminho, texto, modo) {
         '.' + path.basename(caminho) + '.' + process.pid + '.' + Date.now() + '.tmp',
     );
     try {
-        fs.writeFileSync(temporario, texto, { encoding: 'utf8' });
+        fs.writeFileSync(temporario, eol.normalizarSeMarkdown(caminho, texto), { encoding: 'utf8' });
         try {
             fs.chmodSync(temporario, modo);
         } catch {
@@ -364,9 +367,10 @@ function escreverAtomico(caminho, texto, modo) {
 /**
  * Grava o conteúdo inteiro de um arquivo `.md` de contexto, de forma
  * atômica e com detecção de alteração externa (mesmo padrão de `alterarStatus`):
- * se o arquivo existe, confere a revisão esperada e preserva BOM e EOL; se não
- * existe, cria o arquivo. Usado para aplicar um padrão da biblioteca ao
- * `padroes-projeto.md` de um projeto.
+ * se o arquivo existe, confere a revisão esperada e preserva o BOM; se não
+ * existe, cria o arquivo. As quebras de linha saem sempre em CRLF, igual
+ * ao resto do contexto aplicado, mesmo se o arquivo estava em LF. Usado
+ * para aplicar um padrão da biblioteca ao `padroes-projeto.md` de um projeto.
  * @returns {{revisao: object}}
  */
 function gravarArquivoContexto(caminho, novoTexto, revisaoEsperada) {
@@ -381,15 +385,15 @@ function gravarArquivoContexto(caminho, novoTexto, revisaoEsperada) {
     if (textoLimpo.length > 100000) {
         throw new Error('O conteúdo excede o limite de 100000 caracteres.');
     }
+    const linhas = eol.dividirLinhas(textoLimpo);
     if (!fs.existsSync(destino)) {
         fs.mkdirSync(path.dirname(destino), { recursive: true });
-        escreverAtomico(destino, textoLimpo, 0o644);
+        escreverAtomico(destino, linhas.join('\r\n'), 0o644);
         return { revisao: revisao(destino) };
     }
     const dados = lerTexto(destino, path.basename(destino));
     conferirRevisao(revisaoEsperada, dados.revisaoAtual, path.basename(destino));
-    const linhas = textoLimpo.split(/\r\n|\n|\r/);
-    const revisaoNova = gravarTexto(destino, dados, linhas.join(dados.eol));
+    const revisaoNova = gravarTexto(destino, dados, linhas.join('\r\n'));
     return { revisao: revisaoNova };
 }
 
@@ -559,16 +563,47 @@ function alterarStatus(caminho, id, novoStatus, revisaoEsperada) {
         indiceColuna(tabelaFinal.cabecalho, ['status']),
     );
     const revisaoNova = gravarTexto(destino, arquivo, juntar(arquivo));
+    const avisoLog = STATUS_FINAIS.has(statusNovo)
+        ? registrarRastroUsuarioGerenciador(
+            path.dirname(destino),
+            'Pendência ' + idLimpo + ' '
+                + (statusNovo === 'concluido' ? 'concluída' : 'descartada')
+                + ' pelo usuário no Gerenciador.',
+        )
+        : null;
     return {
         alterado: true,
         id: idLimpo,
         statusAnterior,
         statusNovo,
         ativas: resumo.ativas,
-        aviso: resumo.aviso,
+        aviso: juntarAvisos(resumo.aviso, avisoLog),
         movidoPara,
         revisao: revisaoNova,
     };
+}
+
+/**
+ * Rastro de ação do usuário no Gerenciador: uma linha no `log.md`
+ * (mecanismo de `adicionarEntradaLog`), dizendo que foi o usuário, no
+ * Gerenciador, quem fez — é a aprovação/conclusão dele, não
+ * inconsistência. Chamar DEPOIS da ação principal: se o log falhar, a
+ * ação fica de pé e o retorno é o aviso para a tela (nunca desfaz).
+ * @returns {string|null} aviso de falha do log, ou null se registrou
+ */
+function registrarRastroUsuarioGerenciador(contextoDir, texto) {
+    try {
+        adicionarEntradaLog(contextoDir, texto);
+        return null;
+    } catch (erro) {
+        return 'A ação foi feita, mas o registro no log falhou: ' + erro.message;
+    }
+}
+
+/** Junta avisos (resumo, log) num texto só; null quando não há nenhum. */
+function juntarAvisos(...avisos) {
+    const lista = avisos.filter((aviso) => aviso);
+    return lista.length ? lista.join(' ') : null;
 }
 
 /**
@@ -814,13 +849,21 @@ function editarPendencia(contextoDir, id, alteracoes, opcoes) {
         indiceColuna(tabelaFinal.cabecalho, ['status']),
     );
     const revisaoNova = gravarTexto(caminho, arquivo, juntar(arquivo));
+    const avisoLog = statusNovo !== null && STATUS_FINAIS.has(statusNovo)
+        ? registrarRastroUsuarioGerenciador(
+            contextoDir,
+            'Pendência ' + idLimpo + ' '
+                + (statusNovo === 'concluido' ? 'concluída' : 'descartada')
+                + ' pelo usuário no Gerenciador.',
+        )
+        : null;
     return {
         id: idLimpo,
         alterado: true,
         statusNovo,
         movidoPara,
         ativas: resumo.ativas,
-        aviso: resumo.aviso,
+        aviso: juntarAvisos(resumo.aviso, avisoLog),
         revisao: revisaoNova,
     };
 }
@@ -992,14 +1035,15 @@ function capturarAnotacoes(contextoDir, opcoes) {
         );
         gravarTexto(caminhoPendencias, pendencias, juntar(pendencias));
     }
-    if (paraAnalise.length > 0) {
-        adicionarEntradaLog(
+    const aviso = paraAnalise.length > 0
+        ? registrarRastroUsuarioGerenciador(
             contexto,
             'Anotação(ões) ' + paraAnalise.join(', ')
-                + ' sumiu(ram) de estado-atual.md; pendência(s) movida(s) para analise.',
-        );
-    }
-    return { criadas, paraAnalise };
+                + ' sumiu(ram) de estado-atual.md; pendência(s) movida(s) para analise'
+                + ' pelo usuário no Gerenciador.',
+        )
+        : null;
+    return { criadas, paraAnalise, aviso };
 }
 
 /** Localiza o fim de uma seção `##` (índice da próxima `##` ou do fim do arquivo). */
@@ -1262,8 +1306,8 @@ function localizarSecao(linhas, tituloNormalizado) {
 
 /** Quebra o texto de uma entrada em linhas limpas (sem vazias). */
 function linhasEntradaSecao(texto) {
-    return String(texto ?? '')
-        .split(/\r\n|\n|\r/)
+    return eol.normalizarParaLf(texto)
+        .split('\n')
         .map((linha) => linha.trim())
         .filter((linha) => linha !== '');
 }
@@ -1500,7 +1544,7 @@ function encerrarDia(contextoDir, opcoes) {
     try {
         const log = adicionarEntradaLog(
             contexto,
-            'Dia ' + dia + ' encerrado.',
+            'Dia ' + dia + ' encerrado pelo usuário no Gerenciador.',
             { revisaoEsperada: opcoesObjeto.revisaoLog ?? null },
         );
         return { fechado: true, motivo: null, dia, revisao: revisaoNova, aviso: null, logTotal: log.total };
@@ -1563,6 +1607,7 @@ module.exports = {
     gravarArquivoContexto,
     alterarStatus,
     adicionarEntradaLog,
+    registrarRastroUsuarioGerenciador,
     criarPendencia,
     editarPendencia,
     adicionarAnotacao,

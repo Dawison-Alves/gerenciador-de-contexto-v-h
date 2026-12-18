@@ -20,6 +20,7 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const filaGit = require('./fila-git');
 const versionamento = require('./versionamento');
+const gravador = require('./gravador');
 
 const TIMEOUT_PADRAO = 120000;
 
@@ -498,12 +499,21 @@ async function publicarTarefa(raiz, contextoDir, id, opcoes) {
     }
     const passos = passosDaTarefa(tarefa, opcoes);
     const resultado = await executarPassos(raiz, passos, opcoes);
+    let aviso = null;
     if (resultado.ok) {
         filaGit.removerTarefa(contextoDir, id);
+        const detalhe = String(opcoes && opcoes.mensagem ? opcoes.mensagem : tarefa.mensagem || '')
+            .trim().slice(0, 200);
+        aviso = gravador.registrarRastroUsuarioGerenciador(
+            contextoDir,
+            'Tarefa de git ' + id + ' (' + tarefa.tipo
+                + (detalhe ? ': ' + detalhe : '')
+                + ') concluída pelo usuário no Gerenciador.',
+        );
     } else {
         filaGit.marcarFalha(contextoDir, id, resultado.erro);
     }
-    return { ...resultado, tarefa };
+    return { ...resultado, tarefa, aviso };
 }
 
 /**
@@ -527,7 +537,12 @@ function aplicarTarefaVersao(raiz, contextoDir, id, preconfiguracao, versaoEscol
             raiz, preconfiguracao, versao, tarefa.changelog,
         );
         filaGit.removerTarefa(contextoDir, id);
-        return { ok: true, ...resultado, tarefa };
+        const aviso = gravador.registrarRastroUsuarioGerenciador(
+            contextoDir,
+            'Tarefa de git ' + id + ' (versao ' + versao
+                + ') concluída pelo usuário no Gerenciador.',
+        );
+        return { ok: true, ...resultado, tarefa, aviso };
     } catch (erro) {
         filaGit.marcarFalha(contextoDir, id, erro.message);
         return { ok: false, erro: erro.message, tarefa };

@@ -28,8 +28,9 @@ dependencias:
 
 ## Pendências
 
-- [Pendência específica desta tela]
+- [P-### — só ponteiro; registro, status e motivo em `../pendencias.md`]
 
 ## Histórico curto
 
-- YYYY-MM-DD: [mudança relevante e motivo curto].
+- YYYY-MM-DD: [mudança relevante desta tela e motivo curto; rastro geral no
+  `../log.md`].

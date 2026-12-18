@@ -3,105 +3,74 @@
 /**
  * Biblioteca de padrões de projeto do Gerenciador de Contexto.
  *
- * Biblioteca: a pasta `biblioteca-padroes/` na raiz do projeto
- * (Dawison, 2026-12-15: ela é a verdade; leitura e salvamento, tudo
- * dentro da pasta do projeto — nada fora dela). Um arquivo `.md` por
- * padrão, no mesmo formato do `padroes-projeto.md` (seções `##` +
- * linhas). O nome do padrão é o nome do arquivo sem `.md` (ex.:
+ * Biblioteca: a pasta `template/contexto/biblioteca-padroes/`, dentro do
+ * template completo (v-o) — ela é a verdade e mora no template porque
+ * é de lá que a instalação puxa tudo. Um arquivo `.md` por padrão, no
+ * mesmo formato do `padroes-projeto.md` (seções `##` + linhas). O nome
+ * do padrão é o nome do arquivo sem `.md` (ex.:
  * `biblioteca-padroes/laravel.md` → `laravel`). As funções recebem a
- * pasta da biblioteca; qualquer outra pasta é tratada como pasta de
- * dados e a biblioteca fica em `<dadosDir>/padroes` (testes).
+ * pasta da biblioteca; sem pasta informada, vale a biblioteca do
+ * template (`pastaPadroes()`).
  *
- * Padrão base: `biblioteca-padroes/Laravel sem Vite - Tailwind.md`,
- * com a tag `<!-- padrão: Laravel sem Vite - Tailwind -->`. O nome tem
+ * Padrão base: `Laravel sem Vite - Tailwind`, o padrão que a
+ * instalação aplica quando nenhum outro é escolhido. O nome tem
  * espaços e hífen, mas a validação de nomes permite ambos, então a
  * convenção "nome do padrão = nome do arquivo" é mantida: o arquivo se
- * chama exatamente como o padrão. O `padroes-projeto.md` NÃO mora no
- * template `modelo-contexto/`: a instalação de contexto limpo copia o
- * padrão base da biblioteca para `<projeto>/contexto/padroes-projeto.md`.
- * `semearPadraoBase` só tem efeito quando a biblioteca não é a própria
- * `biblioteca-padroes/` (copia o padrão base para lá, sem sobrescrever).
+ * chama exatamente como o padrão. No template a biblioteca mora dentro
+ * de `contexto/`, no lugar do `padroes-projeto.md`; na instalação, o
+ * padrão escolhido é gravado como `contexto/padroes-projeto.md` no
+ * aplicado, com a tag, sem levar a biblioteca.
  *
  * Tag de identificação: primeira linha do arquivo, `<!-- padrão: <nome> -->`.
  * É só um comentário — não vira seção (linhas antes do primeiro `##` não são
  * lidas como seção pelo leitor) nem quebra o agente.
  *
- * A biblioteca segue o padrão de `nucleo/projetos.js`
- * (gravação atômica por temporário + renomear). A escrita no
- * `padroes-projeto.md` de um projeto passa por `nucleo/gravador.js`
- * (atômica + detecção de alteração externa).
+ * A escrita na biblioteca é atômica (temporário + renomear), como no
+ * resto do núcleo. A escrita no `padroes-projeto.md` de um projeto
+ * passa por `nucleo/gravador.js` (atômica + detecção de alteração
+ * externa).
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
 const leitor = require('./leitor');
 const gravador = require('./gravador');
+const eol = require('./eol');
 
 const LIMITE_TEXTO = 4096;
 const LIMITE_ARQUIVO = 100000;
 const REGEX_REFERENCIA_PADROES = /padroes-projeto\.md\s*§\s*\d+/gi;
 
-/** Nome do padrão base (semente versionada em `biblioteca-padroes/`). */
+/** Nome do padrão base (o padrão da instalação, na biblioteca do template). */
 const PADRAO_BASE = 'Laravel sem Vite - Tailwind';
 
 /**
  * Normaliza quebras de linha para LF (`\n`): um checkout no Windows pode
- * trazer os arquivos versionados com CRLF (`\r\n`), e tanto a semeadura
- * quanto qualquer comparação de conteúdo precisam ser determinísticas em
+ * trazer os arquivos versionados com CRLF (`\r\n`), e qualquer
+ * comparação ou escrita de conteúdo precisa ser determinística em
  * qualquer plataforma.
  */
 function normalizarQuebrasDeLinha(texto) {
-    return String(texto ?? '').replace(/\r\n|\r/g, '\n');
-}
-
-/** Caminho do arquivo versionado que semeia o padrão base da biblioteca. */
-function caminhoSementeBase() {
-    return path.join(__dirname, '..', 'biblioteca-padroes', PADRAO_BASE + '.md');
+    return eol.normalizarParaLf(texto);
 }
 
 /**
- * Semeia o padrão base na biblioteca: copia `biblioteca-padroes/Laravel sem Vite - Tailwind.md`
- * para `<dadosDir>/padroes/Laravel sem Vite - Tailwind.md` quando ele ainda não existe.
- * Nunca sobrescreve um arquivo do padrão base existente.
- * @returns {boolean} `true` quando semeou agora; `false` quando já existia
- *   ou quando a semente versionada não foi encontrada (neste caso não faz
- *   nada — a instalação de contexto limpo segue sem o padrão base).
+ * Pasta da biblioteca de padrões. Sem argumento: a biblioteca do
+ * template, `template/contexto/biblioteca-padroes/` na raiz do
+ * repositório. Com argumento: a própria pasta informada (o main passa
+ * a biblioteca conforme a pasta do projeto; os testes injetam uma
+ * biblioteca temporária). Não há fallback para `dados/padroes`.
  */
-function semearPadraoBase(dadosDir) {
-    const pasta = garantirPastaPadroes(dadosDir);
-    const destino = path.join(pasta, PADRAO_BASE + '.md');
-    if (fs.existsSync(destino)) {
-        return false;
-    }
-    let semente;
-    try {
-        semente = fs.readFileSync(caminhoSementeBase(), 'utf8');
-    } catch {
-        return false;
-    }
-    escreverAtomico(destino, comTag(semente, PADRAO_BASE));
-    return true;
-}
-
-function pastaPadroes(dadosDir) {
-    const limpo = String(dadosDir ?? '').trim();
+function pastaPadroes(pastaBiblioteca) {
+    const limpo = String(pastaBiblioteca ?? '').trim();
     if (limpo === '') {
-        throw new Error('Pasta de dados não informada.');
+        return path.join(__dirname, '..', 'template', 'contexto', 'biblioteca-padroes');
     }
-    const resolvido = path.resolve(limpo);
-    // A biblioteca de padrões é a pasta `biblioteca-padroes/` na raiz do
-    // projeto (Dawison, 2026-12-15: ela é a verdade, nada fora da pasta
-    // do projeto). Quem chama pode passar a própria pasta da biblioteca;
-    // qualquer outra pasta é tratada como pasta de dados e a biblioteca
-    // fica em `<dadosDir>/padroes` (testes e uso antigo).
-    if (path.basename(resolvido) === 'biblioteca-padroes') {
-        return resolvido;
-    }
-    return path.join(resolvido, 'padroes');
+    return path.resolve(limpo);
 }
 
-function garantirPastaPadroes(dadosDir) {
-    const pasta = pastaPadroes(dadosDir);
+function garantirPastaPadroes(pastaBiblioteca) {
+    const pasta = pastaPadroes(pastaBiblioteca);
     fs.mkdirSync(pasta, { recursive: true });
     return pasta;
 }
@@ -112,7 +81,7 @@ function escreverAtomico(caminho, texto) {
         '.' + path.basename(caminho) + '.' + process.pid + '.' + Date.now() + '.tmp',
     );
     try {
-        fs.writeFileSync(temporario, texto, { encoding: 'utf8' });
+        fs.writeFileSync(temporario, eol.normalizarSeMarkdown(caminho, texto), { encoding: 'utf8' });
         fs.renameSync(temporario, caminho);
     } catch (erro) {
         try {
@@ -163,8 +132,8 @@ function validarNomePadrao(nome) {
     return limpo;
 }
 
-function caminhoPadrao(dadosDir, nome) {
-    return path.join(pastaPadroes(dadosDir), validarNomePadrao(nome) + '.md');
+function caminhoPadrao(pastaBiblioteca, nome) {
+    return path.join(pastaPadroes(pastaBiblioteca), validarNomePadrao(nome) + '.md');
 }
 
 function lerTextoPadrao(caminho) {
@@ -193,8 +162,8 @@ function comTag(texto, nome) {
  * Lista os padrões da biblioteca; pasta ausente vira lista vazia.
  * @returns {Array<{nome: string, secoes: number, itens: number}>}
  */
-function listarPadroes(dadosDir) {
-    const pasta = pastaPadroes(dadosDir);
+function listarPadroes(pastaBiblioteca) {
+    const pasta = pastaPadroes(pastaBiblioteca);
     let arquivos = [];
     try {
         arquivos = fs.readdirSync(pasta);
@@ -234,9 +203,9 @@ function listarPadroes(dadosDir) {
  * interpretação de `leitor.lerPadroes`).
  * @returns {{nome: string, texto: string, secoes: Array<{titulo: string, linhas: string[]}>, tag: string|null}}
  */
-function lerPadrao(dadosDir, nome) {
+function lerPadrao(pastaBiblioteca, nome) {
     const nomeLimpo = validarNomePadrao(nome);
-    const caminho = caminhoPadrao(dadosDir, nomeLimpo);
+    const caminho = caminhoPadrao(pastaBiblioteca, nomeLimpo);
     const texto = lerTextoPadrao(caminho);
     const lido = leitor.lerPadroes(caminho);
     return { nome: nomeLimpo, texto, secoes: lido.secoes, tag: leitor.lerTagPadrao(texto) };
@@ -247,9 +216,9 @@ function lerPadrao(dadosDir, nome) {
  * tag na primeira linha. Recusa se o padrão já existir.
  * @returns {{nome: string}}
  */
-function criarPadrao(dadosDir, nome, conteudo) {
+function criarPadrao(pastaBiblioteca, nome, conteudo) {
     const nomeLimpo = validarNomePadrao(nome);
-    const pasta = garantirPastaPadroes(dadosDir);
+    const pasta = garantirPastaPadroes(pastaBiblioteca);
     const caminho = path.join(pasta, nomeLimpo + '.md');
     if (fs.existsSync(caminho)) {
         throw new Error('Já existe um padrão com o nome "' + nomeLimpo + '" na biblioteca.');
@@ -265,8 +234,8 @@ function criarPadrao(dadosDir, nome, conteudo) {
 }
 
 /** Exclui um padrão da biblioteca. Retorna `true` se existia. */
-function excluirPadrao(dadosDir, nome) {
-    const caminho = caminhoPadrao(dadosDir, nome);
+function excluirPadrao(pastaBiblioteca, nome) {
+    const caminho = caminhoPadrao(pastaBiblioteca, nome);
     try {
         fs.unlinkSync(caminho);
     } catch (erro) {
@@ -283,14 +252,14 @@ function excluirPadrao(dadosDir, nome) {
  * nome novo. Recusa se o destino já existir.
  * @returns {{de: string, para: string}}
  */
-function renomearPadrao(dadosDir, nomeAntigo, nomeNovo) {
+function renomearPadrao(pastaBiblioteca, nomeAntigo, nomeNovo) {
     const antigo = validarNomePadrao(nomeAntigo);
     const novo = validarNomePadrao(nomeNovo);
     if (antigo === novo) {
         throw new Error('O nome novo é igual ao atual.');
     }
-    const origem = caminhoPadrao(dadosDir, antigo);
-    const destino = caminhoPadrao(dadosDir, novo);
+    const origem = caminhoPadrao(pastaBiblioteca, antigo);
+    const destino = caminhoPadrao(pastaBiblioteca, novo);
     if (!fs.existsSync(origem)) {
         throw new Error('Padrão "' + antigo + '" não encontrado na biblioteca.');
     }
@@ -308,21 +277,21 @@ function renomearPadrao(dadosDir, nomeAntigo, nomeNovo) {
  * com a tag já no nome novo.
  * @returns {{de: string, para: string}}
  */
-function copiarPadrao(dadosDir, nome) {
+function copiarPadrao(pastaBiblioteca, nome) {
     const origemNome = validarNomePadrao(nome);
-    const origem = caminhoPadrao(dadosDir, origemNome);
+    const origem = caminhoPadrao(pastaBiblioteca, origemNome);
     if (!fs.existsSync(origem)) {
         throw new Error('Padrão "' + origemNome + '" não encontrado na biblioteca.');
     }
-    garantirPastaPadroes(dadosDir);
+    garantirPastaPadroes(pastaBiblioteca);
     let numero = 1;
     let novoNome = origemNome + '-copia';
-    while (fs.existsSync(caminhoPadrao(dadosDir, novoNome))) {
+    while (fs.existsSync(caminhoPadrao(pastaBiblioteca, novoNome))) {
         numero += 1;
         novoNome = origemNome + '-copia-' + numero;
     }
     const texto = comTag(lerTextoPadrao(origem), novoNome);
-    escreverAtomico(caminhoPadrao(dadosDir, novoNome), texto);
+    escreverAtomico(caminhoPadrao(pastaBiblioteca, novoNome), texto);
     return { de: origemNome, para: novoNome };
 }
 
@@ -377,8 +346,7 @@ function fecharEntradasSecao(secao, linhas) {
 
 /** Quebra o texto de uma entrada em linhas limpas (sem vazias). */
 function linhasEntrada(texto) {
-    return String(texto ?? '')
-        .split(/\r\n|\n|\r/)
+    return eol.dividirLinhas(texto)
         .map((linha) => linha.trim())
         .filter((linha) => linha !== '');
 }
@@ -388,21 +356,21 @@ function linhasDeEntrada(marcador, linhasTexto) {
     return linhasTexto.map((linha, i) => (i === 0 ? marcador + linha : '  ' + linha));
 }
 
-function carregarLinhasPadrao(dadosDir, nome) {
-    const caminho = caminhoPadrao(dadosDir, nome);
+function carregarLinhasPadrao(pastaBiblioteca, nome) {
+    const caminho = caminhoPadrao(pastaBiblioteca, nome);
     const texto = lerTextoPadrao(caminho);
-    return { caminho, linhas: texto.split(/\r\n|\n|\r/) };
+    return { caminho, linhas: eol.dividirLinhas(texto) };
 }
 
 /**
  * Adiciona um item (linha) numa seção de um padrão; cria a seção se preciso.
  * @returns {{nome: string, secao: string, indice: number}}
  */
-function adicionarItemPadrao(dadosDir, nome, secao, texto) {
+function adicionarItemPadrao(pastaBiblioteca, nome, secao, texto) {
     const nomeLimpo = validarNomePadrao(nome);
     const secaoLimpa = validarTexto(secao, 'Seção do padrão');
     const textoLimpo = validarTexto(texto, 'Item do padrão');
-    const { caminho, linhas } = carregarLinhasPadrao(dadosDir, nomeLimpo);
+    const { caminho, linhas } = carregarLinhasPadrao(pastaBiblioteca, nomeLimpo);
     const secoes = analisarSecoesPadrao(linhas);
     const alvo = secoes.find((secaoAtual) => secaoAtual.tituloNormalizado === leitor.normalizar(secaoLimpa));
     let indiceItem;
@@ -438,7 +406,7 @@ function adicionarItemPadrao(dadosDir, nome, secao, texto) {
  * nunca se perdem nem ficam órfãs.
  * @returns {{nome: string, secao: string, indice: number}}
  */
-function editarItemPadrao(dadosDir, nome, secao, indice, texto) {
+function editarItemPadrao(pastaBiblioteca, nome, secao, indice, texto) {
     const nomeLimpo = validarNomePadrao(nome);
     const secaoLimpa = validarTexto(secao, 'Seção do padrão');
     const linhasNovas = linhasEntrada(validarTexto(texto, 'Item do padrão'));
@@ -449,7 +417,7 @@ function editarItemPadrao(dadosDir, nome, secao, indice, texto) {
     if (!Number.isFinite(indiceNumero) || indiceNumero < 0) {
         throw new Error('Índice do item inválido.');
     }
-    const { caminho, linhas } = carregarLinhasPadrao(dadosDir, nomeLimpo);
+    const { caminho, linhas } = carregarLinhasPadrao(pastaBiblioteca, nomeLimpo);
     const secoes = analisarSecoesPadrao(linhas);
     const alvo = secoes.find((secaoAtual) => secaoAtual.tituloNormalizado === leitor.normalizar(secaoLimpa));
     if (!alvo || !alvo.itens[indiceNumero]) {
@@ -466,14 +434,14 @@ function editarItemPadrao(dadosDir, nome, secao, indice, texto) {
 }
 
 /** Exclui um item (entrada inteira, com suas continuações) de uma seção de um padrão. */
-function excluirItemPadrao(dadosDir, nome, secao, indice) {
+function excluirItemPadrao(pastaBiblioteca, nome, secao, indice) {
     const nomeLimpo = validarNomePadrao(nome);
     const secaoLimpa = validarTexto(secao, 'Seção do padrão');
     const indiceNumero = Number.parseInt(indice, 10);
     if (!Number.isFinite(indiceNumero) || indiceNumero < 0) {
         throw new Error('Índice do item inválido.');
     }
-    const { caminho, linhas } = carregarLinhasPadrao(dadosDir, nomeLimpo);
+    const { caminho, linhas } = carregarLinhasPadrao(pastaBiblioteca, nomeLimpo);
     const secoes = analisarSecoesPadrao(linhas);
     const alvo = secoes.find((secaoAtual) => secaoAtual.tituloNormalizado === leitor.normalizar(secaoLimpa));
     if (!alvo || !alvo.itens[indiceNumero]) {
@@ -492,7 +460,7 @@ function excluirItemPadrao(dadosDir, nome, secao, indice) {
  * `tituloNovo`, quando dado e diferente, renomeia a linha `##` da seção.
  * @returns {{nome: string, secao: string, entradas: number}}
  */
-function editarSecaoPadrao(dadosDir, nome, secao, alteracoes) {
+function editarSecaoPadrao(pastaBiblioteca, nome, secao, alteracoes) {
     const nomeLimpo = validarNomePadrao(nome);
     const secaoLimpa = validarTexto(secao, 'Seção do padrão');
     const mudancas = alteracoes && typeof alteracoes === 'object' ? alteracoes : {};
@@ -505,7 +473,7 @@ function editarSecaoPadrao(dadosDir, nome, secao, alteracoes) {
     const entradas = mudancas.entradas
         .map((entrada) => linhasEntrada(entrada))
         .filter((linhasEntrada) => linhasEntrada.length > 0);
-    const { caminho, linhas } = carregarLinhasPadrao(dadosDir, nomeLimpo);
+    const { caminho, linhas } = carregarLinhasPadrao(pastaBiblioteca, nomeLimpo);
     const secoes = analisarSecoesPadrao(linhas);
     const indiceSecao = secoes.findIndex(
         (secaoAtual) => secaoAtual.tituloNormalizado === leitor.normalizar(secaoLimpa),
@@ -560,7 +528,7 @@ function referenciasPadroesProjeto(contextoDir) {
  * projeto e avisa se o `decisoes.md` referencia `padroes-projeto.md §N`.
  * @returns {{padrao: string, destino: string, avisoDecisoes: boolean, referencias: string[]}}
  */
-function aplicarPadrao(dadosDir, nome, projetoPasta, opcoes) {
+function aplicarPadrao(pastaBiblioteca, nome, projetoPasta, opcoes) {
     const opcoesObjeto = opcoes && typeof opcoes === 'object' ? opcoes : {};
     if (opcoesObjeto.confirmacaoHumana !== true) {
         throw new Error('Aplicar um padrão ao projeto exige confirmação humana explícita.');
@@ -570,7 +538,7 @@ function aplicarPadrao(dadosDir, nome, projetoPasta, opcoes) {
     if (!resolvido) {
         throw new Error('Pasta do projeto não encontrada.');
     }
-    const origem = caminhoPadrao(dadosDir, nomeLimpo);
+    const origem = caminhoPadrao(pastaBiblioteca, nomeLimpo);
     if (!fs.existsSync(origem)) {
         throw new Error('Padrão "' + nomeLimpo + '" não encontrado na biblioteca.');
     }
@@ -581,9 +549,9 @@ function aplicarPadrao(dadosDir, nome, projetoPasta, opcoes) {
         conteudo,
         opcoesObjeto.revisaoEsperada ?? opcoesObjeto.revisao ?? null,
     );
-    gravador.adicionarEntradaLog(
+    const aviso = gravador.registrarRastroUsuarioGerenciador(
         resolvido.contexto,
-        'Padrão ' + nomeLimpo + ' aplicado pelo Gerenciador.',
+        'Padrão ' + nomeLimpo + ' aplicado pelo usuário no Gerenciador.',
     );
     const referencias = referenciasPadroesProjeto(resolvido.contexto);
     return {
@@ -591,14 +559,13 @@ function aplicarPadrao(dadosDir, nome, projetoPasta, opcoes) {
         destino,
         avisoDecisoes: referencias.length > 0,
         referencias,
+        aviso,
     };
 }
 
 module.exports = {
     PADRAO_BASE,
-    caminhoSementeBase,
     pastaPadroes,
-    semearPadraoBase,
     comTag,
     normalizarQuebrasDeLinha,
     validarNomePadrao,

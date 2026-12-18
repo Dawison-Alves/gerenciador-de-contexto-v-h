@@ -11,8 +11,9 @@
 >
 > A v-h deriva da versão **0.13.0** e do formato de contexto **vh-2**
 > (testado em `~/workspace/teste-sistema-contexto/`, relatório
-> `RELATORIO-V2.md`). O contrato de interfaces da v-h está em
-> `CONTRATO-VH.md`.
+> `RELATORIO-V2.md`). A versão atual do contexto é a **v-o** (obediente),
+> no template completo `template/`. O contrato de interfaces da v-h
+> está em `CONTRATO-VH.md`.
 
 ## Os três sistemas do repositório
 
@@ -20,30 +21,36 @@ Este repositório reúne três sistemas independentes:
 
 | Sistema | Papel | Onde fica |
 |---|---|---|
-| **Contexto** | Modelo de contexto instalado nos projetos gerenciados | `modelo-contexto/` (formato vh-2 em branco) |
+| **Contexto** | Modelo de contexto instalado nos projetos gerenciados | `template/` (template completo v-o) |
 | **Instalador de ambiente** | Guia de instalação do ambiente dos projetos | `guia-projeto-vazio/Instalacaoambiente.md` |
-| **Gerenciador de Contexto v-h** | Este app desktop (Electron) | raiz (`electron/`, `nucleo/`, `tela/`, `modelo-contexto/`) |
+| **Gerenciador de Contexto v-h** | Este app desktop (Electron) | raiz (`electron/`, `nucleo/`, `tela/`, `template/`) |
 
 - **Este documento e o `AGENTS.md` da raiz são do Gerenciador de Contexto v-h.**
-- O `AGENTS.md` dentro de `modelo-contexto/` é o modelo vigente — é o modelo
-  a instalar em outros projetos, não regra deste repositório.
+- Os `AGENTS-manual.md`/`AGENTS-automatico.md` dentro de `template/`
+  são o modelo vigente — é o modelo a instalar em outros projetos, não regra
+  deste repositório.
 - **`guia-projeto-vazio/` só é alterado em tarefa expressa** do projeto
   Instalador de ambiente. A regra de precedência está no `AGENTS.md` da raiz.
-- **`modelo-contexto/` é o template que o instalador copia.** Ele é o formato
-  vh-2 em branco: nenhuma função do contexto original pode ser perdida nele
-  (ver “Origem vh-2 e regressão funcional”).
+- **`template/` é o template completo de onde o Gerenciador puxa
+  tudo.** Ele é o formato v-o em branco, com todos os arquivos e variações
+  (dois AGENTS e contexto inteiro com fila e
+  `biblioteca-padroes/` dentro de `contexto/`, no lugar do
+  `padroes-projeto.md`); a única diferença para o aplicado é
+  que o template tem os dois AGENTS e a biblioteca. Nenhuma função do
+  contexto original pode ser perdida nele (ver “Origem vh-2 e regressão
+  funcional”).
 
 ## Estado atual e próximo passo
 
 | Campo | Valor |
 |---|---|
-| Versão | **1.9.0** |
+| Versão | **1.10.0** |
 | Natureza | Desktop (Electron), sem instalador (atalho direto no Electron), leitura + **gerenciamento completo do contexto** + **área do git com versionamento SemVer** |
-| Última etapa concluída | 1.9.0 — contexto coerente (revisão do Byte: fila lida no início de sessão do Manual, git só de leitura dito, versão convertida para a fila, escritas finais do encerrar o dia no commit/tarefa de fechamento, marcador de versão com o modo), instalação limpa completa (reaplica a configuração ao instalar), janela lembra posição/formato/monitor/maximizada, botão "Todas" removido, botão de aplicar no início do formulário, nada fora da pasta do projeto (dados em `dados/`, biblioteca em `biblioteca-padroes/`), tema padrão Âmbar escuro, notificações de pendências em análise no botão e na barra de tarefas |
-| Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao + modelo + painel + secoes + preferencias + git + configuracao-agente), `npm run smoke`, smoke do app empacotado |
-| Próximo passo | **Fase 2**: `fs.watch` (memória de janela e atalho com ícone feitos na 1.9.0/uso diário sem instalador) |
+| Última etapa concluída | 1.10.0 — trava manual do contexto (botão por projeto; travado, `contexto/` recursivo + `AGENTS.md` somente leitura com negação de escrita, segurador contra apagar/renomear enquanto o app está aberto, estado e snapshot SHA-256 em `dados/travas.json`, reverificação ao abrir; arquivo sem dono do usuário degrada para somente leitura + segurador + vigia, com aviso de trava degradada), notificações de alteração externa no contexto (Windows + marcação na barra de tarefas; ação na tela continua toast; mudança com trava ligada também notifica, inclusive ao reabrir), contexto v-o com template completo em `template/` (dois AGENTS por modo, biblioteca de padrões dentro de `template/contexto/biblioteca-padroes/`) |
+| Testes | `npm test` (leitor + gravador + nucleo-vh + padroes + atualizacao + modelo + painel + secoes + preferencias + git + configuracao-agente + eol-rastro + trava-contexto; 219 testes), `npm run smoke`, smoke do app empacotado |
+| Próximo passo | **1.10.0 publicada em 2026-12-18** (tag `v1.10.0`, Release com instalador). Dawison confirmou a trava no projeto de teste; travar o Imob de verdade (esperado aviso de trava degradada nos arquivos com dono Administradores) e conferir notificação do Windows/marcação na barra na tela dele. Fase 2: polling de 10 s da tela continua opcional |
 | Bloqueios | Nenhum |
-| Commit | **1.9.0 aplicada na máquina do Dawison, aguardando aprovação dele para commit/push** (endereço de trabalho novo, 2026-12-15: modificações direto na máquina dele, push só depois de aprovado). Sem versão instalável daqui em diante (decisão do Dawison, 2026-12-15): uso pelo atalho direto no Electron. A 1.8.3 foi publicada (Release `v1.8.3`) |
+| Commit | **1.10.0 publicada** (main + tag `v1.10.0` + Release, 2026-12-18, com aprovação do Dawison). Endereço de trabalho: modificações direto na máquina dele, commit/push só depois de aprovado. Uso diário pelo atalho direto no Electron; o instalador continua saindo na Release de cada versão |
 
 O que já funciona:
 
@@ -68,17 +75,19 @@ O que já funciona:
   (adicionar, editar e excluir por item, como os padrões)**, **armadilhas**
   e **anotações**; editar o status de telas; renomear a seção de
   `decisoes.md` / `armadilhas.md` ou de um padrão (só o título);
-- **instalar contexto limpo (vh-2)** e **guia de projeto vazio** em projetos
-  novos, sem sobrescrever contexto existente — a instalação copia o padrão
-  base da biblioteca para o `padroes-projeto.md` do projeto, com a tag;
+- **instalar contexto limpo (v-o)** e **guia de projeto vazio** em projetos
+  novos, sem sobrescrever contexto existente — a instalação puxa tudo do
+  template completo com filtro (AGENTS do modo, contexto, padrão escolhido
+  da biblioteca do template com a tag no `padroes-projeto.md`);
 - **projetos salvos** em `dados/projetos.json` (formato versionado,
   `versao: 1`): a pasta carregada já é salva sozinha e aparece no seletor
   de projetos no topo da sidebar;
-- **biblioteca de padrões** em `dados/padroes/` (um `.md` por padrão), com
-  identificação do padrão em uso pela tag `<!-- padrão: ... -->` e aplicação a
-  um projeto com confirmação, registro no log e aviso de referências a
-  `padroes-projeto.md §N`; o padrão base **"Laravel sem Vite - Tailwind"**
-  já vem semeado na primeira execução, então a biblioteca nunca começa vazia;
+- **biblioteca de padrões** em `template/contexto/biblioteca-padroes/` (um
+  `.md` por padrão, dentro do template), com identificação do padrão em uso
+  pela tag `<!-- padrão: ... -->` e aplicação a um projeto com confirmação,
+  registro no log e aviso de referências a `padroes-projeto.md §N`; o padrão
+  base **"Laravel sem Vite - Tailwind"** já vem na biblioteca do template,
+  sem semeadura, então a biblioteca nunca começa vazia;
 - rodapé fixo com a versão em uso;
 - pasta `dados/` ao lado do executável ou em `%APPDATA%` (instalado);
 - build em pasta (`npm run dist`, desenvolvimento/smoke) e instalador
@@ -108,6 +117,16 @@ O que já funciona:
   projeto permite) e linha no mapa; voltar apaga, bloqueado com tarefa
   esperando; tudo pelo modal de aviso com a lista completa do que será
   criado, apagado e editado.
+- **trava manual do contexto + vigia de alterações** (2026-12-18,
+  aguardando aprovação): botão na barra lateral, junto dos projetos.
+  Travado, `contexto/` inteiro e o `AGENTS.md` ficam somente leitura
+  para todo mundo — Dawison manualmente, agente e o próprio
+  Gerenciador (que recusa gravar com erro claro). Destrava para o
+  checkpoint e trava de volta. Alteração externa (a IA no checkpoint)
+  vira notificação do Windows + marcação na barra de tarefas; o que
+  o Dawison faz na tela continua toast. Mudança com a trava ligada
+  também notifica, inclusive comparando ao reabrir o app. Ver
+  “Trava do contexto e vigia de alterações” na §6.
 
 O que **não** existe ainda:
 
@@ -146,7 +165,7 @@ e instala o modelo em projetos novos.
 
 ### Origem vh-2 e regressão funcional
 
-O formato de contexto da v-h é o **vh-2**, 2ª rodada do teste do sistema de
+O formato de contexto da v-h nasceu **vh-2**, 2ª rodada do teste do sistema de
 contexto (`RELATORIO-V2.md`). A regressão funcional item por item (§7 do
 relatório, por `grep` no `AGENTS.md` de cada versão + árvore de arquivos)
 concluiu: **nenhuma função foi perdida em vh-1 nem em vh-2** — autorização,
@@ -154,10 +173,9 @@ protocolos de sessão, abrir/fechar dia, checkpoint, rotação do log, captura d
 anotações, ID/prioridade/status de pendências, `concluido`/`descartado` só do
 usuário, decisões, armadilhas, padrões, checagem de sincronia, um dono por
 informação, `AGENTS.md` intocável, auto-preenchimento, aviso antes de executar
-e git. O template `modelo-contexto/` é o vh-2 em branco: a estrutura e as
-regras foram preservadas integralmente; só o conteúdo do projeto-veículo
-(Cadastro de Clientes) foi removido e os padrões foram generalizados (sem
-Laravel/Filament).
+e git. O template `template/` nasceu como o vh-2 em branco e hoje é o
+template completo **v-o** (obediente): dois AGENTS por modo, contexto inteiro
+e a biblioteca de padrões dentro dele.
 
 Limitações honestas da validação vh-2 (§9 do relatório), que valem para o
 formato:
@@ -175,7 +193,8 @@ formato:
 1. **Escrita isolada.** Só `nucleo/gravador.js` escreve em arquivos de
    contexto, com gravação atômica e detecção de alteração externa (revisão por
    hash). `nucleo/projetos.js` só escreve `dados/projetos.json`.
-   `nucleo/padroes.js` só escreve na biblioteca (`dados/padroes/*.md`); a
+   `nucleo/padroes.js` só escreve na biblioteca
+   (`template/contexto/biblioteca-padroes/*.md`); a
    aplicação de um padrão ao `padroes-projeto.md` de um projeto passa por
    `nucleo/gravador.js`.
 2. **`concluido` e `descartado` são exclusivos do usuário.** O agente nunca os
@@ -222,7 +241,7 @@ raiz/                        versão 1.8.3 (desktop, v-h)
 │   ├── leitor.js            leitor puro: pendencias, estado + decisoes, armadilhas, log, padroes, telas, mapa, tag do padrão em uso
 │   ├── gravador.js          única escrita em contexto: status, log, pendencias, anotacoes, decisoes, armadilhas, telas, gravar arquivo de contexto
 │   ├── projetos.js          projetos salvos em dados/projetos.json
-│   ├── padroes.js           biblioteca de padrões em dados/padroes/
+│   ├── padroes.js           biblioteca de padrões em template/contexto/biblioteca-padroes/
 │   ├── atualizacao.js       comparar versões e ler o CHANGELOG (puro, sem Electron/rede)
 │   ├── preconfiguracoes.js  tipos de projeto (arquivos em preconfiguracoes/)
 │   ├── configuracao-projeto.js  configuração por projeto (modo do agente) + Permissões/checkpoint do AGENTS.md
@@ -230,7 +249,7 @@ raiz/                        versão 1.8.3 (desktop, v-h)
 │   ├── fila-git.js          fila de tarefas do git (contexto/fila-git.md)
 │   ├── versionamento.js     SemVer, onde a versão mora, CHANGELOG, consistência
 │   ├── git.js               estado do repo, execução, árvore de comandos, tarefas
-│   └── modelo.js            instalar contexto limpo (vh-2) e guia de projeto vazio
+│   └── modelo.js            instalar contexto limpo (v-o) e guia de projeto vazio
 ├── preconfiguracoes/        um arquivo JSON por tipo de projeto (laravel, electron, unity, android-studio, generico)
 ├── assets/                  selos numerados da barra de tarefas (selo-1.png ... selo-9mais.png)
 ├── tela/
@@ -250,13 +269,14 @@ raiz/                        versão 1.8.3 (desktop, v-h)
 │   ├── git.test.js          testes da fila, pré-configurações, configuração, SemVer e comandos (node:test)
 │   ├── smoke-electron.js    abre o app via CDP, testa e fecha
 │   └── fixtures/projeto/    projeto de exemplo com contexto
-├── biblioteca-padroes/      semente versionada do padrão base
-│   └── Laravel sem Vite - Tailwind.md  conteúdo genérico + tag (copiado para dados/padroes/ na 1ª execução)
-├── modelo-contexto/         template vh-2 em branco (instalado em projetos novos)
-│   ├── AGENTS.md            regras do contexto (cópia da vh-2)
+├── template/         template completo v-o (instalado em projetos novos)
+│   ├── AGENTS-manual.md     regras do contexto, modo manual (marcador v-o-manual)
+│   ├── AGENTS-automatico.md regras do contexto, modo automático (marcador v-o-automatico)
 │   └── contexto/
 │       ├── mapa.md          índice do projeto, dono de cada informação
 │       ├── estado-atual.md  snapshot curto, yaml null, anotações vazias
+│       ├── fila-git.md      fila do git (só modo manual; cabeçalho gerado por nucleo/fila-git.js)
+│       ├── biblioteca-padroes/  biblioteca de padrões (a verdade; padrão base Laravel sem Vite - Tailwind)
 │       ├── pendencias.md    ultimo_id P-000, Ativas 0, tabelas vazias
 │       ├── log.md           sem entradas
 │       ├── decisoes.md      seções vazias
@@ -284,7 +304,7 @@ documento.
 | Gravar no contexto (atômico, com revisão) | `nucleo/gravador.js` |
 | Projetos salvos | `nucleo/projetos.js` |
 | Preferências (tema) | `nucleo/preferencias.js` |
-| Biblioteca de padrões (`dados/padroes/`) | `nucleo/padroes.js` |
+| Biblioteca de padrões (`template/contexto/biblioteca-padroes/`) | `nucleo/padroes.js` |
 | Atualização automática (comparar versão, ler CHANGELOG) | `nucleo/atualizacao.js` |
 | Atualização automática (electron-updater, GitHub) | `electron/atualizador.js` |
 | Log de alterações exibido na aba Sobre | `CHANGELOG.md` |
@@ -295,8 +315,8 @@ documento.
 | Fila de tarefas do git | `nucleo/fila-git.js` |
 | Versionamento SemVer e CHANGELOG | `nucleo/versionamento.js` |
 | Estado/execução do git, árvore de comandos | `nucleo/git.js` |
-| Semente versionada do padrão base | `biblioteca-padroes/Laravel sem Vite - Tailwind.md` |
-| Template vh-2 em branco | `modelo-contexto/` |
+| Padrão base da biblioteca | `template/contexto/biblioteca-padroes/Laravel sem Vite - Tailwind.md` |
+| Template completo v-o | `template/` |
 | Estrutura da tela | `tela/index.html` |
 | Buscar via IPC, desenhar abas, cards, filtros, status, auto-refresh | `tela/painel.js` |
 | Aparência | `tela/painel.css` |
@@ -345,6 +365,7 @@ documento.
 | 1.4.0 | 2026-12-09 | **Instalador Windows (NSIS) + aba Sobre com atualização automática pelo GitHub:** `electron-updater` (dependência de runtime) com provider GitHub (`Dawison-Alves/gerenciador-de-contexto-v-h`); `build.win.target` passa a ter `dir` + `nsis`; `build.nsis` com `oneClick: false` (escolher pasta, atalho no menu Iniciar, desinstalador, instalação por usuário sem admin), `artifactName` `GerenciadorDeContextoVH-setup-${version}.exe`; novo script `npm run dist:instalador`. **Atualização:** novo `electron/atualizador.js` (só funciona no app empacotado; em dev devolve erro claro) — `autoDownload: false`, download manual com progresso, `autoInstallOnAppQuit: true`, eventos repassados à tela por `atualizacao:estado`; novo `nucleo/atualizacao.js` (puro: `compararVersoes`, `ehAtualizacaoDisponivel`, `lerChangelog`); novos IPC `painel:sobre`, `painel:verificarAtualizacao`, `painel:instalarAtualizacao`. **Aba Sobre (10ª aba):** versão (`app.getVersion()`), log de alterações (`CHANGELOG.md` novo, empacotado em `build.files` e exibido como texto) e botões "Verificar atualizações" / "Instalar atualização e reiniciar" (só habilitado com download pronto); sem internet ou sem release, mensagem clara em pt-BR. **Publicação por Release:** subir o código no `main` e criar a tag `vX.Y.Z` — o GitHub Actions (`.github/workflows/release.yml`, runner `windows-latest`) roda `npm ci`, `npm test` e `npm run dist:instalador` (`--publish never`, para o electron-builder não criar a Release como rascunho) e anexa o instalador + `latest.yml` (+ `.blockmap`) na Release da tag, sem upload manual (repositório público: Actions gratuito). Sem assinatura de código: o SmartScreen avisa na primeira instalação. **Versão portátil removida nesta etapa, por ordem do Dawison:** sem script `dist:portable`, sem `build.portable`, sem `.exe` único; o `build.bat` passa a gerar o instalador (`npm run dist:instalador`) e o alvo `dir` (`npm run dist`) continua só para desenvolvimento e smoke tests. Nada em `modelo-contexto/` foi tocado e a biblioteca de padrões da 1.3.0 não muda. | `npm test` (88 testes: 79 existentes + 9 `atualizacao`); `node --check` em todos os arquivos; o primeiro build do instalador e o primeiro teste de atualização só podem ser feitos no PC Windows do Dawison (alvo win, sem Electron com display aqui) |
 | 1.8.3 | 2026-12-11 | **Fim da contradição no AGENTS + tela do agente enxuta (PATCH, correção e reformulação sem quebra):** teste real com DeepSeek na 1.8.2 fechou o ciclo (agente gerou tarefa de commit, Gerenciador executou), mas Autorização e checklist de checkpoint diziam "agente commita/push direto" contra a seção gerenciada da fila. Sem seção separada: a configuração reescreve os dois lugares que já falam de git — **Permissões** (antiga Autorização; quem executa conforme o modo + tipo/estágio/versionamento; só muda pelos modos, nunca à mão) e **checklist de checkpoint** (cada alteração é um commit, push no fim; Automático o agente faz, Manual vira tarefa e o push fecha a última como `commit+push`); seção gerenciada antiga removida na aplicação; resto byte a byte, Funcionamento incluído. Modo do agente só **Automático/Manual** (Personalizado e campos individuais removidos, ficam para depois; migração: qualquer operação manual salva vira Manual, nenhuma vira Automático). **Comandos e Protocolos uma coisa só** (nome único Comandos, um espaço no Gerenciador, template sem título Protocolos). Tela do agente só com **Modo do agente, Perfil e Comandos** — Permissões e Funcionamento fora da tela. Cabeçalho da fila só com os tipos que o projeto permite (sem `release` sem release com anexo; sem `tag`/`release` em pré-alfa; estágio/tipo mudou, coerência atualiza o cabeçalho preservando tarefas). `CHANGELOG.md` entra no mapa do template (raiz, nasce na primeira versão). Fora da versão: Genérico × padrão Laravel, aguardando teste em instalação limpa. | `npm test` (183 testes) no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
 | 1.9.0 | 2026-12-15 | **Contexto coerente + instalação limpa completa + memória de janela (MINOR, função nova):** revisão do Byte nas três variantes do AGENTS aplicada — no Manual, início de sessão lê a fila e avisa git pendente, git somente de leitura (`status`/`diff`/`log`) permitido e dito, parte de versão convertida (tarefa de versão definida: número + CHANGELOG + tag; push como fechamento da última tarefa; "não preparar tarefa" sem repositório); nas três variantes, escritas finais do encerrar o dia entram no commit/tarefa de fechamento; marcador de versão diz o modo (`vh-2-automático`/`vh-2-manual`, template nasce `vh-2`). **Instalação limpa completa:** instalar o contexto reaplica a configuração salva do projeto logo em seguida — AGENTS nasce no modo escolhido, com fila e mapa coerentes. **Janela lembra** posição, formato, monitor e maximizada (`janela.json` nos dados; monitor que não existe mais cai no padrão). Botão **"Todas"** das pendências removido. Botão de aplicar formulário no **início do formulário** (configuração do projeto e do agente). Direção de distribuição (Dawison, 2026-12-15): sem versão instalável — uso pelo atalho direto no Electron, sistema pessoal antes de tudo, instruções para outros usuários aos poucos. Endereço de trabalho novo: modificações aplicadas direto na máquina do Dawison, push só depois da aprovação dele. | `npm test` (183 testes); `node --check` nos arquivos alterados |
+| 1.10.0 | 2026-12-18 | **Trava manual do contexto + notificações de alteração externa + contexto v-o/template completo (MINOR, função nova):** botão "Travar contexto" por projeto — travado, `contexto/` recursivo e `AGENTS.md` ficam somente leitura com negação de escrita para o usuário, pasta fechada para editar/apagar/renomear, o próprio Gerenciador recusa gravar; segurador mantém os arquivos abertos para leitura enquanto o app está aberto (apagar/renomear barrado mesmo para administrador); estado e snapshot SHA-256 em `dados/travas.json`, reverifica e reaplica ao abrir. Alteração externa no contexto vira notificação do Windows + marcação na barra de tarefas nomeando projeto/arquivos (gravações do próprio app suprimidas; ação na tela continua toast); mudança com a trava ligada também notifica, inclusive detectada ao reabrir. Correções do teste real do Dawison: destravar não declara mais sucesso com lista parcial (remove a negação antes de listar, listagem parcial vira erro explícito, lista de arquivos guardada no registro, verificação final de somente leitura) e arquivo de contexto com dono Administradores não aborta mais o travar (degrada para somente leitura + segurador + vigia, sem a camada de negação, com aviso de trava degradada na tela). Contexto **v-o** (obediente): `modelo-contexto/` e `biblioteca-padroes/` viraram o template completo `template/` (AGENTS-manual e AGENTS-automatico, contexto inteiro, biblioteca dentro de `template/contexto/biblioteca-padroes/`); o contexto aplicado recebe o AGENTS do modo escolhido e o padrão escolhido como `padroes-projeto.md`, sem a biblioteca. | `npm test` (219 testes) no repo, cópia limpa e cópia CRLF |
 | 1.8.2 | 2026-12-11 | **Modo de agente + coerência da configuração (PATCH, correção e reformulação sem quebra — não é função nova, já existia bagunçado):** granularidade desceu para a configuração do agente como primeira opção, dropdown **Modo de agente** (Automático padrão — uso de hoje, agente commita direto; Manual; Personalizado abre as opções individuais); migração pela granularidade salva, sem mudar comportamento. Coerência com o contexto inteiro (`nucleo/coerencia-contexto.js` + IPC `painel:configuracaoPrevia`): Automático sem `contexto/fila-git.md`, sem linha no `mapa.md` (Docs e donos) e sem regra de fila no AGENTS; qualquer operação manual cria a fila com cabeçalho de formato, a linha no mapa e a regra em Comandos; voltar apaga os resíduos, **bloqueado com tarefa esperando**; modal de aviso com a lista completa ao salvar o projeto e ao aplicar mudanças do agente; abrir o projeto continua sem escrever nada. Template coerente: sem `fila-git.md`, lista de exclusão fechada, sem linhas de tabela vazias em `pendencias.md`, ponteiro da stack corrigido (default em `padroes-projeto.md`, desvio em `decisoes.md`), sem-git no mapa e na seção gerenciada. Bug da fila: excluir tarefa apagava o cabeçalho e embaralhava texto — escrita cirúrgica por bloco, resto byte a byte, exemplo em blockquote nunca é tarefa (regressão do caso real do Dawison). Atualizar: botão no topo, só a caixinha de 10s nas Configurações, atualização do Gerenciador de volta ao Sobre. | `npm test` (181 testes) no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
 | 1.8.1 | 2026-12-11 | **Contrato do AGENTS corrigido (PATCH, correção de bug):** a 1.8.0 podia modificar o `AGENTS.md` do projeto sem o usuário pedir — adicionar projeto salvava a configuração e criava um AGENTS só com a seção gerenciada (38 linhas), e a instalação depois nunca trazia o template. Agora: instalar traz o AGENTS do template inteiro, palavra por palavra, uma única vez, sem sobrescrever existente; abrir e adicionar projeto nunca escrevem no AGENTS (novo IPC `painel:adicionarProjeto`, só cadastro); salvar configuração só mexe na seção gerenciada se já houver AGENTS — sem ele, `aplicada: false`, nenhum arquivo criado e aviso discreto na tela; área do agente só nas seções editadas, após o modal de aviso, e recusa sem AGENTS. Template reorganizado nas três áreas — Posicionamento (Perfil, Autorização), Comandos (REGRA NÚMERO 1, Protocolos), Funcionamento do contexto (Leitura, Sessão × dia, Documentação, Camadas) — mover e agrupar, textos das regras preservados, único texto novo são os três títulos de área; seção gerenciada mora em Comandos. Funcionamento é a única parte que o Gerenciador não altera (somente leitura na tela; renomear comando e aplicar mudanças não tocam nesse trecho). Configuração do agente na parte de baixo das Configurações, junto do AGENTS. | `npm test` no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
 | 1.8.0 | 2026-12-11 | **Correção do AGENTS + regra de UI + configurações do agente (MINOR, função nova):** template `modelo-contexto/AGENTS.md` e `mapa.md` restaurados ao conteúdo da 1.6.1 (o AGENTS existente não se altera; `fila-git.md` continua no template, sem regra nova por padrão); `AGENTS.md` da raiz com versão atual e regra SemVer; lateral só com contexto (Projetos em lista sem dropdown, Pendências, Estado e Log, Padrões, Decisões, Armadilhas, Telas, Mapa, Git) e topo só com Gerenciador (Instalar, Tema, Configurações, Sobre) com ícones SVG; atualização automática dentro de Configurações; botões abrir pasta/procurar/carregar removidos, conteúdo carrega ao abrir o projeto, "Atualizar" no lugar de "Atualizar agora"; adicionar projeto em modal menor (nome, pasta, tipo) redirecionando para a tela de configurações independente; área do agente (`nucleo/configuracao-agente.js`): renomear comandos preservando caixa, comandos customizados na REGRA NÚMERO 1 + protocolo, nova sessão, edição do AGENTS seção por seção, aplicar só com modal de aviso e diff; configuração padrão é a de hoje. | `npm test` no repo, cópia limpa e cópia CRLF; smoke Electron; UI real via CDP |
@@ -394,11 +415,14 @@ em `%APPDATA%\Gerenciador de Contexto` (instalado). Não há porta ou navegador.
 
 1. Aba **Instalar**.
 2. Escolha a pasta destino (raiz do projeto novo).
-3. **Instalar contexto limpo (vh-2)**: copia `modelo-contexto/` para
-   `<destino>/contexto/` e o padrão base da biblioteca
-   (**"Laravel sem Vite - Tailwind"**) para
-   `<destino>/contexto/padroes-projeto.md`, com a tag de identificação.
-   Recusado se já existir `contexto/pendencias.md`.
+3. **Instalar contexto limpo (v-o)**: puxa tudo do template completo
+   `template/` com filtro — contexto para `<destino>/contexto/`,
+   AGENTS do modo como `<destino>/AGENTS.md`, padrão escolhido da biblioteca
+   do template (padrão base **"Laravel sem Vite - Tailwind"**) no
+   `padroes-projeto.md` com a tag; variantes e biblioteca não vão para o
+   destino e, no automático, a fila não entra e o mapa sai sem resíduo dela.
+   Recusado se já existir `contexto/pendencias.md` (e, no automático, se a
+   fila pré-existente tiver tarefas esperando).
 4. **Instalar guia de projeto vazio**: copia `Instalacaoambiente.md` para a
    raiz do destino. Recusado se já existir.
 
@@ -473,6 +497,100 @@ revisões dos arquivos, usadas para detectar alteração externa).
 - Bloqueia navegação para fora; links `http(s)` abrem no navegador padrão.
 - Em produção, grava em `dados/` ao lado do executável; se a pasta não for
   gravável, cai no `userData` padrão do Electron.
+
+### Trava do contexto e vigia de alterações (`nucleo/trava-contexto.js`)
+
+Desenho fechado com o Dawison em 2026-12-18, simples de propósito:
+sem rascunho, sem solicitação, sem pop-up de aprovação. Um
+interruptor por projeto, ativado/desativado à mão na barra lateral.
+
+- **Travado**: todos os arquivos de `contexto/` (recursivo) e o
+  `AGENTS.md` da raiz ficam somente leitura, sempre. A pasta inteira
+  fecha: não edita, não cria arquivo novo, não apaga, não renomeia.
+  No Windows: atributo somente leitura em cada arquivo + ACE de
+  negação identificável na ACL (`icacls /deny` para o usuário atual,
+  direitos `W,D,DC,WA`, com herança na pasta `contexto/`).
+  `WDAC`/`RC` nunca são negados, então o dono sempre consegue
+  destravar. Destravar remove exatamente essa ACE
+  (`icacls /remove:d`) **antes** de listar os arquivos — com a
+  negação ativa, `contexto/` pode não listar no token do app e a
+  lista parcial fazia o destravar declarar sucesso deixando
+  `contexto/` somente leitura (bug do teste real de 2026-12-18) —
+  e restaura o somente leitura só onde ele já existia antes de
+  travar, conferindo no fim que nenhum outro arquivo ficou somente
+  leitura: se ficou, o destravar falha alto e a trava continua
+  registrada. Permissões anteriores voltam como eram.
+- **Degradação por alvo sem dono do usuário** (2026-12-18 19:37,
+  travar o Imob): arquivo de contexto criado pelo agente com token
+  de administrador tem dono `BUILTIN\Administradores` e o
+  Gerenciador, sem elevação, não altera a DACL dele — `icacls`
+  devolve acesso negado. Travar não aborta por isso: nesse item
+  valem somente leitura (`attrib` funciona com o Modify de
+  usuários autenticados, verificado no PC) + segurador +
+  vigia/snapshot, sem a camada de negação. `/remove:d` só é
+  chamado onde a consulta de ACL mostra negação explícita do
+  usuário (era um `/remove:d` à toa que derrubou o travar do
+  Imob). Os itens degradados ficam em `semNegacao` no registro da
+  trava: o destravar remove negação só onde ela foi aplicada
+  (falha removendo onde existe de verdade coleta, restaura o
+  somente leitura de todos e falha alto no fim, mantendo o
+  registro), reaplicar na abertura atualiza o conjunto sem erro,
+  e a tela mostra a degradação no rótulo da trava e no toast ao
+  travar. Registro antigo sem `semNegacao` mantém a remoção em
+  bloco de antes.
+- **Estado persistido** em `dados/travas.json` (formato versionado,
+  `versao: 1`): projeto, quando travou, snapshot de hashes
+  (SHA-256) de todos os arquivos, a lista de arquivos/pastas
+  travados, quais já eram somente leitura e quais ficaram sem a
+  camada de negação (`semNegacao`). Listagem de `contexto/`
+  que falha nunca vira lista parcial silenciosa: é erro explícito,
+  e snapshot/segurador/reaplicar enquanto travado usam a lista
+  guardada (registro antigo sem a lista cai para as chaves do
+  snapshot).
+  Ao abrir, o Gerenciador reverifica cada projeto travado, reaplica
+  o fechamento e notifica o que mudou enquanto estava fechado.
+- **O próprio Gerenciador não grava travado**: os canais IPC que
+  escrevem no contexto (pendências, log, decisões, configuração do
+  agente, fila do git, comandos de git etc.) devolvem erro claro
+  pedindo para destravar.
+- **Vigia de alterações externas** (`fs.watch` em `contexto/`
+  recursivo + `AGENTS.md`, com debounce e comparação de hashes):
+  projetos salvos e travados são vigiados. Mudança que não veio da
+  tela — a IA no checkpoint (abrir dia, fechar dia, novas
+  pendências, qualquer mudança) — vira **notificação do Windows +
+  marcação no ícone da barra de tarefas** (selo somado aos de git e
+  análise; limpa ao focar a janela), e a tela recarrega o projeto
+  aberto sem toast. Gravação do próprio Gerenciador é marcada como
+  própria e a linha de base é ressincronizada: não notifica a si
+  mesmo; o que o Dawison faz na tela continua toast. De fora não dá
+  para distinguir IA de edição manual externa — a notificação diz
+  “alterado fora do Gerenciador”.
+- **Mudança com a trava ligada** (arquivo alterado, novo ou sumido)
+  notifica como alerta (“contexto alterado com a trava ligada”),
+  nomeando projeto e arquivos. Tentativa barrada pelo somente
+  leitura não muda arquivo nenhum e **não é detectável** sem
+  auditoria do Windows — nível simples aceito pelo Dawison em
+  2026-12-18: detectar mudança real, sem auditoria.
+- **Segurador enquanto o Gerenciador está aberto**: ferramenta Node
+  com token de administrador abre arquivo com backup semantics e
+  fura a ACL (verificado no PC do Dawison em 2026-12-18) — o
+  somente leitura barra a escrita, mas apagar passava. Por isso o
+  processo principal mantém um processo PowerShell
+  (`dados/segurador-trava.ps1`) com cada arquivo travado aberto em
+  leitura compartilhada (`FileShare.Read`, via `CreateFile` nativo
+  com backup semantics, porque a ACL barra a abertura comum): ler
+  continua liberado, escrever/apagar/renomear barra para qualquer
+  processo. O segurador morre com o app; com o app fechado valem
+  somente leitura + ACL, e o snapshot acusa o que for forçado.
+- **Limites honestos**: quem entra como administrador pode forçar
+  (tirar o somente leitura, mudar a ACL, tomar posse, matar o
+  segurador) — a trava barra acidente e proatividade, não teimosia
+  deliberada. Criar arquivo novo em `contexto/` com a trava ligada
+  não dá para barrar contra backup semantics; o vigia detecta e
+  notifica na hora, e o arquivo novo entra na trava ao reaplicar.
+  O git não guarda o atributo somente leitura: no GitHub não existe
+  esse estado por arquivo. `git pull`/`checkout` com a trava ligada
+  pode falhar ao gravar nos arquivos travados — destravar antes.
 
 ### Preload (`electron/preload.js`)
 
@@ -649,28 +767,35 @@ fixtures e no template vazio, com resultado **idêntico**.
 - `nucleo/preferencias.js` (1.6.1): `lerPreferencias`/`salvarPreferencias`/
   `salvarTema` guardam o tema em `dados/preferencias.json`, formato versionado
   (`versao: 1`, formato antigo lido como versão 1); arquivo ausente → tema nulo.
-- `nucleo/modelo.js`: `instalarContexto` copia `modelo-contexto/` para
-  `<destino>/contexto/`; recusa se já existir `contexto/pendencias.md`.
-  Depois copia o padrão base para `<destino>/contexto/padroes-projeto.md`
-  com a tag: da biblioteca (`dadosDir/padroes/Laravel sem Vite -
-  Tailwind.md`, semeada na hora se preciso) ou, sem `dadosDir` ou sem a
-  biblioteca, da semente versionada `biblioteca-padroes/Laravel sem Vite -
-  Tailwind.md`; sem nenhuma das duas, instala sem o padrão (`padrao: null`)
-  e não quebra. Nunca sobrescreve um `padroes-projeto.md` que já exista no
-  destino. Devolve `{ contexto, padrao }` (`padrao` é o nome do padrão ou
-  `null`). `instalarGuia` copia `guia-projeto-vazio/Instalacaoambiente.md` para
-  `<destino>/Instalacaoambiente.md`; recusa se já existir.
-  `modeloExiste()` diz se a pasta `modelo-contexto/` está presente.
+- `nucleo/modelo.js`: `instalarContexto(destino, {modoAgente, padrao,
+  pastaModelo})` puxa tudo do template completo `template/` com
+  filtro: `AGENTS-<modo>.md` vira `<destino>/AGENTS.md` (só se não
+  pré-existia), variantes e `biblioteca-padroes/` nunca vão para o destino,
+  `contexto/` é copiado sem sobrescrever `padroes-projeto.md` nem
+  `fila-git.md` pré-existentes, no automático a fila não é instalada e o
+  mapa recém-copiado sai sem resíduo dela. O padrão escolhido (padrão:
+  padrão base) vem de `template/contexto/biblioteca-padroes/` com a tag,
+  gravado como `contexto/padroes-projeto.md` no aplicado. Pré-voo antes de
+  escrever: recusa se já existir `contexto/pendencias.md` e, no automático,
+  se a fila pré-existente tiver tarefas esperando (sem tocar em nada).
+  Devolve `{ contexto, padrao, modoAgente }` (`padrao` é o nome do padrão
+  instalado, ou `null` quando um `padroes-projeto.md` pré-existente foi
+  preservado). `instalarGuia` copia `guia-projeto-vazio/Instalacaoambiente.md`
+  para `<destino>/Instalacaoambiente.md`; recusa se já existir.
+  `modeloExiste()` diz se a pasta `template/` está presente.
 
-### 7.14 Biblioteca de padrões (`dados/padroes/`)
+### 7.14 Biblioteca de padrões (`template/contexto/biblioteca-padroes/`)
 
 A biblioteca guarda padrões de projeto reutilizáveis — um arquivo `.md` por
 padrão, no mesmo formato do `padroes-projeto.md` (seções `##` + linhas). O
-nome do padrão é o nome do arquivo sem `.md` (`dados/padroes/laravel.md` →
-`laravel`). A pasta é criada quando preciso; sem ela, a lista é vazia. Nomes
-são validados: sem `/`, `\`, `..`, caracteres de controle ou nomes reservados
-do sistema. O formato vh-2 não muda: o `padroes-projeto.md` continua sendo só
-conteúdo, o leitor não muda e não há vh-3.
+nome do padrão é o nome do arquivo sem `.md`
+(`template/contexto/biblioteca-padroes/laravel.md` → `laravel`). As funções
+recebem a pasta da biblioteca; sem pasta informada, vale a do template
+(`pastaPadroes()`), sem fallback para `dados/padroes`. Nomes são validados:
+sem `/`, `\`, `..`, caracteres de controle ou nomes reservados do sistema.
+No template não existe `padroes-projeto.md`: no lugar dele, dentro de
+`contexto/`, mora a `biblioteca-padroes/`; o `padroes-projeto.md` só
+nasce no contexto aplicado, com o padrão escolhido.
 
 - **Tag de identificação:** primeira linha do arquivo,
   `<!-- padrão: <nome> -->`. É só um comentário HTML: as linhas antes do
@@ -691,20 +816,17 @@ conteúdo, o leitor não muda e não há vh-3.
   `excluirItemPadrao` (item = linha bullet de uma seção; cria a seção se
   preciso). A gravação é atômica (temporário + renomear), no padrão de
   `nucleo/projetos.js`.
-- **Padrão base (semente):** o arquivo versionado
-  `biblioteca-padroes/Laravel sem Vite - Tailwind.md` é a semente da
-  biblioteca. `semearPadraoBase(dadosDir)` (`nucleo/padroes.js`) copia a
-  semente para `dados/padroes/Laravel sem Vite - Tailwind.md` na primeira
-  execução — e nunca sobrescreve um arquivo que já exista. A semeadura roda
-  na abertura do app (`electron/main.js`) e antes de listar os padrões, então
-  uma instalação limpa nunca abre a aba Padrões vazia; se a semente não for
-  encontrada, a semeadura não faz nada e não quebra nada. O nome do padrão
-  base é **"Laravel sem Vite - Tailwind"** (só reflete a stack padrão do
-  Dawison: Laravel sem Vite/Tailwind; o conteúdo continua o genérico). A
-  validação de nomes permite espaços e hífen, então a convenção "nome do
-  padrão = nome do arquivo" vale para ele sem sanitização — o arquivo se
-  chama exatamente como o padrão, e a tag é
-  `<!-- padrão: Laravel sem Vite - Tailwind -->`.
+- **Padrão base:** mora na biblioteca do template,
+  `template/contexto/biblioteca-padroes/Laravel sem Vite - Tailwind.md`, sem
+  semeadura — a biblioteca já nasce dentro do template completo e a aba
+  Padrões nunca abre vazia. Na instalação, o padrão escolhido é gravado como
+  `contexto/padroes-projeto.md` no aplicado, com a tag, sem levar a
+  biblioteca. O nome
+  do padrão base é **"Laravel sem Vite - Tailwind"** (só reflete a stack
+  padrão do Dawison: Laravel sem Vite/Tailwind). A validação de nomes permite
+  espaços e hífen, então a convenção "nome do padrão = nome do arquivo" vale
+  para ele sem sanitização — o arquivo se chama exatamente como o padrão, e
+  a tag é `<!-- padrão: Laravel sem Vite - Tailwind -->`.
 - **Aplicar padrão (`aplicarPadrao`):** copia o arquivo da biblioteca para
   `<projeto>/contexto/padroes-projeto.md` com a tag do padrão na primeira
   linha. Só com `confirmacaoHumana: true` (a tela pede `window.confirm` antes
@@ -717,7 +839,7 @@ conteúdo, o leitor não muda e não há vh-3.
   confirmação e no resultado, pois a troca pode deixar esses ponteiros
   apontando para a seção errada. O projeto pode ser o aberto ou um projeto
   salvo (da lista em `dados/projetos.json`).
-- `nucleo/padroes.js`: biblioteca de padrões em `dados/padroes/` — ver §7.14.
+- `nucleo/padroes.js`: biblioteca de padrões em `template/contexto/biblioteca-padroes/` — ver §7.14.
   `lerContextoCompleto` devolve também `padraoEmUso` (a tag do
   `padroes-projeto.md` do projeto, ou `null`) e a revisão de
   `padroes-projeto.md` em `revisoes.padroes`.
@@ -746,7 +868,7 @@ Padrões | Projetos | Instalar | Mapa | Sobre.
   também mostrava os padrões do projeto — removido na 1.4.2, porque os
   padrões moram na aba Padrões e na barra do estado). Fica logo antes da aba
   Sobre.
-- **Padrões**: biblioteca de padrões em `dados/padroes/` — padrão em uso no
+- **Padrões**: biblioteca de padrões em `template/contexto/biblioteca-padroes/` — padrão em uso no
   projeto aberto, lista da biblioteca (criar, renomear, copiar, excluir),
   visualização e edição dos itens por seção (com criação de seção) e aplicação
   do padrão selecionado a um projeto (aberto ou salvo), com confirmação.
@@ -754,7 +876,7 @@ Padrões | Projetos | Instalar | Mapa | Sobre.
   da navegação com os projetos salvos; a pasta carregada já é salva sozinha
   (sem modal) e aparece no seletor; "＋ Salvar atual" (também renomeia) e
   "✕ Remover".
-- **Instalar**: escolher pasta destino, botão "Instalar contexto limpo (vh-2)"
+- **Instalar**: escolher pasta destino, botão "Instalar contexto limpo (v-o)"
   e "Instalar guia de projeto vazio", mostra resultado/erro.
 - **Sobre**: versão atual (`app.getVersion()`), log de alterações
   (`CHANGELOG.md`, exibido como texto) e atualização automática: botão
@@ -880,9 +1002,9 @@ comandos já documentados neste repositório.
 - `main`: `electron/main.js`.
 - `build.appId`: `br.com.gerenciadordecontexto.vh`.
 - `build.productName`: `Gerenciador de Contexto v-h`.
-- `build.files`: `electron/`, `nucleo/`, `tela/`, `modelo-contexto/`,
+- `build.files`: `electron/`, `nucleo/`, `tela/`, `template/`,
   `guia-projeto-vazio/Instalacaoambiente.md`, `CHANGELOG.md`, `favicon.ico`,
-  `package.json`. O instalador precisa de `modelo-contexto/` e de
+  `package.json`. O instalador precisa de `template/` e de
   `Instalacaoambiente.md` no pacote; a aba Sobre precisa do `CHANGELOG.md`.
 - `build.win.target`: `dir` x64 + `nsis` x64.
 - `build.nsis.artifactName`:
@@ -909,8 +1031,8 @@ comandos já documentados neste repositório.
 - `npm test`: testes do leitor (11) + do gravador (8) + `nucleo-vh` (40) +
   `padroes` (23) + `atualizacao` (9) + `modelo` (5) + `painel` (1) = 97 testes
   (funções novas da v-h, com fixture autocontida em
-  `testes/fixture-veiculo.js`, montada pelo próprio teste a partir do template `modelo-contexto/`
-  (vh-2 em branco) com o conteúdo do projeto-veículo embutido — nenhum teste depende de arquivos
+  `testes/fixture-veiculo.js`, montada pelo próprio teste a partir do template `template/`
+  (v-o em branco) com o conteúdo do projeto-veículo embutido — nenhum teste depende de arquivos
   fora do repositório; os testes de atualização são puros — comparação de versão e leitura do
   CHANGELOG — sem Electron nem rede; o teste de `painel` carrega `tela/painel.js` num contexto
   `vm` sem DOM e confere a ordem e os rótulos das abas).
@@ -965,6 +1087,10 @@ comandos já documentados neste repositório.
 - O painel lista qualquer pasta escolhida; não distribuir com dados reais.
 - Limitações da validação vh-2 (ver §1): proxy Muse em vez de big-pickle,
   tokens estimados, git não testado no ambiente de teste.
+- Trava do contexto: administrador pode forçar o fechamento; tentativa
+  barrada pelo somente leitura não gera notificação (sem auditoria do
+  Windows); `git pull`/`checkout` travado pode falhar — destravar antes.
+  Ver “Trava do contexto e vigia de alterações” na §6.
 
 ## 12. Versão 0.1 (removida)
 
@@ -1015,7 +1141,7 @@ Pendente:
 
 Concluído na 1.0.0:
 
-- copiar o conteúdo do modelo (`modelo-contexto/`) para a raiz de um projeto novo;
+- copiar o conteúdo do modelo (`template/`) para a raiz de um projeto novo;
 - painel de opções por pasta (sem contexto / com contexto);
 - validação de destino, não sobrescrever sem decisão;
 - origem fixa no pacote, nunca caminho vindo da tela.
@@ -1189,10 +1315,6 @@ Verificar `git status`/`git log` e o código relevante.
     no log; essas escritas finais não ganham commit (clássica/automática)
     nem tarefa (manual). Fazer as escritas finais entrarem no commit/tarefa
     de fechamento.
-  - **Marcador de versão distinguir o modo de git:** o marcador `vh-2` é o
-    mesmo nas três variantes, então não distingue clássica, automática e
-    manual. Passar a marcar o modo, ex.: `vh-2-automático` e
-    `vh-2-manual` (a clássica continua `vh-2`).
   - **Aplicar modo manual sobre o contexto clássico deixa a linha antiga**
     (alerta do Byte, 2026-12-14; causa reproduzida e localizada): num
     AGENTS em modo manual aplicado sobre o clássico, o bloco manual dizia
@@ -1274,7 +1396,7 @@ Verificar `git status`/`git log` e o código relevante.
 - **Nada fora da pasta do projeto** (Dawison, 2026-12-15): quando o
   assunto é o Gerenciador, o mundo é a pasta do projeto — leitura e
   salvamento, tudo ali dentro. A biblioteca de padrões é a pasta
-  `biblioteca-padroes/` (ela é a verdade; o Dawison faz as atualizações
+  `template/contexto/biblioteca-padroes/` (ela é a verdade; o Dawison faz as atualizações
   nela) e os dados do app ficam em `dados/`. Nada em AppData. Aplicado
   na 1.9.0: `dadosDir()` e a biblioteca resolvem dentro do projeto, e o
   padrão base foi unificado com a versão do Imob. O Dawison vai analisar
@@ -1287,3 +1409,24 @@ Verificar `git status`/`git log` e o código relevante.
   deve aparecer também na barra de tarefas. Bug junto: o botão de
   navegação do git fica exibindo notificação de 0 tarefas mesmo sem
   tarefas — sem notificação, sem selo.
+
+- **Versionamento automático com acompanhamento do usuário** (Dawison,
+  2026-12-16 — anotado para depois, não implementar agora): no modo
+  automático, o versionamento deve acontecer com o acompanhamento do
+  usuário; a IA no máximo sugere a versão, nunca decide sozinha.
+  Estudar como aplicar (quando sugerir, como o usuário aprova e o que
+  fica registrado) antes de implementar.
+
+- **Notificação de toda alteração da IA** (Dawison, 2026-12-18 —
+  anotação feita de manhã e **implementada na noite do mesmo dia**,
+  junto com a trava manual do contexto, por ordem dele; aguardando
+  teste/aprovação, sem commit/push e sem versão decidida): toda e qualquer
+  alteração executada pela IA no contexto — abrir dia, fechar dia,
+  novas pendências, qualquer mudança nos arquivos — deve virar
+  notificação no Windows, além de marcação no ícone da barra de
+  tarefas, como as tarefas do git já fazem. Regra de distinção
+  (Dawison, 2026-12-18): o que o usuário acabou de fazer na tela
+  vira toast; o que a IA fizer é notificação. (Observação para a
+  implementação: o Gerenciador precisa detectar a mudança nos
+  arquivos de contexto — `fs.watch`, Fase 2 — e distinguir alteração
+  da IA de edição feita pelo próprio usuário na tela.)

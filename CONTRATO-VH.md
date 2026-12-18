@@ -1,4 +1,4 @@
-# CONTRATO v-h — interfaces entre as partes (não apagar)
+﻿# CONTRATO v-h — interfaces entre as partes (não apagar)
 
 Repositório de trabalho: `~/workspace/gerenciador-contexto-v-h/` (base 0.13 copiada; NÃO tocar o repo original nem `~/workspace/teste-sistema-contexto/`).
 
@@ -36,9 +36,9 @@ Repositório de trabalho: `~/workspace/gerenciador-contexto-v-h/` (base 0.13 cop
 - `adicionarProjeto(dadosDir, nome, caminho)` / `removerProjeto(dadosDir, caminho)` / `tocarProjeto(dadosDir, caminho)` (atualiza ultimoAcesso e ultimo).
 
 ## nucleo/modelo.js (novo)
-- `instalarContexto(destinoRaiz)` — copia `modelo-contexto/` (template vh-2 em branco, na raiz do repo) para `<destino>/contexto/`; recusa se já existir `contexto/pendencias.md` (não sobrescrever). Retorna `{contexto}`.
+- `instalarContexto(destinoRaiz, {modoAgente, padrao, pastaModelo})` — puxa tudo do template completo `template/` (v-o: `AGENTS-manual.md`, `AGENTS-automatico.md`, `contexto/` inteiro e `biblioteca-padroes/`) com filtro: `AGENTS-<modo>.md` vira `<destino>/AGENTS.md`, variantes e biblioteca nunca vão para o destino, automático não instala a fila e o mapa sai sem resíduo dela; recusa se já existir `contexto/pendencias.md` e, no automático, se a fila pré-existente tiver tarefas (não sobrescrever, não tocar em nada). Retorna `{contexto, padrao, modoAgente}`.
 - `instalarGuia(destinoRaiz)` — copia `guia-projeto-vazio/Instalacaoambiente.md` para `<destino>/Instalacaoambiente.md`; recusa se já existir. Retorna o caminho.
-- `modeloExiste()` → boolean (pasta `modelo-contexto/` presente).
+- `modeloExiste()` → boolean (pasta `template/` presente).
 
 ## IPC (electron/main.js + preload.js) — nomes exatos
 `painel:ler` e `painel:alterarStatus` (existentes, manter), mais:
@@ -52,9 +52,9 @@ Todos retornam `{ok:true, dados}` ou `{ok:false, erro}`. Textos de entrada limit
 ## tela/painel.js — abas
 Pendências (existente, manter) | Estado e Log | Decisões | Armadilhas | Telas | Padrões e Mapa | Projetos | Instalar.
 - Projetos: lista de projetos salvos (da pasta `dados/` via IPC), abrir, remover, adicionar o projeto atual.
-- Instalar: escolher pasta destino, botão "Instalar contexto limpo (vh-2)" e "Instalar guia de projeto vazio", mostra resultado/erro.
+- Instalar: escolher pasta destino, botão "Instalar contexto limpo (v-o)" e "Instalar guia de projeto vazio", mostra resultado/erro.
 - Formulários simples (prompt/confirm do navegador são aceitáveis; sem libs). Concluído/descartado sempre com `window.confirm`.
 
 ## Testes
-`testes/leitor.test.js` e `testes/gravador.test.js` existentes devem continuar passando; acrescentar `testes/nucleo-vh.test.js` cobrindo as funções novas, com fixture em `testes/fixtures/projeto-vh/` (cópia do contexto vh-2, montada pelo próprio teste a partir de `~/workspace/teste-sistema-contexto/vh-2/` — NÃO copiar arquivos de projeto real para o repo).
+`testes/leitor.test.js` e `testes/gravador.test.js` existentes devem continuar passando; acrescentar `testes/nucleo-vh.test.js` cobrindo as funções novas, com fixture autocontida em `testes/fixture-veiculo.js` (montada a partir do template `template/` do próprio repo — nenhum teste depende de arquivo fora do repositório).
 `npm test` = todos os testes. `node --check` em todos os .js.

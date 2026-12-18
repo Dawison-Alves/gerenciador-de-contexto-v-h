@@ -12,8 +12,7 @@
       "tela/**/*",
       "preconfiguracoes/**/*",
       "assets/**/*",
-      "modelo-contexto/**/*",
-      "biblioteca-padroes/**/*",
+      "template/**/*",
       "guia-projeto-vazio/Instalacaoambiente.md",
       "CHANGELOG.md",
       "favicon.ico",
@@ -72,7 +71,7 @@
     "dist:instalador": "electron-builder --win nsis",
     "smoke": "node testes/smoke-electron.js",
     "start": "electron .",
-    "test": "node --test testes/leitor.test.js testes/gravador.test.js testes/nucleo-vh.test.js testes/padroes.test.js testes/atualizacao.test.js testes/modelo.test.js testes/painel.test.js testes/secoes.test.js testes/preferencias.test.js testes/git.test.js testes/configuracao-agente.test.js"
+    "test": "node --test testes/leitor.test.js testes/gravador.test.js testes/nucleo-vh.test.js testes/padroes.test.js testes/atualizacao.test.js testes/modelo.test.js testes/painel.test.js testes/secoes.test.js testes/preferencias.test.js testes/git.test.js testes/configuracao-agente.test.js testes/eol-rastro.test.js testes/trava-contexto.test.js"
   },
-  "version": "1.9.0"
+  "version": "1.10.0"
 }

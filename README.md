@@ -7,11 +7,12 @@ alterar o que é do humano alterar. É um app desktop em Electron, sem
 navegador e sem servidor. O formato é o **instalável** (`setup.exe`,
 com atalho no menu Iniciar e atualização automática).
 
-**Versão atual:** 1.9.0
+**Versão atual:** 1.10.0
 
 A v-h deriva da versão 0.13.0 e do formato de contexto **vh-2** (testado em
 `~/workspace/teste-sistema-contexto/`, relatório `RELATORIO-V2.md` §7: nenhuma
-função do contexto original foi perdida).
+função do contexto original foi perdida). A versão atual do contexto é a
+**v-o** (obediente), no template completo `template/`.
 
 ## O que ele faz
 
@@ -25,10 +26,12 @@ função do contexto original foi perdida).
   mais antigas vão para `arquivo/log-AAAA-MM.md`).
 - **Adicionar decisões, armadilhas e anotações**; editar o status de telas
   (`telas/*.md`).
-- **Instalar um contexto limpo (vh-2)** num projeto novo, a partir do template
-  em `modelo-contexto/` — nunca sobrescreve um contexto existente. O padrão
-  base da biblioteca (**"Laravel sem Vite - Tailwind"**) é copiado para o
-  `padroes-projeto.md` do projeto, com a tag de identificação.
+- **Instalar um contexto limpo (v-o)** num projeto novo, a partir do template
+  completo em `template/` (os dois AGENTS, o contexto inteiro e a
+  biblioteca de padrões dentro dele) — nunca sobrescreve um contexto
+  existente. O AGENTS do modo escolhido vira o `AGENTS.md` do projeto e o
+  padrão base da biblioteca (**"Laravel sem Vite - Tailwind"**) vai para o
+  `padroes-projeto.md`, com a tag de identificação.
 - **Instalar o guia de projeto vazio** (`Instalacaoambiente.md`).
 - **Projetos salvos**: a pasta carregada já é salva como projeto em
   `dados/projetos.json` (formato versionado, `versao: 1`) e aparece na
@@ -47,13 +50,12 @@ função do contexto original foi perdida).
 - **Renomear seção**: a seção de `decisoes.md`, `armadilhas.md` ou de um
   padrão só é renomeada (título); a edição é item a item, na tela — o
   modal antigo de edição da seção inteira foi removido.
-- **Biblioteca de padrões**: guarda padrões de projeto em `dados/padroes/`
-  (um `.md` por padrão) e aplica um deles ao `padroes-projeto.md` de um
-  projeto, com confirmação e aviso se o `decisoes.md` referencia
-  `padroes-projeto.md §N`. O padrão base, **"Laravel sem Vite - Tailwind"**,
-  já vem semeado na biblioteca na primeira execução (o arquivo versionado
-  `biblioteca-padroes/Laravel sem Vite - Tailwind.md` é a semente) — a
-  biblioteca nunca começa vazia numa instalação limpa.
+- **Biblioteca de padrões**: guarda padrões de projeto em
+  `template/contexto/biblioteca-padroes/` (um `.md` por padrão, dentro do
+  template) e aplica um deles ao `padroes-projeto.md` de um projeto, com
+  confirmação e aviso se o `decisoes.md` referencia `padroes-projeto.md §N`.
+  O padrão base, **"Laravel sem Vite - Tailwind"**, já vem na biblioteca do
+  template — sem semeadura, a biblioteca nunca começa vazia.
 - **Sobre** (barra superior): mostra a versão e o log de alterações. A
   atualização automática fica no **Sobre**, com o botão
   **Verificar atualizações** (só funciona no app instalado).
@@ -159,20 +161,24 @@ Para publicar uma versão nova, não há upload manual de artefatos:
 
 1. Abra o app e vá na aba **Instalar**.
 2. Escolha a pasta destino (a raiz do projeto novo, vazia ou sem `contexto/`).
-3. Clique em **Instalar contexto limpo (vh-2)**. O app copia `modelo-contexto/`
-   para `<destino>/contexto/` e o `AGENTS.md` do modelo para a raiz.
+3. Clique em **Instalar contexto limpo (v-o)**. O app puxa tudo do template
+   completo `template/` com filtro: o contexto vai para
+   `<destino>/contexto/` e o AGENTS do modo do agente para a raiz como
+   `AGENTS.md` (as variantes e a biblioteca não vão para o destino).
 4. Se já existir `contexto/pendencias.md` no destino, a instalação é recusada
    — nada é sobrescrito.
 5. Opcional: **Instalar guia de projeto vazio** copia `Instalacaoambiente.md`
    para a raiz do destino.
 
-O template instalado é o formato vh-2 em branco: `AGENTS.md` com as regras do
-contexto, `contexto/` com mapa, estado, pendências, log, decisões, armadilhas,
-modelo de tela, ferramenta de sincronia e pasta de arquivo. O
-`padroes-projeto.md` vem do padrão base da biblioteca
-(**"Laravel sem Vite - Tailwind"**, com a tag de identificação) — ele não mora
-mais no template. Preencha os `[DEFINIR]` do `mapa.md` e ajuste o padrão
-conforme o projeto.
+O template é completo, no formato v-o em branco: `AGENTS-manual.md` e
+`AGENTS-automatico.md` com as regras do contexto por modo, `contexto/` com
+mapa, estado, pendências, log, decisões, armadilhas, fila do git,
+modelo de tela, ferramenta de sincronia, pasta de arquivo e
+`biblioteca-padroes/` dentro de `contexto/`, no lugar do
+`padroes-projeto.md` (que só nasce no aplicado, com o padrão escolhido). No projeto aplicado
+só muda isto: um AGENTS só (o do modo) e sem a biblioteca; no automático, sem
+a fila e com o mapa sem resíduo dela. Preencha os `[DEFINIR]` do `mapa.md` e
+ajuste o padrão conforme o projeto.
 
 ## Projetos salvos
 
@@ -186,7 +192,7 @@ limpa a lista/configuração, não apaga os projetos.
 ## Biblioteca de padrões
 
 Na aba **Padrões** você guarda padrões de projeto (ex.: Laravel, PHP puro) em
-`dados/padroes/`, um arquivo `.md` por padrão, no mesmo formato do
+`template/contexto/biblioteca-padroes/`, um arquivo `.md` por padrão, no mesmo formato do
 `padroes-projeto.md`. O nome do padrão é o nome do arquivo sem `.md`. Dá para
 criar, renomear, copiar, excluir e editar os itens de cada seção — e aplicar
 um padrão ao `padroes-projeto.md` de um projeto (o aberto ou um salvo), com
@@ -205,13 +211,13 @@ nunca inventa um nome.
 Este repositório reúne três sistemas independentes:
 
 - **Gerenciador de Contexto v-h** — este app (raiz: `electron/`, `nucleo/`,
-  `tela/`, `modelo-contexto/`).
-- **Contexto** — modelo instalado nos projetos (`modelo-contexto/`).
+  `tela/`, `template/`).
+- **Contexto** — modelo instalado nos projetos (`template/`).
 - **Instalador de ambiente** — guia dos projetos
   (`guia-projeto-vazio/Instalacaoambiente.md`).
 
 O guia de projeto vazio vive em `guia-projeto-vazio/` e o modelo em
-`modelo-contexto/`.
+`template/`.
 
 ## Documentação
 

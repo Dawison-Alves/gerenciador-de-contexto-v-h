@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, Notification, screen, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const leitor = require('../nucleo/leitor');
@@ -31,6 +31,7 @@ const versionamento = carregarModulo('../nucleo/versionamento');
 const git = carregarModulo('../nucleo/git');
 const configuracaoAgente = carregarModulo('../nucleo/configuracao-agente');
 const coerenciaContexto = carregarModulo('../nucleo/coerencia-contexto');
+const travaContexto = carregarModulo('../nucleo/trava-contexto');
 
 app.setName('Gerenciador de Contexto');
 
@@ -38,8 +39,10 @@ app.setName('Gerenciador de Contexto');
  * Nada fora da pasta do projeto (Dawison, 2026-12-15): quando o assunto
  * é o Gerenciador, o mundo é essa pasta — leitura e salvamento, tudo
  * ali dentro. Dados do app em `<projeto>/dados`; biblioteca de padrões
- * em `<projeto>/biblioteca-padroes` (ela é a verdade). Empacotado, a
- * "pasta do projeto" é a pasta do executável.
+ * em `<projeto>/template/contexto/biblioteca-padroes`, dentro do
+ * template completo (ela é a verdade, e é de lá que a instalação
+ * puxa tudo). Empacotado, a "pasta do projeto" é a pasta do
+ * executável.
  */
 function pastaProjeto() {
     return app.isPackaged
@@ -52,7 +55,7 @@ function dadosDir() {
 }
 
 function pastaBiblioteca() {
-    return path.join(pastaProjeto(), 'biblioteca-padroes');
+    return path.join(pastaProjeto(), 'template', 'contexto', 'biblioteca-padroes');
 }
 
 try {
@@ -163,6 +166,16 @@ function criarJanela() {
         return { action: 'deny' };
     });
 
+    janela.on('focus', () => {
+        if (seloAlertas > 0) {
+            seloAlertas = 0;
+            atualizarSeloBarraTarefas();
+        }
+        if (vigiaContexto) {
+            vigiaContexto.conferirTodos();
+        }
+    });
+
     janela.on('closed', () => {
         janela = null;
     });
@@ -208,6 +221,7 @@ function pedidoObj(entrada) {
  */
 let seloGit = 0;
 let seloAnalise = 0;
+let seloAlertas = 0; // alterações externas / com a trava ligada, até focar a janela
 
 function definirSeloGit(quantidade) {
     seloGit = Number.isFinite(quantidade) ? Math.max(0, Math.floor(quantidade)) : 0;
@@ -220,7 +234,7 @@ function definirSeloAnalise(quantidade) {
 }
 
 function atualizarSeloBarraTarefas() {
-    const total = seloGit + seloAnalise;
+    const total = seloGit + seloAnalise + seloAlertas;
     try {
         if (typeof app.setBadgeCount === 'function') {
             app.setBadgeCount(total);
@@ -243,6 +257,10 @@ function atualizarSeloBarraTarefas() {
             if (seloAnalise > 0) {
                 partes.push(seloAnalise + (seloAnalise === 1
                     ? ' pendência em análise' : ' pendências em análise'));
+            }
+            if (seloAlertas > 0) {
+                partes.push(seloAlertas + (seloAlertas === 1
+                    ? ' alteração de contexto para ver' : ' alterações de contexto para ver'));
             }
             const nome = total > 9 ? 'selo-9mais.png' : 'selo-' + total + '.png';
             const icone = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', nome));
@@ -303,7 +321,255 @@ function transmitirSaida(textoSaida) {
     }
 }
 
+
+/* ---------- Trava do contexto + vigia de alterações (2026-12-18) ---------- */
+
+/**
+ * Notificação do Windows + marcação na barra de tarefas para
+ * alteração que NÃO veio da tela: a IA no checkpoint (abrir dia,
+ * fechar dia, novas pendências, qualquer mudança) ou mudança com
+ * a trava ligada. O que o Dawison faz na tela continua toast.
+ * O selo de alertas limpa quando a janela ganha foco.
+ */
+function notificarAlteracaoContexto({ raiz, nome, tipo, resumo }) {
+    seloAlertas += 1;
+    atualizarSeloBarraTarefas();
+    const titulo = tipo === 'trava'
+        ? 'Contexto alterado com a trava ligada'
+        : 'Contexto alterado fora do Gerenciador';
+    const corpo = (nome || 'Projeto') + ': ' + (resumo || 'arquivos do contexto mudaram')
+        + (tipo === 'trava'
+            ? '. A trava estava ligada — confira o que mudou.'
+            : '.');
+    try {
+        if (Notification && Notification.isSupported()) {
+            const notificacao = new Notification({ title: titulo, body: corpo });
+            notificacao.on('click', () => {
+                if (janela && !janela.isDestroyed()) {
+                    if (janela.isMinimized()) janela.restore();
+                    janela.focus();
+                }
+            });
+            notificacao.show();
+        }
+    } catch {
+        // Notificação é aviso; o selo e o evento para a tela continuam.
+    }
+    if (janela && !janela.isDestroyed()) {
+        janela.webContents.send('contexto:alterado', { raiz, nome, tipo, resumo });
+    }
+    if (tipo === 'trava') {
+        // Arquivo forçado/novo com a trava ligada entra no segurador.
+        atualizarSegurador();
+    }
+}
+
+const vigiaContexto = travaContexto
+    ? travaContexto.criarVigia({ dadosDir: dadosDir(), aoNotificar: notificarAlteracaoContexto })
+    : null;
+
+
+/**
+ * Segurador da trava: processo PowerShell que mantém cada arquivo
+ * travado aberto em FileShare.Read enquanto o Gerenciador está
+ * aberto (ler liberado, escrever/apagar barrado para qualquer
+ * processo — inclusive ferramenta Node com token de administrador,
+ * que fura a ACL via backup semantics). Morre com o app; com o
+ * app fechado valem somente leitura + ACL + snapshot.
+ */
+let processoSegurador = null;
+
+function pararSegurador() {
+    if (processoSegurador) {
+        try { processoSegurador.kill(); } catch { /* já morreu */ }
+        processoSegurador = null;
+    }
+}
+
+function atualizarSegurador() {
+    pararSegurador();
+    if (!travaContexto || process.platform !== 'win32') {
+        return;
+    }
+    let arquivos = [];
+    try {
+        arquivos = travaContexto.arquivosParaSegurar(dadosDir());
+    } catch {
+        return;
+    }
+    if (arquivos.length === 0) {
+        return;
+    }
+    try {
+        const caminhoScript = path.join(dadosDir(), 'segurador-trava.ps1');
+        const caminhoLista = path.join(dadosDir(), 'segurador-trava.json');
+        fs.mkdirSync(dadosDir(), { recursive: true });
+        fs.writeFileSync(caminhoScript, travaContexto.textoSegurador(), 'utf8');
+        fs.writeFileSync(
+            caminhoLista,
+            JSON.stringify({ pai: process.pid, arquivos }, null, 2) + '\n',
+            'utf8',
+        );
+        const { spawn } = require('node:child_process');
+        processoSegurador = spawn(
+            'powershell.exe',
+            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', caminhoScript, caminhoLista],
+            { windowsHide: true, stdio: 'ignore' },
+        );
+        processoSegurador.on('error', () => { processoSegurador = null; });
+        processoSegurador.on('exit', () => { processoSegurador = null; });
+    } catch {
+        // Sem segurador valem somente leitura + ACL + vigia.
+        processoSegurador = null;
+    }
+}
+
+/** Vigia todos os projetos salvos e todos os travados. */
+function vigiarProjetosConhecidos() {
+    if (!vigiaContexto) {
+        return;
+    }
+    try {
+        if (projetos && typeof projetos.carregarProjetos === 'function') {
+            for (const projeto of projetos.carregarProjetos(dadosDir()).projetos) {
+                vigiaContexto.vigiar(projeto.caminho, projeto.nome);
+            }
+        }
+    } catch {
+        // Lista ilegível: o projeto aberto entra no vigia ao ler.
+    }
+    try {
+        const estado = travaContexto.carregarTravas(dadosDir());
+        for (const registro of Object.values(estado.projetos)) {
+            if (registro && registro.travado && registro.raiz) {
+                vigiaContexto.vigiar(registro.raiz, registro.nome);
+            }
+        }
+    } catch {
+        // Estado da trava ilegível aparece ao abrir o projeto.
+    }
+}
+
+/**
+ * Abertura do Gerenciador: reverifica e reaplica a trava de cada
+ * projeto travado (o fechamento físico persiste no disco, mas um
+ * arquivo recriado por fora nasce aberto) e notifica o que mudou
+ * enquanto o app estava fechado, pelo snapshot guardado ao travar.
+ */
+function reverificarTravasNaAbertura() {
+    if (!travaContexto) {
+        return;
+    }
+    let relatorio = [];
+    try {
+        relatorio = travaContexto.reaplicarTravas(dadosDir());
+    } catch {
+        return;
+    }
+    for (const item of relatorio) {
+        if (item.diferencas && item.diferencas.total > 0) {
+            notificarAlteracaoContexto({
+                raiz: item.raiz,
+                nome: item.nome,
+                tipo: 'trava',
+                resumo: travaContexto.resumirDiferencas(item.diferencas),
+            });
+        }
+    }
+    vigiarProjetosConhecidos();
+    atualizarSegurador();
+}
+
+/* Canais que gravam no contexto do projeto. Com a trava ligada,
+   o próprio Gerenciador também não grava: devolve erro claro
+   pedindo para destravar. Sem trava, a gravação é marcada como
+   própria para o vigia não notificar o que veio da tela. */
+const CANAIS_GRAVAM_CONTEXTO = new Set([
+    'painel:alterarStatus', 'painel:instalarContexto', 'painel:adicionarLog',
+    'painel:criarPendencia', 'painel:editarPendencia', 'painel:adicionarAnotacao',
+    'painel:capturarAnotacoes', 'painel:adicionarDecisao', 'painel:editarDecisao',
+    'painel:excluirDecisao', 'painel:adicionarArmadilha', 'painel:editarStatusTela',
+    'painel:editarSecao', 'painel:abrirDia', 'painel:encerrarDia',
+    'painel:editarSessao', 'painel:aplicarPadrao', 'painel:salvarConfiguracaoProjeto',
+    'painel:agenteAplicar', 'painel:gitExecutar', 'painel:gitPublicarTarefa',
+    'painel:gitAplicarVersaoTarefa', 'painel:gitExcluirTarefa',
+]);
+
+function pastaAlvoDoPedido(entrada) {
+    if (typeof entrada === 'string') {
+        return entrada;
+    }
+    if (entrada && typeof entrada === 'object') {
+        return entrada.pasta || entrada.caminho || entrada.projeto || entrada.destino || '';
+    }
+    return '';
+}
+
+function contextoTravado(pasta) {
+    if (!travaContexto || !pasta) {
+        return false;
+    }
+    try {
+        return travaContexto.estaTravado(dadosDir(), travaContexto.resolverRaiz(pasta));
+    } catch {
+        return false; // pasta inválida: o próprio canal devolve o erro dele
+    }
+}
+
+/** Estado da trava para a tela, incluindo degradação: itens onde
+ * a ACE de negação não pôde ser aplicada (dono Administradores). */
+function estadoTravaParaTela(pasta) {
+    if (!travaContexto || !pasta) {
+        return { travado: false, semNegacao: [] };
+    }
+    try {
+        const registro = travaContexto.registroDoProjeto(
+            dadosDir(),
+            travaContexto.resolverRaiz(pasta),
+        );
+        if (!registro || !registro.travado) {
+            return { travado: false, semNegacao: [] };
+        }
+        return {
+            travado: true,
+            semNegacao: Array.isArray(registro.semNegacao) ? registro.semNegacao : [],
+        };
+    } catch {
+        return { travado: false, semNegacao: [] };
+    }
+}
+
 function registrarIpc() {
+    // Envolve todo canal: trava ligada barra gravação do próprio
+    // Gerenciador; gravação da tela é marcada como própria para o
+    // vigia suprimir a notificação (toast já avisa na tela).
+    const handleOriginal = ipcMain.handle.bind(ipcMain);
+    ipcMain.handle = (canal, manipulador) => handleOriginal(canal, async (evento, entrada) => {
+        const pastaAlvo = pastaAlvoDoPedido(entrada);
+        const gravaContexto = CANAIS_GRAVAM_CONTEXTO.has(canal);
+        if (gravaContexto && contextoTravado(pastaAlvo)) {
+            return {
+                ok: false,
+                erro: 'O contexto deste projeto está travado (somente leitura). '
+                    + 'Destrave no botão da barra lateral para gravar.',
+            };
+        }
+        if (gravaContexto && vigiaContexto && pastaAlvo) {
+            vigiaContexto.marcarGravacaoPropria(pastaAlvo);
+        }
+        try {
+            return await manipulador(evento, entrada);
+        } finally {
+            if (gravaContexto && vigiaContexto && pastaAlvo) {
+                vigiaContexto.ressincronizar(pastaAlvo);
+            }
+            if (canal === 'painel:salvarProjeto' || canal === 'painel:adicionarProjeto'
+                || canal === 'painel:removerProjeto') {
+                vigiarProjetosConhecidos();
+            }
+        }
+    });
+
     ipcMain.handle('painel:ler', (_evento, pasta) => {
         try {
             const resolvida = leitor.resolverPasta(texto(pasta));
@@ -367,6 +633,10 @@ function registrarIpc() {
             // área do git e a configuração trabalham na raiz).
             const dados = leitor.lerContextoCompleto(resolvida.raiz);
             dados.lidoEm = leitor.agora();
+            if (vigiaContexto) {
+                vigiaContexto.vigiar(resolvida.raiz);
+            }
+            dados.trava = estadoTravaParaTela(resolvida.raiz);
             return { ok: true, dados };
         } catch (erro) {
             return { ok: false, erro: erro.message };
@@ -455,16 +725,19 @@ function registrarIpc() {
             if (!raiz) {
                 return { ok: false, erro: 'Escolha a pasta destino da instalação.' };
             }
-            // A pasta da biblioteca vai junto: a instalação copia o padrão
-            // base dela para o padroes-projeto.md do projeto novo.
-            const instalacao = modelo.instalarContexto(raiz, pastaBiblioteca());
+            // A configuração é lida ANTES de instalar: o modo do agente
+            // decide qual AGENTS do template nasce no projeto e se a
+            // fila entra. Sem configuração salva, valem os padrões
+            // (Automático).
+            const configuracao = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), raiz);
+            const instalacao = modelo.instalarContexto(raiz, {
+                modoAgente: configuracao.modoAgente,
+            });
             // Instalação limpa completa (1.9.0): reaplica a configuração
-            // salva do projeto logo em seguida, para o AGENTS já nascer
-            // no modo escolhido (blocos de git, fila e mapa coerentes).
-            // Sem configuração salva, valem os padrões (Automático).
+            // salva do projeto logo em seguida (tipo/estágio nos blocos
+            // de git, cabeçalho da fila e mapa coerentes).
             let coerencia = null;
             try {
-                const configuracao = configuracaoProjeto.lerConfiguracaoProjeto(dadosDir(), raiz);
                 const preconfiguracao = preconfiguracoes.lerPreconfiguracao(configuracao.tipo);
                 coerencia = coerenciaContexto.aplicarCoerencia(raiz, configuracao, preconfiguracao);
             } catch (erroCoerencia) {
@@ -937,24 +1210,13 @@ function registrarIpc() {
         }
     });
 
-    /* ---------- Biblioteca de padrões (dados/padroes/) ---------- */
+    /* ---------- Biblioteca de padrões (template/contexto/biblioteca-padroes/) ---------- */
 
     ipcMain.handle('painel:listarPadroes', () => {
         try {
             const erroFuncao = erroFuncaoAusente(padroes, 'listarPadroes');
             if (erroFuncao) {
                 return { ok: false, erro: erroFuncao };
-            }
-            // Instalação limpa começa com a biblioteca vazia: semeia o padrão
-            // base antes de listar, para a aba nunca abrir vazia. Nunca
-            // sobrescreve o arquivo do padrão base existente; falha de semeadura não
-            // impede a listagem.
-            if (padroes && typeof padroes.semearPadraoBase === 'function') {
-                try {
-                    padroes.semearPadraoBase(pastaBiblioteca());
-                } catch {
-                    // Segue listando mesmo sem a semente.
-                }
             }
             return { ok: true, dados: padroes.listarPadroes(pastaBiblioteca()) };
         } catch (erro) {
@@ -1625,9 +1887,16 @@ function registrarIpc() {
             if (erro) {
                 return { ok: false, erro };
             }
-            const removeu = filaGit.removerTarefa(resolvida.contexto, texto(pedido.id));
+            const id = texto(pedido.id);
+            const removeu = filaGit.removerTarefa(resolvida.contexto, id);
+            const aviso = removeu
+                ? gravador.registrarRastroUsuarioGerenciador(
+                    resolvida.contexto,
+                    'Tarefa de git ' + id + ' excluída pelo usuário no Gerenciador.',
+                )
+                : null;
             definirSeloGit(filaGit.contarEsperando(filaGit.lerFila(resolvida.contexto).tarefas));
-            return { ok: true, dados: { removeu } };
+            return { ok: true, dados: { removeu, aviso } };
         } catch (erro) {
             return { ok: false, erro: erro.message };
         }
@@ -1781,6 +2050,69 @@ function registrarIpc() {
         }
     });
 
+
+    /* ---------- Trava manual do contexto (2026-12-18) ---------- */
+
+    ipcMain.handle('painel:travaEstado', (_evento, pasta) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(travaContexto, 'verificarTravado');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const verificacao = travaContexto.verificarTravado(dadosDir(), texto(pasta));
+            return {
+                ok: true,
+                dados: {
+                    raiz: verificacao.raiz,
+                    travado: verificacao.travado,
+                    travadoEm: verificacao.registro ? verificacao.registro.travadoEm : null,
+                    semNegacao: verificacao.semNegacao || [],
+                    diferencas: verificacao.diferencas,
+                },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
+    ipcMain.handle('painel:travaDefinir', (_evento, entrada) => {
+        try {
+            const erroFuncao = erroFuncaoAusente(travaContexto, 'travar')
+                || erroFuncaoAusente(travaContexto, 'destravar');
+            if (erroFuncao) {
+                return { ok: false, erro: erroFuncao };
+            }
+            const pedido = pedidoObj(entrada);
+            const pasta = texto(pedido.pasta).trim();
+            if (!pasta) {
+                return { ok: false, erro: 'Abra um projeto primeiro.' };
+            }
+            if (pedido.travar !== true) {
+                // Solta os arquivos antes de abrir a trava, senão o
+                // próprio segurador barra a restauração.
+                pararSegurador();
+            }
+            const resultado = pedido.travar === true
+                ? travaContexto.travar(dadosDir(), pasta, { nome: texto(pedido.nome) || undefined })
+                : travaContexto.destravar(dadosDir(), pasta);
+            atualizarSegurador();
+            if (vigiaContexto) {
+                vigiaContexto.vigiar(resultado.raiz, texto(pedido.nome) || undefined);
+                vigiaContexto.ressincronizar(resultado.raiz);
+            }
+            return {
+                ok: true,
+                dados: {
+                    raiz: resultado.raiz,
+                    travado: resultado.travado,
+                    semNegacao: resultado.semNegacao || [],
+                },
+            };
+        } catch (erro) {
+            return { ok: false, erro: erro.message };
+        }
+    });
+
     ipcMain.handle('painel:definirSeloAnalise', (_evento, quantidade) => {
         return { ok: true, dados: { quantidade: definirSeloAnalise(Number(quantidade)) } };
     });
@@ -1833,23 +2165,21 @@ if (!temInstanciaUnica) {
 
     app.whenReady().then(() => {
         registrarIpc();
-        // Primeira execução (ou biblioteca apagada): semeia o padrão base em
-        // dados/padroes/ sem sobrescrever nada. Falha aqui nunca impede o app
-        // de abrir.
-        if (padroes && typeof padroes.semearPadraoBase === 'function') {
-            try {
-                padroes.semearPadraoBase(pastaBiblioteca());
-            } catch {
-                // Segue sem a semente; a aba Padrões lista o que houver.
-            }
-        }
         criarJanela();
+        reverificarTravasNaAbertura();
 
         app.on('activate', () => {
             if (BrowserWindow.getAllWindows().length === 0) {
                 criarJanela();
             }
         });
+    });
+
+    app.on('before-quit', () => {
+        pararSegurador();
+        if (vigiaContexto) {
+            vigiaContexto.parar();
+        }
     });
 
     app.on('window-all-closed', () => {

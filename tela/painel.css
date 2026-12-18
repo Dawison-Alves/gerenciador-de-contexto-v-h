@@ -105,6 +105,17 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
 }
 .lateral-projetos-acoes { display: flex; gap: 6px; }
 .lateral-projetos-acoes button { flex: 1; padding: 4px 8px; font-size: .82rem; }
+/* Trava manual do contexto (2026-12-18): interruptor na lateral,
+   junto dos projetos — função de contexto, não de configuração. */
+.lateral-trava { display: flex; flex-direction: column; gap: 4px; }
+.lateral-trava button { padding: 4px 8px; font-size: .82rem; }
+.lateral-trava button.travado {
+    background: var(--alerta-bg);
+    color: var(--alerta);
+    border: 1px solid var(--alerta);
+    font-weight: 700;
+}
+.lateral-trava .discreto { font-size: .78rem; }
 .btn-lixeira {
     display: inline-flex;
     align-items: center;
@@ -328,6 +339,18 @@ main { max-width: 1100px; width: 100%; margin: 0 auto; padding: 20px; }
 .anotacoes h2 { margin: 0 0 6px; font-size: .95rem; }
 .anotacoes ul { margin: 0; padding-left: 18px; }
 .anotacoes .sem-id { color: var(--suave); font-style: italic; }
+
+.busca-ref { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.busca-ref label { color: var(--suave); font-size: .85rem; white-space: nowrap; }
+.busca-ref input {
+    width: 200px;
+    padding: 8px 10px;
+    border: 1px solid var(--borda);
+    border-radius: 6px;
+    background: var(--fundo);
+    color: var(--texto);
+    font: inherit;
+}
 
 .lista { display: grid; gap: 10px; }
 

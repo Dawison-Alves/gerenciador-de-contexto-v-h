@@ -89,6 +89,7 @@ const estado = {
     completo: false,
     erroCompleto: null,
     filtro: 'ativas',
+    buscaRef: '', // busca pela referência (P-###) na aba Pendências
     aba: 'pendencias',
     timer: null,
     autoAtualizarPagina: false, // caixinha nas Configurações (1.8.2)
@@ -114,6 +115,7 @@ const estado = {
     commitsExpandidos: null,
     configuracao: null, // dados da tela de configurações (projeto + agente)
     configuracaoErro: null,
+    trava: { travado: false }, // trava manual do contexto aberto
 };
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -622,6 +624,9 @@ async function carregar(pastaInformada, preservarAviso = false) {
             estado.erroCompleto = erroCompleto.message;
         }
         estado.dados = dados;
+        estado.trava = dados.trava && typeof dados.trava === 'object'
+            ? dados.trava
+            : { travado: false };
         if (dados.revisoes && dados.revisoes.pendencias) {
             dados.revisao = dados.revisoes.pendencias;
         }
@@ -662,6 +667,7 @@ async function carregar(pastaInformada, preservarAviso = false) {
 
 function desenhar() {
     atualizarAbas();
+    atualizarBotaoTrava();
     atualizarSelosAbas();
     desenharBarraAcoes();
     /* 1.6.1: nenhum aviso fixo no topo da página — todo aviso vira toast,
@@ -871,6 +877,7 @@ function desenharPendencias() {
     }
 
     partes.push(desenharResumo(pendencias));
+    partes.push(desenharBuscaRef(pendencias));
 
     if (est.anotacoes && est.anotacoes.length) {
         partes.push(desenharAnotacoes(est.anotacoes));
@@ -972,12 +979,68 @@ function ordenar(lista) {
     });
 }
 
+/** Busca pela referência (número do P-###): aceita "16", "016" ou "P-016".
+ * Com texto na caixa, procura em TODAS as pendências (ativas, concluídas e
+ * descartadas), independente do filtro selecionado nos painéis. Digitar só
+ * redesenha a lista, para a caixa não perder o foco. */
+function desenharBuscaRef(p) {
+    const caixa = el('div', 'busca-ref');
+    const rotulo = el('label', null, 'Buscar pela referência');
+    rotulo.htmlFor = 'busca-ref-entrada';
+    const entrada = el('input');
+    entrada.id = 'busca-ref-entrada';
+    entrada.type = 'text';
+    entrada.inputMode = 'numeric';
+    entrada.placeholder = 'Ex.: 16 ou P-016';
+    entrada.value = estado.buscaRef;
+    const limpar = el('button', 'btn-status sec', 'Limpar');
+    limpar.type = 'button';
+    limpar.style.display = estado.buscaRef ? '' : 'none';
+    entrada.addEventListener('input', () => {
+        estado.buscaRef = entrada.value;
+        limpar.style.display = estado.buscaRef ? '' : 'none';
+        atualizarListaPendencias(p);
+    });
+    limpar.addEventListener('click', () => {
+        estado.buscaRef = '';
+        entrada.value = '';
+        limpar.style.display = 'none';
+        atualizarListaPendencias(p);
+        entrada.focus();
+    });
+    caixa.append(rotulo, entrada, limpar);
+    return caixa;
+}
+
+function atualizarListaPendencias(p) {
+    const antiga = document.getElementById('lista-pendencias');
+    if (antiga) antiga.replaceWith(desenharLista(p));
+}
+
+function correspondeRef(item, busca) {
+    const digitos = busca.replace(/\D/g, '');
+    if (!digitos) return true;
+    const numero = String(Number.parseInt(item.id.replace(/\D/g, ''), 10));
+    return numero.startsWith(digitos)
+        || item.id.replace(/\D/g, '').startsWith(digitos.padStart(3, '0'));
+}
+
 function desenharLista(p) {
-    const itens = ordenar(filtrar(p));
+    const buscando = estado.buscaRef.replace(/\D/g, '') !== '';
+    const base = buscando
+        ? [...p.ativas, ...p.concluidas, ...p.descartadas]
+            .filter((item) => correspondeRef(item, estado.buscaRef))
+        : filtrar(p);
+    const itens = ordenar(base);
     if (!itens.length) {
-        return el('p', 'vazio', 'Nenhuma pendência nesse filtro.');
+        const vazio = el('p', 'vazio', buscando
+            ? 'Nenhuma pendência com essa referência.'
+            : 'Nenhuma pendência nesse filtro.');
+        vazio.id = 'lista-pendencias';
+        return vazio;
     }
     const lista = el('div', 'lista');
+    lista.id = 'lista-pendencias';
     for (const item of itens) lista.append(desenharCard(item));
     return lista;
 }
@@ -1224,7 +1287,8 @@ function editarPendencia(p, ancora) {
                 throw new Error((resposta && resposta.erro) || 'Falha ao editar a pendência.');
             }
             fecharModal(true);
-            await aposGravar('Pendência ' + p.id + ' atualizada.');
+            await aposGravar('Pendência ' + p.id + ' atualizada.'
+                + (resposta.dados && resposta.dados.aviso ? ' ' + resposta.dados.aviso : ''));
         } catch (erro) {
             estado.aviso = erro.message;
             estado.avisoTipo = 'erro';
@@ -1360,7 +1424,8 @@ async function capturarAnotacoes() {
         const dados = resposta.dados || {};
         const criadas = (dados.criadas || []).join(', ') || 'nenhuma';
         const analise = (dados.paraAnalise || []).join(', ') || 'nenhuma';
-        await aposGravar('Anotações capturadas. Criadas: ' + criadas + '. Para análise: ' + analise + '.');
+        await aposGravar('Anotações capturadas. Criadas: ' + criadas + '. Para análise: ' + analise + '.'
+            + (dados.aviso ? ' ' + dados.aviso : ''));
     } catch (erro) {
         estado.aviso = erro.message;
         estado.avisoTipo = 'erro';
@@ -1782,7 +1847,7 @@ function desenharMapa() {
     return partes;
 }
 
-/* ---------- Aba Padrões (biblioteca em dados/padroes/) ---------- */
+/* ---------- Aba Padrões (biblioteca em template/contexto/biblioteca-padroes/) ---------- */
 
 async function carregarBiblioteca() {
     try {
@@ -1848,7 +1913,7 @@ function desenharBiblioteca() {
     const caixaLista = el('section', 'secao');
     caixaLista.append(el('h2', null, 'Biblioteca de padrões'));
     caixaLista.append(el('p', 'discreto',
-        'Um arquivo .md por padrão em dados/padroes/, no mesmo formato do padroes-projeto.md. '
+        'Um arquivo .md por padrão em template/contexto/biblioteca-padroes/, no mesmo formato do padroes-projeto.md. '
         + 'O nome do padrão é o nome do arquivo sem .md.'));
     const lista = estado.biblioteca && Array.isArray(estado.biblioteca) ? estado.biblioteca : [];
     if (estado.biblioteca && estado.biblioteca.erro) {
@@ -2346,7 +2411,8 @@ async function aplicarPadraoSelecionado(nome, projetoAlvo) {
             throw new Error((resposta && resposta.erro) || 'Falha ao aplicar o padrão.');
         }
         const dados = resposta.dados || {};
-        let aviso = 'Padrão "' + nome + '" aplicado ao projeto. Entrada registrada no log.';
+        let aviso = 'Padrão "' + nome + '" aplicado ao projeto.'
+            + (dados.aviso ? ' ' + dados.aviso : ' Entrada registrada no log.');
         if (dados.avisoDecisoes && dados.referencias && dados.referencias.length) {
             aviso += ' Atenção: o decisoes.md referencia ' + dados.referencias.join(', ')
                 + ' — confira os ponteiros para padroes-projeto.md.';
@@ -2468,6 +2534,110 @@ function configurarListaProjetos() {
     carregarProjetos();
 }
 
+
+/* ---------- Trava manual do contexto (2026-12-18) ---------- */
+
+/* Interruptor simples na barra lateral, junto dos projetos:
+   travado, contexto/ e AGENTS.md ficam somente leitura para todo
+   mundo (Dawison, agente e o próprio Gerenciador). Destrava para
+   o checkpoint ("atualiza o contexto") e trava de volta depois.
+   Alteração externa vira notificação do Windows + selo na barra
+   de tarefas (processo principal); ação na tela continua toast. */
+function atualizarBotaoTrava() {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return;
+    }
+    const botao = document.querySelector('#btn-trava-contexto');
+    const rotulo = document.querySelector('#trava-estado');
+    if (!botao) {
+        return;
+    }
+    const temProjeto = Boolean(estado.dados && estado.dados.raiz);
+    const travado = Boolean(estado.trava && estado.trava.travado);
+    botao.disabled = !temProjeto;
+    botao.classList.toggle('travado', travado);
+    botao.textContent = travado ? '🔒 Contexto travado — destravar' : 'Travar contexto';
+    botao.setAttribute('aria-pressed', travado ? 'true' : 'false');
+    if (rotulo) {
+        const semNegacao = travado && estado.trava && Array.isArray(estado.trava.semNegacao)
+            ? estado.trava.semNegacao.length
+            : 0;
+        rotulo.textContent = !temProjeto
+            ? ''
+            : travado
+                ? 'Somente leitura: ninguém grava no contexto. Destrave para o checkpoint.'
+                    + (semNegacao > 0
+                        ? ' Trava degradada em ' + semNegacao + ' item(ns) sem a camada'
+                            + ' de negação (dono é Administradores): valem somente'
+                            + ' leitura, segurador e vigia.'
+                        : '')
+                : 'Escrita liberada no contexto.';
+    }
+}
+
+async function alternarTravaContexto(botao) {
+    const pasta = pastaAtual();
+    if (!pasta || !window.painel || typeof window.painel.travaDefinir !== 'function') {
+        return;
+    }
+    const travado = Boolean(estado.trava && estado.trava.travado);
+    if (!travado) {
+        const confirmou = await confirmarModal(
+            'Travar o contexto de "' + nomePasta(pasta) + '"? '
+            + 'Todos os arquivos de contexto/ e o AGENTS.md ficam somente leitura: '
+            + 'você não edita na mão, o agente não edita e o Gerenciador também não grava. '
+            + 'Destrave quando for fazer checkpoint. '
+            + 'Avisos: quem entra como administrador pode forçar a trava; '
+            + 'git pull/checkout com a trava ligada pode falhar — destravar antes.',
+            botao,
+        );
+        if (!confirmou) {
+            return;
+        }
+    }
+    try {
+        const resposta = await window.painel.travaDefinir({
+            pasta,
+            travar: !travado,
+            nome: nomePasta(pasta),
+        });
+        if (!resposta || !resposta.ok) {
+            throw new Error((resposta && resposta.erro) || 'Falha ao mudar a trava.');
+        }
+        estado.trava = {
+            travado: resposta.dados.travado,
+            semNegacao: Array.isArray(resposta.dados.semNegacao)
+                ? resposta.dados.semNegacao
+                : [],
+        };
+        atualizarBotaoTrava();
+        const semNegacao = estado.trava.semNegacao.length;
+        mostrarToast(
+            resposta.dados.travado
+                ? 'Contexto travado: somente leitura para todo mundo.'
+                    + (semNegacao > 0
+                        ? ' Degradado em ' + semNegacao + ' item(ns) sem a camada de'
+                            + ' negação (dono é Administradores).'
+                        : '')
+                : 'Contexto destravado: escrita liberada.',
+            'ok',
+        );
+    } catch (erro) {
+        mostrarToast(erro.message, 'erro');
+    }
+}
+
+function configurarTravaContexto() {
+    if (typeof document === 'undefined' || !document.querySelector) {
+        return;
+    }
+    const botao = document.querySelector('#btn-trava-contexto');
+    if (botao) {
+        botao.addEventListener('click', () => alternarTravaContexto(botao));
+    }
+    atualizarBotaoTrava();
+}
+
 async function removerProjeto(projeto, ancora) {
     if (!(await confirmarModal('Remover o projeto "' + (projeto.nome || projeto.caminho) + '" da lista? Os arquivos não são apagados.', ancora))) {
         return;
@@ -2503,7 +2673,7 @@ function desenharInstalar() {
         + 'O padrão base da biblioteca é copiado para <destino>/contexto/padroes-projeto.md. '
         + 'Nada é sobrescrito: se já existir, a instalação é recusada.'));
     const acoes = el('div', 'janela-acoes');
-    acoes.append(botaoAcao('Instalar contexto limpo (vh-2)', () => abrirModalInstalar('contexto')));
+    acoes.append(botaoAcao('Instalar contexto limpo (v-o)', () => abrirModalInstalar('contexto')));
     acoes.append(botaoAcao('Instalar guia de projeto vazio', () => abrirModalInstalar('guia')));
     caixa.append(acoes);
     partes.push(caixa);
@@ -2531,7 +2701,7 @@ function abrirModalInstalar(tipo) {
             desenhar();
         }
     });
-    const rotulo = tipo === 'contexto' ? 'Instalar contexto limpo (vh-2)' : 'Instalar guia de projeto vazio';
+    const rotulo = tipo === 'contexto' ? 'Instalar contexto limpo (v-o)' : 'Instalar guia de projeto vazio';
     const botaoInstalar = el('button', null, rotulo);
     botaoInstalar.type = 'submit';
     const botaoCancelar = el('button', 'sec', 'Cancelar');
@@ -2565,11 +2735,11 @@ async function instalar(tipo, destinoInformado) {
         }
         const dados = resposta.dados || {};
         const onde = dados.contexto || dados.caminho || dados || destino;
-        let texto = (tipo === 'contexto' ? 'Contexto limpo (vh-2) instalado em: ' : 'Guia instalado em: ') + onde;
+        let texto = (tipo === 'contexto' ? 'Contexto limpo (v-o) instalado em: ' : 'Guia instalado em: ') + onde;
         if (tipo === 'contexto' && dados.padrao) {
             texto += ' Padrão em uso: ' + dados.padrao + '.';
         } else if (tipo === 'contexto') {
-            texto += ' Sem padrão base (biblioteca e semente ausentes): o projeto mostra "não identificado" até receber um padrão.';
+            texto += ' O padroes-projeto.md que já existia foi preservado.';
         }
         mostrarToast(texto, 'ok');
     } catch (erro) {
@@ -3410,7 +3580,9 @@ async function excluirTarefaGit(id) {
             estado.tarefaSelecionada = null;
             estado.comandoMontado = null;
         }
-        mostrarToast('Tarefa ' + id + ' excluída da fila.', 'ok');
+        mostrarToast('Tarefa ' + id + ' excluída da fila.'
+            + (resposta.dados && resposta.dados.aviso ? ' ' + resposta.dados.aviso : ''),
+        resposta.dados && resposta.dados.aviso ? 'erro' : 'ok');
         await carregarGit();
     } catch (erro) {
         mostrarToast(erro.message, 'erro');
@@ -3454,7 +3626,9 @@ function abrirModalVersaoTarefa(tarefa) {
             fecharModal(true);
             estado.tarefaSelecionada = null;
             mostrarToast('Versão ' + versao + ' aplicada nos arquivos. '
-                + 'A sequência continua no painel de versionamento.', 'ok');
+                + 'A sequência continua no painel de versionamento.'
+                + (resposta.dados && resposta.dados.aviso ? ' ' + resposta.dados.aviso : ''),
+            resposta.dados && resposta.dados.aviso ? 'erro' : 'ok');
             await carregarGit();
         } catch (erro) {
             mostrarToast(erro.message, 'erro');
@@ -3844,9 +4018,11 @@ async function executarComandoMontado() {
             });
         }
         if (resposta && resposta.ok) {
-            mostrarToast(montado.tarefaId
+            mostrarToast((montado.tarefaId
                 ? 'Tarefa ' + montado.tarefaId + ' publicada e apagada da fila.'
-                : 'Comando executado.', 'ok');
+                : 'Comando executado.')
+                + (resposta.dados && resposta.dados.aviso ? ' ' + resposta.dados.aviso : ''),
+            resposta.dados && resposta.dados.aviso ? 'erro' : 'ok');
             estado.comandoMontado = null;
             estado.tarefaSelecionada = null;
         } else {
@@ -4022,6 +4198,7 @@ document.addEventListener('DOMContentLoaded', () => {
     configurarModal();
     configurarTema();
     configurarListaProjetos();
+    configurarTravaContexto();
     for (const botao of document.querySelectorAll('[data-aba-topo]')) {
         botao.addEventListener('click', () => trocarAba(botao.dataset.abaTopo));
     }
@@ -4031,6 +4208,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (window.painel && typeof window.painel.onFilaAlterada === 'function') {
         window.painel.onFilaAlterada(() => carregarGit());
+    }
+    /* Alteração externa no contexto (IA ou com a trava ligada): a
+       notificação do Windows e o selo já avisaram no processo
+       principal; aqui a tela só recarrega o projeto aberto, sem
+       toast e sem interromper um modal aberto. */
+    if (window.painel && typeof window.painel.onContextoAlterado === 'function') {
+        window.painel.onContextoAlterado((aviso) => {
+            const modal = document.querySelector('#modal');
+            if (modal && !modal.hidden) {
+                return;
+            }
+            if (aviso && aviso.raiz && estado.dados && aviso.raiz === estado.dados.raiz) {
+                carregar(pastaAtual(), true);
+            }
+        });
     }
 
     mostrarVersao();

@@ -1430,3 +1430,25 @@ Verificar `git status`/`git log` e o código relevante.
   implementação: o Gerenciador precisa detectar a mudança nos
   arquivos de contexto — `fs.watch`, Fase 2 — e distinguir alteração
   da IA de edição feita pelo próprio usuário na tela.)
+
+- **Trava cegava a leitura do próprio Gerenciador — CORRIGIDO em
+  2026-12-29** (bug real, Dawison travou o Imob, trocou de projeto
+  e não conseguiu voltar nem destravar): a negação era aplicada
+  com `icacls /deny ...:(W,D,DC,WA)`, e o icacls soma
+  **Synchronize** à máscara; toda abertura de arquivo pede
+  Synchronize, inclusive para ler, então o app sem elevação não
+  lia, não listava e não vigiava o contexto travado. Processo
+  elevado (SSH do Hex, Byte) fura a negação e mascarava o defeito
+  — teste de trava tem que ser sem elevação. Correção em
+  `nucleo/trava-contexto.js`: negação via PowerShell em lote, um
+  processo para todos os alvos, máscara exata de escrita/apagar
+  (WriteData, AppendData, WriteExtendedAttributes,
+  WriteAttributes, Delete, DeleteSubdirectoriesAndFiles), sem
+  Synchronize/ReadControl; remove a negação anterior no mesmo
+  Set-Acl (migra a máscara antiga ao reaplicar). Degradação por
+  alvo sem dono continua igual (`semNegacao`). Validado sem
+  elevação em projeto descartável: travado lê/lista/vigia e
+  barra escrever/criar/apagar; destrava e volta a escrever.
+  Testes 219/219 na máquina do Dawison. Sem commit/push —
+  aguardando o teste dele no app (fechar e reabrir para carregar
+  o código novo) e a decisão de versão.

@@ -137,18 +137,41 @@ test('trava: Windows fecha com somente leitura + ACE de negação e abre removen
     const { base, raiz, dadosDir } = montarProjeto();
     try {
         const comandos = [];
-        const executar = (comando, args) => comandos.push([comando, ...args]);
+        const executar = (comando, args, entrada) => {
+            comandos.push([comando, ...args, entrada || '']);
+            if (comando === 'powershell') {
+                return JSON.parse(entrada).alvos
+                    .map((alvo) => JSON.stringify({ caminho: alvo.caminho, resultado: 'ok' }))
+                    .join('\n');
+            }
+            return '';
+        };
         const opcoes = { plataforma: 'win32', usuario: 'dawisonpc', executar };
 
         trava.aplicarFechamento(raiz, opcoes);
         const texto = comandos.map((c) => c.join(' ')).join('\n');
         assert.match(texto, /attrib \+R .*AGENTS\.md/);
         assert.match(texto, /attrib \+R .*pendencias\.md/);
-        // Pasta contexto/: negação com herança, sem negar WDAC/RC
-        // (o dono sempre consegue destravar).
-        assert.match(texto, /icacls .*contexto \/deny dawisonpc:\(OI\)\(CI\)\(W,D,DC,WA\)/);
-        assert.match(texto, /icacls .*AGENTS\.md \/deny dawisonpc:\(W,D,DC,WA\)/);
-        assert.equal(texto.includes('WDAC'), false);
+        // Negação via PowerShell em lote, máscara exata de
+        // escrita/apagar SEM Synchronize (regressão 2026-12-29:
+        // `icacls /deny` somava Synchronize e o app sem elevação
+        // não conseguia nem ler o contexto travado). Pasta
+        // contexto/ com herança; AGENTS.md sem.
+        assert.equal(texto.includes('/deny'), false);
+        const lote = comandos.find((c) => c[0] === 'powershell');
+        assert.ok(lote, 'negação aplicada via PowerShell');
+        const script = lote[5];
+        assert.match(script, /WriteData/);
+        assert.match(script, /DeleteSubdirectoriesAndFiles/);
+        assert.equal(script.includes('Synchronize'), false);
+        assert.equal(script.includes('WriteDac'), false);
+        assert.equal(script.includes('ReadControl'), false);
+        const pedido = JSON.parse(lote[6]);
+        assert.equal(pedido.usuario, 'dawisonpc');
+        const porCaminho = new Map(pedido.alvos.map((a) => [a.caminho, a.heranca]));
+        assert.equal(porCaminho.get(path.join(raiz, 'contexto')), true);
+        assert.equal(porCaminho.get(path.join(raiz, 'AGENTS.md')), false);
+        assert.equal(porCaminho.get(path.join(raiz, 'contexto', 'pendencias.md')), false);
 
         comandos.length = 0;
         trava.removerFechamento(raiz, { ...opcoes, somenteLeituraAnterior: ['AGENTS.md'] });
@@ -429,15 +452,26 @@ test('trava: fiação na tela, no preload e no processo principal', () => {
 });
 
 /* Executor Windows simulado: attrib mexe no modo de verdade,
-   icacls consulta devolve a ACL simulada e deny/remove registram.
-   `semDono` lista trechos de caminho onde icacls dá acesso negado
+   icacls consulta devolve a ACL simulada, o lote PowerShell da
+   negação registra/degrada e o remove:d registra. `semDono`
+   lista trechos de caminho onde mexer na DACL dá acesso negado
    (dono Administradores, app sem elevação — bug de 2026-12-18). */
 function executorWindowsSimulado({ semDono = [], negacaoExistenteEm = [] } = {}) {
     const comandos = [];
     const negados = new Set(negacaoExistenteEm);
-    const executar = (comando, args) => {
-        comandos.push([comando, ...args]);
+    const executar = (comando, args, entrada) => {
+        comandos.push([comando, ...args, entrada || '']);
         const alvo = String(args[0] || '');
+        if (comando === 'powershell') {
+            return JSON.parse(entrada).alvos.map((item) => {
+                const semDonoAqui = semDono.some((trecho) => item.caminho.includes(trecho));
+                if (!semDonoAqui) negados.add(item.caminho);
+                return JSON.stringify({
+                    caminho: item.caminho,
+                    resultado: semDonoAqui ? 'negado' : 'ok',
+                });
+            }).join('\n');
+        }
         if (comando === 'attrib') {
             fs.chmodSync(args[1], args[0] === '+R' ? 0o444 : 0o644);
             return '';
@@ -456,9 +490,6 @@ function executorWindowsSimulado({ semDono = [], negacaoExistenteEm = [] } = {})
             );
             erro.status = 5;
             throw erro;
-        }
-        if (comando === 'icacls' && args.includes('/deny')) {
-            negados.add(alvo);
         }
         if (comando === 'icacls' && args.includes('/remove:d')) {
             for (const trecho of [...negados]) {
@@ -520,7 +551,7 @@ test('trava: icacls sem dono degrada sem abortar e registra semNegacao (regress�
     }
 });
 
-test('trava: /remove:d só onde a consulta de ACL mostra negação explícita', () => {
+test('trava: reaplicar remove a negação anterior no próprio script (idempotente)', () => {
     const { base, raiz, dadosDir } = montarProjeto();
     try {
         const { comandos, executar } = executorWindowsSimulado({
@@ -531,11 +562,11 @@ test('trava: /remove:d só onde a consulta de ACL mostra negação explícita', 
             usuario: 'dawisonpc',
             executar,
         });
-        const remocoes = comandos
-            .filter((c) => c[0] === 'icacls' && c.includes('/remove:d'))
-            .map((c) => c[1]);
-        assert.equal(remocoes.length, 1);
-        assert.ok(remocoes[0].includes('pendencias.md'));
+        // Nada de /remove:d solto ao fechar: quem tira a negação
+        // anterior (inclusive a máscara antiga com Synchronize) é
+        // o script do lote, no mesmo Set-Acl que grava a nova.
+        assert.equal(comandos.some((c) => c.includes('/remove:d')), false);
+        assert.match(trava.textoScriptNegacao(), /RemoveAccessRule/);
         // Negação herdada não conta como explícita.
         assert.equal(
             trava.temNegacaoExplicita('x', 'dawisonpc', () => 'x PC\\dawisonpc:(I)(DENY)(W)\n'),

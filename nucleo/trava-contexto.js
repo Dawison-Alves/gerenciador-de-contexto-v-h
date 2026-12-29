@@ -14,9 +14,16 @@
  * cria arquivo novo, não apaga, não renomeia.
  *
  * Como fecha no Windows: atributo somente leitura em cada arquivo
- * + ACE de negação identificável na ACL (`icacls /deny` para o
- * usuário atual, direitos W/D/DC/WA, com herança na pasta
- * `contexto/`). Destravar remove exatamente essa ACE
+ * + ACE de negação identificável na ACL para o usuário atual, com
+ * herança na pasta `contexto/`, aplicada via PowerShell com a
+ * máscara EXATA de escrita/apagar (WriteData, AppendData,
+ * WriteExtendedAttributes, WriteAttributes, Delete,
+ * DeleteSubdirectoriesAndFiles). NUNCA `icacls /deny ...:(W,...)`:
+ * o icacls soma Synchronize à negação e toda abertura de arquivo
+ * pede Synchronize, inclusive para ler — o Gerenciador sem
+ * elevação ficava cego para o próprio contexto travado (bug real
+ * de 2026-12-29; processo elevado fura e mascarava o defeito).
+ * Destravar remove exatamente essa ACE
  * (`icacls /remove:d`) e restaura o atributo somente leitura só
  * onde ele já existia antes de travar — o estado anterior volta
  * como era, sem quebrar permissões existentes. WDAC/RC nunca são
@@ -380,11 +387,12 @@ function estaTravado(dadosDir, raiz) {
  * Executor padrão dos comandos do Windows. Injetável nos testes
  * (opcoes.executar) para provar os comandos sem tocar em ACL real.
  */
-function executarPadrao(comando, args) {
+function executarPadrao(comando, args, entrada) {
     return execFileSync(comando, args, {
         windowsHide: true,
         stdio: 'pipe',
         encoding: 'utf8',
+        ...(entrada !== undefined ? { input: entrada } : {}),
     });
 }
 
@@ -432,6 +440,91 @@ function temNegacaoExplicita(caminhoAbs, usuario, executar) {
         return true;
     }
     return false;
+}
+
+/**
+ * Script PowerShell que aplica a ACE de negação da trava em lote
+ * (um processo para todos os alvos). Lê da entrada padrão um JSON
+ * `{ usuario, alvos: [{ caminho, heranca }] }` e devolve uma linha
+ * JSON por alvo: `{ caminho, resultado }`, com resultado `ok`,
+ * `negado` (acesso negado: dono Administradores e app sem
+ * elevação — degrada) ou `erro:<mensagem>`.
+ *
+ * A máscara é EXATA — só escrita/apagar, sem Synchronize e sem
+ * ReadControl. É o que separa "não grava" de "não lê": com
+ * Synchronize negado, nem ler o arquivo abre (bug de 2026-12-29).
+ * Remove antes qualquer negação explícita anterior do usuário no
+ * alvo (idempotente ao reaplicar; migra a máscara antiga do
+ * `icacls /deny` para a exata no mesmo Set-Acl).
+ */
+function textoScriptNegacao() {
+    return [
+        "$ErrorActionPreference = 'Stop'",
+        '$pedido = [Console]::In.ReadToEnd() | ConvertFrom-Json',
+        '$direitos = [System.Security.AccessControl.FileSystemRights]::WriteData -bor',
+        '  [System.Security.AccessControl.FileSystemRights]::AppendData -bor',
+        '  [System.Security.AccessControl.FileSystemRights]::WriteExtendedAttributes -bor',
+        '  [System.Security.AccessControl.FileSystemRights]::WriteAttributes -bor',
+        '  [System.Security.AccessControl.FileSystemRights]::Delete -bor',
+        '  [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles',
+        'foreach ($alvo in $pedido.alvos) {',
+        "  $resultado = 'ok'",
+        '  try {',
+        '    $acl = Get-Acl -LiteralPath $alvo.caminho',
+        '    $acl.Access | Where-Object {',
+        "      $_.AccessControlType -eq 'Deny' -and -not $_.IsInherited -and",
+        '      ($_.IdentityReference.Value -ieq $pedido.usuario -or',
+        '       $_.IdentityReference.Value -like ("*\\" + $pedido.usuario))',
+        '    } | ForEach-Object { $acl.RemoveAccessRule($_) | Out-Null }',
+        "    $heranca = if ($alvo.heranca) { 'ContainerInherit,ObjectInherit' } else { 'None' }",
+        '    $regra = New-Object System.Security.AccessControl.FileSystemAccessRule(',
+        "      $pedido.usuario, $direitos, $heranca, 'None', 'Deny')",
+        '    $acl.AddAccessRule($regra)',
+        '    Set-Acl -LiteralPath $alvo.caminho -AclObject $acl',
+        '  } catch [System.UnauthorizedAccessException] {',
+        "    $resultado = 'negado'",
+        '  } catch {',
+        "    if ($_.Exception.Message -match 'acesso negado|access is denied|access denied') {",
+        "      $resultado = 'negado'",
+        '    } else {',
+        "      $resultado = 'erro:' + $_.Exception.Message",
+        '    }',
+        '  }',
+        '  @{ caminho = $alvo.caminho; resultado = $resultado } | ConvertTo-Json -Compress',
+        '}',
+    ].join('\n');
+}
+
+/**
+ * Aplica a negação em todos os alvos num processo PowerShell só.
+ * Devolve Map caminho -> resultado ('ok' | 'negado' | 'erro:...').
+ * Saída ilegível/ausente é erro alto: sem confirmação por alvo,
+ * não dá para declarar a trava aplicada nem degradada.
+ */
+function aplicarNegacaoEmLote(alvos, usuario, executar) {
+    const pedido = JSON.stringify({
+        usuario,
+        alvos: alvos.map((alvo) => ({ caminho: alvo.abs, heranca: alvo.heranca })),
+    });
+    const saida = executar(
+        'powershell',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', textoScriptNegacao()],
+        pedido,
+    );
+    const resultados = new Map();
+    for (const linha of String(saida || '').split(/\r?\n/)) {
+        if (!linha.trim()) continue;
+        try {
+            const item = JSON.parse(linha);
+            if (item && item.caminho) resultados.set(item.caminho, item.resultado);
+        } catch { /* linha estranha: o alvo fica sem resultado e acusa abaixo */ }
+    }
+    for (const alvo of alvos) {
+        if (!resultados.has(alvo.abs)) {
+            throw new Error('Não consegui confirmar a negação da trava em ' + alvo.rel + '.');
+        }
+    }
+    return resultados;
 }
 
 function usuarioAtual(opcoes) {
@@ -491,54 +584,46 @@ function aplicarFechamento(raiz, opcoes = {}) {
                 throw new Error('Não consegui marcar somente leitura em ' + rel + '.');
             }
         }
-        // ACE de negação: remove a anterior (idempotente ao reaplicar)
-        // e grava a nossa, identificável pelo usuário + direitos.
-        // Explícita em cada pasta E em cada arquivo: só herdada da
-        // pasta contexto/, o attrib -R passava (verificado no PC do
-        // Dawison em 2026-12-18); explícita no arquivo, barra.
+        // ACE de negação via PowerShell, máscara exata sem
+        // Synchronize (ver textoScriptNegacao — `icacls /deny`
+        // negava Synchronize junto e cegava a leitura do app sem
+        // elevação, bug de 2026-12-29). Explícita em cada pasta E
+        // em cada arquivo: só herdada da pasta contexto/, o
+        // attrib -R passava (verificado no PC do Dawison em
+        // 2026-12-18); explícita no arquivo, barra. O script
+        // remove a negação anterior do usuário antes de gravar a
+        // nossa (idempotente ao reaplicar, migra a máscara antiga).
         //
         // Degradação por alvo (bug real de 2026-12-18 19:37): arquivo
         // criado pelo agente com token de administrador tem dono
         // BUILTIN\\Administradores e o Gerenciador, sem elevação, não
-        // altera a DACL dele — icacls devolve acesso negado. Travar
-        // NÃO aborta por isso: nesse alvo valem somente leitura
-        // (attrib funciona com o Modify de usuários autenticados,
-        // verificado no PC) + segurador + vigia/snapshot, e o alvo
-        // entra em `semNegacao` no registro, para o destravar não
-        // tentar remover o que nunca foi aplicado e para a tela
-        // avisar que a trava ficou degradada. Outro erro de icacls
-        // que não acesso negado continua abortando.
-        // /remove:d só onde a negação explícita existe de verdade
-        // (consulta de ACL antes); sem negação, nem chama — era um
-        // /remove:d à toa que derrubou o travar do Imob.
-        const fecharAlvo = (rel, abs, direitos) => {
-            if (temNegacaoExplicita(abs, usuario, executar) !== false) {
-                try {
-                    executar('icacls', [abs, '/remove:d', usuario]);
-                } catch (erro) {
-                    if (!ehAcessoNegado(erro)) {
-                        throw erro;
-                    }
-                    semNegacao.push(rel);
-                    return;
-                }
+        // altera a DACL dele — acesso negado. Travar NÃO aborta por
+        // isso: nesse alvo valem somente leitura (attrib funciona
+        // com o Modify de usuários autenticados, verificado no PC)
+        // + segurador + vigia/snapshot, e o alvo entra em
+        // `semNegacao` no registro, para o destravar não tentar
+        // remover o que nunca foi aplicado e para a tela avisar que
+        // a trava ficou degradada. Outro erro que não acesso negado
+        // continua abortando.
+        const alvos = [
+            ...arquivos.map((rel) => ({
+                rel, abs: path.join(raiz, ...rel.split('/')), heranca: false,
+            })),
+            ...pastas.map((rel) => ({
+                rel, abs: path.join(raiz, ...rel.split('/')), heranca: true,
+            })),
+        ];
+        const resultados = aplicarNegacaoEmLote(alvos, usuario, executar);
+        for (const alvo of alvos) {
+            const resultado = resultados.get(alvo.abs);
+            if (resultado === 'negado') {
+                semNegacao.push(alvo.rel);
+            } else if (resultado !== 'ok') {
+                throw new Error(
+                    'Não consegui aplicar a negação da trava em ' + alvo.rel
+                    + ': ' + String(resultado).replace(/^erro:/, ''),
+                );
             }
-            try {
-                executar('icacls', [abs, '/deny', usuario + ':' + direitos]);
-            } catch (erro) {
-                if (!ehAcessoNegado(erro)) {
-                    throw erro;
-                }
-                semNegacao.push(rel);
-            }
-        };
-        // Arquivos antes das pastas: a negação herdada da pasta
-        // contexto/ ainda não existe ao consultar cada arquivo.
-        for (const rel of arquivos) {
-            fecharAlvo(rel, path.join(raiz, ...rel.split('/')), '(W,D,DC,WA)');
-        }
-        for (const rel of pastas) {
-            fecharAlvo(rel, path.join(raiz, ...rel.split('/')), '(OI)(CI)(W,D,DC,WA)');
         }
     } else {
         for (const rel of arquivos) {
@@ -1168,6 +1253,7 @@ module.exports = {
     reaplicarTravas,
     arquivosParaSegurar,
     textoSegurador,
+    textoScriptNegacao,
     avaliarMudanca,
     criarVigia,
 };
